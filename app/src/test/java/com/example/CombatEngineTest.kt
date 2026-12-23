@@ -6,6 +6,7 @@ import com.example.game.model.AttackSpeedPreset
 import com.example.game.model.BossAction
 import com.example.game.model.HitSubPhase
 import com.example.game.model.PlayerAction
+import com.example.game.model.SwordSwingStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -25,7 +26,7 @@ class CombatEngineTest {
     @Test
     fun `early and late parry within 200ms succeed and full 2-hit combo triggers slow-mo counter`() {
         val engine = CombatEngine()
-        engine.selectAttackSpeedPreset(AttackSpeedPreset.FAST)
+        assertEquals(AttackSpeedPreset.FLUID, engine.getSnapshot().attackSpeedPreset)
         engine.startNewBattle()
 
         // Step until Boss initiates opening 2-hit Twin Cross sword combo
@@ -51,6 +52,10 @@ class CombatEngineTest {
         assertEquals(100, engine.getSnapshot().player.hp)
         assertEquals(1, engine.getSnapshot().stats.perfectParries)
         assertEquals(1, engine.getSnapshot().boss.comboParriedCount)
+        assertTrue(
+            "Successful parry must whip Boss blade backward immediately",
+            engine.getSnapshot().boss.parryRecoilTimer > 0f
+        )
 
         // Advance until hit 2 enters ACTIVE swing
         guard = 0
@@ -196,15 +201,41 @@ class CombatEngineTest {
     }
 
     @Test
-    fun `frenzy 99 accelerates smoothly from readable start to finger-spam tempo`() {
+    fun `frenzy 99 accelerates smoothly and reaches finger-spam tempo by hit 35 to 40`() {
         val startDur = CombatEngine.frenzyStrikeDuration(0)
-        val midDur = CombatEngine.frenzyStrikeDuration(50)
+        val midRampDur = CombatEngine.frenzyStrikeDuration(20)
+        val hit38Dur = CombatEngine.frenzyStrikeDuration(38)
         val endDur = CombatEngine.frenzyStrikeDuration(98)
 
         assertTrue("Frenzy start ($startDur) should begin slow & readable (>= 0.44s)", startDur >= 0.44f)
-        assertTrue("Frenzy mid ($midDur) must be faster than start ($startDur)", midDur < startDur)
-        assertTrue("Frenzy end ($endDur) must reach finger-spam tempo (<= 0.115s)", endDur <= 0.115f)
-        assertTrue("Frenzy end ($endDur) must be faster than mid ($midDur)", endDur < midDur)
+        assertTrue("Frenzy hit 20 ($midRampDur) must be faster than start ($startDur)", midRampDur < startDur)
+        assertTrue(
+            "Frenzy must reach finger-spam tempo by hit 38 (was $hit38Dur, expected <= 0.120s)",
+            hit38Dur <= 0.120f
+        )
+        assertTrue("Frenzy end ($endDur) must stay at extreme spam tempo (<= 0.105s)", endDur <= 0.105f)
+        assertTrue("Frenzy end ($endDur) must be at least as fast as hit 38 ($hit38Dur)", endDur <= hit38Dur)
+    }
+
+    @Test
+    fun `boss sword combos favor varied overhead swings with occasional thrust and rare underhand`() {
+        val allHits = CrimsonRoninBoss.patterns.flatMap { it.hits }
+        val overheadStyles = setOf(
+            SwordSwingStyle.OVERHEAD_CHOP,
+            SwordSwingStyle.DIAGONAL_DOWN,
+            SwordSwingStyle.HIGH_ARC_CLEAVE,
+            SwordSwingStyle.HEAVY_FINISHER
+        )
+        val overheadCount = allHits.count { it.style in overheadStyles }
+        val thrustCount = allHits.count { it.style == SwordSwingStyle.QUICK_THRUST }
+        val underhandCount = allHits.count { it.style == SwordSwingStyle.REVERSE_UP }
+
+        assertTrue(
+            "Majority of sword strikes should come from overhead variations ($overheadCount / ${allHits.size})",
+            overheadCount.toFloat() / allHits.size >= 0.68f
+        )
+        assertTrue("Boss should include occasional parryable thrusts ($thrustCount)", thrustCount >= 2)
+        assertTrue("Underhand/low swings should be rare ($underhandCount)", underhandCount in 1..2)
     }
 
     @Test

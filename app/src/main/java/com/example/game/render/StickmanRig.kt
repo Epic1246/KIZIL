@@ -455,7 +455,7 @@ object StickmanRig {
     fun computeBossPose(
         boss: BossState,
         worldTime: Float,
-        preset: AttackSpeedPreset = AttackSpeedPreset.FAST
+        preset: AttackSpeedPreset = AttackSpeedPreset.FLUID
     ): StickPose {
         val breathe = sin(worldTime * (if (boss.phase >= 2) 4.8f else 3.1f))
         val idle = bossIdleBase.copy(
@@ -465,7 +465,7 @@ object StickmanRig {
             swordAngleDeg = bossIdleBase.swordAngleDeg + breathe * 3f
         )
 
-        return when (boss.action) {
+        val basePose = when (boss.action) {
             BossAction.IDLE -> idle
 
             BossAction.APPROACH, BossAction.RETREAT -> {
@@ -642,6 +642,25 @@ object StickmanRig {
 
             BossAction.DEFEATED -> lerpPose(bossStaggered, bossDefeated, easeOutCubic((boss.actionTimer / 0.75f).coerceIn(0f, 1f)))
         }
+
+        // Instant, snappy backward blade deflection recoil when parried — never stalls next strike!
+        if (boss.parryRecoilTimer > 0f &&
+            boss.action != BossAction.DEFEATED &&
+            boss.action != BossAction.STAGGERED
+        ) {
+            val u = (boss.parryRecoilTimer / boss.parryRecoilDuration.coerceAtLeast(0.01f)).coerceIn(0f, 1f)
+            val impulse = u * u
+            val recoilPose = basePose.copy(
+                hipOffsetX = basePose.hipOffsetX - 14f,
+                torsoLeanDeg = basePose.torsoLeanDeg - 18f,
+                frontShoulderDeg = 138f,
+                frontElbowDeg = 162f,
+                swordAngleDeg = 186f
+            )
+            return lerpPose(basePose, recoilPose, impulse)
+        }
+
+        return basePose
     }
 
     private fun computeBossFrenzyPose(
@@ -673,11 +692,15 @@ object StickmanRig {
             return lerpPose(idle, dreadCoil, easeOutCubic(progress * 1.4f))
         }
 
-        val cycleStyle = when (boss.frenzyHitIndex % 4) {
-            0 -> SwordSwingStyle.DIAGONAL_DOWN
-            1 -> SwordSwingStyle.REVERSE_UP
-            2 -> SwordSwingStyle.HORIZONTAL_SWEEP
-            else -> SwordSwingStyle.OVERHEAD_CHOP
+        val cycleStyle = when (boss.frenzyHitIndex % 8) {
+            0 -> SwordSwingStyle.OVERHEAD_CHOP
+            1 -> SwordSwingStyle.DIAGONAL_DOWN
+            2 -> SwordSwingStyle.HIGH_ARC_CLEAVE
+            3 -> SwordSwingStyle.QUICK_THRUST
+            4 -> SwordSwingStyle.OVERHEAD_CHOP
+            5 -> SwordSwingStyle.DIAGONAL_DOWN
+            6 -> SwordSwingStyle.REVERSE_UP
+            else -> SwordSwingStyle.HEAVY_FINISHER
         }
         val (windPose, strikePose) = swordStylePoses(cycleStyle, idle)
         val norm = (boss.frenzyHitTimer / boss.frenzyCurrentStrikeDur.coerceAtLeast(0.05f)).coerceIn(0f, 1f)
@@ -739,6 +762,72 @@ object StickmanRig {
                     backHipDeg = -136f,
                     backKneeDeg = -144f,
                     swordAngleDeg = -36f,
+                    swordHeldByTwoHands = true
+                )
+                wind to strike
+            }
+
+            SwordSwingStyle.HIGH_ARC_CLEAVE -> {
+                // Wide sweeping overhead arc drawn far back behind the kabuto, slicing sharply down-forward
+                val wind = idle.copy(
+                    hipOffsetX = -16f,
+                    hipHeight = 100f,
+                    torsoLeanDeg = -22f,
+                    frontShoulderDeg = 148f,
+                    frontElbowDeg = 172f,
+                    backShoulderDeg = 136f,
+                    backElbowDeg = 162f,
+                    frontHipDeg = -64f,
+                    frontKneeDeg = -92f,
+                    backHipDeg = -126f,
+                    backKneeDeg = -134f,
+                    swordAngleDeg = 198f,
+                    swordHeldByTwoHands = true
+                )
+                val strike = idle.copy(
+                    hipOffsetX = 24f,
+                    hipHeight = 78f,
+                    torsoLeanDeg = 34f,
+                    frontShoulderDeg = -18f,
+                    frontElbowDeg = -28f,
+                    frontHipDeg = -40f,
+                    frontKneeDeg = -98f,
+                    backHipDeg = -142f,
+                    backKneeDeg = -150f,
+                    swordAngleDeg = -52f,
+                    swordHeldByTwoHands = true
+                )
+                wind to strike
+            }
+
+            SwordSwingStyle.QUICK_THRUST -> {
+                // Parryable straight mid-line sword thrust (saplama)
+                val wind = idle.copy(
+                    hipOffsetX = -16f,
+                    hipHeight = 82f,
+                    torsoLeanDeg = 22f,
+                    frontShoulderDeg = -132f,
+                    frontElbowDeg = -108f,
+                    backShoulderDeg = -118f,
+                    backElbowDeg = -95f,
+                    frontHipDeg = -50f,
+                    frontKneeDeg = -100f,
+                    backHipDeg = -134f,
+                    backKneeDeg = -144f,
+                    swordAngleDeg = -8f,
+                    swordHeldByTwoHands = true
+                )
+                val strike = idle.copy(
+                    hipOffsetX = 26f,
+                    hipHeight = 84f,
+                    torsoLeanDeg = 36f,
+                    frontShoulderDeg = 6f,
+                    frontElbowDeg = 2f,
+                    frontHipDeg = -36f,
+                    frontKneeDeg = -96f,
+                    backHipDeg = -148f,
+                    backKneeDeg = -156f,
+                    swordAngleDeg = 2f,
                     swordHeldByTwoHands = true
                 )
                 wind to strike

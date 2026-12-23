@@ -99,6 +99,8 @@ enum class BossAction {
 enum class SwordSwingStyle {
     OVERHEAD_CHOP,
     DIAGONAL_DOWN,
+    HIGH_ARC_CLEAVE,
+    QUICK_THRUST,
     REVERSE_UP,
     HORIZONTAL_SWEEP,
     HEAVY_FINISHER
@@ -252,6 +254,8 @@ data class BossState(
     val attackCooldown: Float = 0.45f,
     val lastSpecialId: String = "",
     val hurtFlashTimer: Float = 0f,
+    val parryRecoilTimer: Float = 0f,
+    val parryRecoilDuration: Float = 0.13f,
     val telegraphGlintAlpha: Float = 0f,
     val dangerWarningAlpha: Float = 0f,
     val skyLeapStage: SkyLeapStage = SkyLeapStage.CROUCH,
@@ -326,7 +330,7 @@ data class CombatSnapshot(
     val playerDamageVignette: Float = 0f,
     val leftZonePulse: Float = 0f,
     val rightZonePulse: Float = 0f,
-    val attackSpeedPreset: AttackSpeedPreset = AttackSpeedPreset.FAST
+    val attackSpeedPreset: AttackSpeedPreset = AttackSpeedPreset.FLUID
 )
 
 sealed interface CombatSoundEvent {

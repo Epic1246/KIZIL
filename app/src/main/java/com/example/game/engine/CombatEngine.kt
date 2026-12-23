@@ -48,11 +48,16 @@ class CombatEngine(
         const val FRENZY_99_TOTAL_HITS = 99
 
         fun frenzyStrikeDuration(hitIndex: Int): Float {
-            val p = (hitIndex.toFloat() / (FRENZY_99_TOTAL_HITS - 1)).coerceIn(0f, 1f)
-            val inv = 1f - p
-            val eased = 1f - inv * inv * inv
-            // Ramps from 0.46s (ominous slow start) down to 0.105s (finger-spam speed!)
-            return (0.46f - eased * 0.355f).coerceAtLeast(0.105f)
+            // Reaches full finger-spam speed (~0.115s) right around hits 35-38, then tightens to 0.098s by hit 99!
+            val rampHits = 37f
+            return if (hitIndex <= rampHits) {
+                val p = (hitIndex.toFloat() / rampHits).coerceIn(0f, 1f)
+                val eased = 1f - (1f - p) * (1f - p)
+                (0.46f - eased * 0.345f).coerceAtLeast(0.115f)
+            } else {
+                val tailP = ((hitIndex - rampHits) / (FRENZY_99_TOTAL_HITS - 1 - rampHits)).coerceIn(0f, 1f)
+                (0.115f - tailP * 0.017f).coerceAtLeast(0.098f)
+            }
         }
     }
 
@@ -60,7 +65,7 @@ class CombatEngine(
     private var hitstopTimer = 0f
     private var nextId = 1L
     private var patternIndexHint = 0
-    private var state = createInitialSnapshot(ScreenMode.TITLE, AttackSpeedPreset.FAST)
+    private var state = createInitialSnapshot(ScreenMode.TITLE, AttackSpeedPreset.FLUID)
 
     fun getSnapshot(): CombatSnapshot = state
 
@@ -424,11 +429,12 @@ class CombatEngine(
             maxParryStreak = max(state.stats.maxParryStreak, newStreak)
         )
 
-        // Special Frenzy 99 Parry Handling (fast, exhilarating, no blocking hitstop!)
+        // Special Frenzy 99 Parry Handling (fast, exhilarating, snappy recoil without blocking next strike!)
         if (pending.isFrenzyHit) {
             val nextFrenzyParried = b.frenzyParriedCount + 1
             val isFinal99th = pending.hitIndex >= FRENZY_99_TOTAL_HITS - 1
             val shakeAmt = if (isFinal99th) 24f else (6f + (pending.hitIndex / 99f) * 8f)
+            val recoilDur = (b.frenzyCurrentStrikeDur * 0.50f).coerceIn(0.055f, 0.12f)
 
             state = state.copy(
                 pendingImpact = null,
@@ -441,7 +447,11 @@ class CombatEngine(
                     parryWindowTimer = 0f,
                     facing = if (b.x >= p.x) 1f else -1f
                 ),
-                boss = b.copy(frenzyParriedCount = nextFrenzyParried),
+                boss = b.copy(
+                    frenzyParriedCount = nextFrenzyParried,
+                    parryRecoilTimer = recoilDur,
+                    parryRecoilDuration = recoilDur
+                ),
                 stats = nextStats,
                 parryFlashAlpha = if (isFinal99th) 0.9f else 0.26f,
                 camera = state.camera.copy(shakeIntensity = max(state.camera.shakeIntensity, shakeAmt))
@@ -456,9 +466,10 @@ class CombatEngine(
             return
         }
 
-        // Standard Sword Combo Parry
+        // Standard Sword Combo Parry — immediate sharp blade recoil back without delaying next strike!
         val nextComboParried = b.comboParriedCount + 1
         val isFullComboParry = pending.totalHits >= 2 && nextComboParried >= pending.totalHits
+        val standardRecoilDur = 0.13f
 
         state = state.copy(
             pendingImpact = null,
@@ -472,7 +483,9 @@ class CombatEngine(
                 facing = if (b.x >= p.x) 1f else -1f
             ),
             boss = b.copy(
-                comboParriedCount = nextComboParried
+                comboParriedCount = nextComboParried,
+                parryRecoilTimer = standardRecoilDur,
+                parryRecoilDuration = standardRecoilDur
             ),
             stats = nextStats,
             parryFlashAlpha = if (isFullComboParry) 0.85f else 0.42f,
@@ -874,6 +887,13 @@ class CombatEngine(
     }
 
     private fun updateBoss(dt: Float) {
+        if (state.boss.parryRecoilTimer > 0f) {
+            state = state.copy(
+                boss = state.boss.copy(
+                    parryRecoilTimer = max(0f, state.boss.parryRecoilTimer - dt)
+                )
+            )
+        }
         val b = state.boss
         val p = state.player
         if (b.action == BossAction.DEFEATED) return
@@ -1069,11 +1089,15 @@ class CombatEngine(
         val norm = (hitTimer / strikeDur).coerceIn(0f, 1f)
         val hitIdx = b.frenzyHitIndex
 
-        val style = when (hitIdx % 4) {
-            0 -> SwordSwingStyle.DIAGONAL_DOWN
-            1 -> SwordSwingStyle.REVERSE_UP
-            2 -> SwordSwingStyle.HORIZONTAL_SWEEP
-            else -> SwordSwingStyle.OVERHEAD_CHOP
+        val style = when (hitIdx % 8) {
+            0 -> SwordSwingStyle.OVERHEAD_CHOP
+            1 -> SwordSwingStyle.DIAGONAL_DOWN
+            2 -> SwordSwingStyle.HIGH_ARC_CLEAVE
+            3 -> SwordSwingStyle.QUICK_THRUST
+            4 -> SwordSwingStyle.OVERHEAD_CHOP
+            5 -> SwordSwingStyle.DIAGONAL_DOWN
+            6 -> SwordSwingStyle.REVERSE_UP
+            else -> SwordSwingStyle.HEAVY_FINISHER
         }
         addBossSwordTrail(nextX, b.y, dir, style, norm * norm, isPhase2 = true)
 
@@ -1735,21 +1759,41 @@ class CombatEngine(
         norm: Float,
         isPhase2: Boolean
     ) {
-        val angle = when (style) {
-            SwordSwingStyle.OVERHEAD_CHOP, SwordSwingStyle.HEAVY_FINISHER -> -1.65f + norm * 2.95f
-            SwordSwingStyle.DIAGONAL_DOWN -> -1.25f + norm * 2.45f
-            SwordSwingStyle.REVERSE_UP -> 1.15f - norm * 2.35f
-            SwordSwingStyle.HORIZONTAL_SWEEP -> -0.7f + norm * 1.6f
-        }
         val pivotX = bx + facing * 28f
         val pivotY = by + 136f
-        val tipX = pivotX + facing * cos(angle) * 168f
-        val tipY = pivotY - sin(angle) * 168f
-        val baseX = pivotX + facing * cos(angle) * 60f
-        val baseY = pivotY - sin(angle) * 60f
-        val color = if (state.boss.action == BossAction.FRENZY_99) UnblockableRed else if (isPhase2) BossPhase2Flame else SunsetCrimson
-        val point = SlashTrailPoint(tipX, tipY, baseX, baseY, 0.18f, 0.18f, color)
-        state = state.copy(bossTrail = (state.bossTrail + point).takeLast(22))
+        val tipX: Float
+        val tipY: Float
+        val baseX: Float
+        val baseY: Float
+
+        if (style == SwordSwingStyle.QUICK_THRUST) {
+            val reach = 52f + norm * 145f
+            tipX = pivotX + facing * reach
+            tipY = pivotY - 12f
+            baseX = pivotX + facing * max(16f, reach - 88f)
+            baseY = pivotY - 12f
+        } else {
+            val angle = when (style) {
+                SwordSwingStyle.OVERHEAD_CHOP, SwordSwingStyle.HEAVY_FINISHER -> -1.65f + norm * 2.95f
+                SwordSwingStyle.DIAGONAL_DOWN -> -1.32f + norm * 2.50f
+                SwordSwingStyle.HIGH_ARC_CLEAVE -> -1.90f + norm * 3.10f
+                SwordSwingStyle.REVERSE_UP -> 1.15f - norm * 2.35f
+                SwordSwingStyle.HORIZONTAL_SWEEP -> -0.7f + norm * 1.6f
+                SwordSwingStyle.QUICK_THRUST -> 0f
+            }
+            tipX = pivotX + facing * cos(angle) * 168f
+            tipY = pivotY - sin(angle) * 168f
+            baseX = pivotX + facing * cos(angle) * 68f
+            baseY = pivotY - sin(angle) * 68f
+        }
+        // Subtle, refined steel-crimson blade arc (much less overpowering crimson)
+        val color = when {
+            state.boss.action == BossAction.FRENZY_99 -> Color(0xFFD63C4E)
+            isPhase2 -> Color(0xFFB84C54)
+            else -> Color(0xFF9E444C)
+        }
+        val point = SlashTrailPoint(tipX, tipY, baseX, baseY, 0.13f, 0.13f, color)
+        state = state.copy(bossTrail = (state.bossTrail + point).takeLast(18))
     }
 
     // ------------------------------------------------------------------------

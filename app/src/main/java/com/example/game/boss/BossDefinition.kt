@@ -23,7 +23,9 @@ object CrimsonRoninBoss : BossDefinition {
 
     const val ID_OVERHEAD_CLEAVE = "overhead_cleave"
     const val ID_TWIN_CROSS = "twin_cross"
+    const val ID_OVERHEAD_THRUST = "overhead_thrust"
     const val ID_TRIPLE_FLURRY = "triple_flurry"
+    const val ID_LOW_MIXUP_TRIPLE = "low_mixup_triple"
     const val ID_QUAD_STORM = "quad_crimson_storm"
     const val ID_UNBLOCKABLE_THRUST = "unblockable_thrust"
     const val ID_SKY_LEAP_SLAM = "sky_leap_slam"
@@ -43,14 +45,14 @@ object CrimsonRoninBoss : BossDefinition {
                     lungeDistance = 42f
                 )
             ),
-            recoverySec = 0.52f,
+            recoverySec = 0.50f,
             minPhase = 1,
-            weightPhase1 = 2.0f,
-            weightPhase2 = 1.0f
+            weightPhase1 = 1.9f,
+            weightPhase2 = 1.1f
         ),
         BossPattern(
             id = ID_TWIN_CROSS,
-            displayName = "Çifte Çapraz",
+            displayName = "Çifte Yüksek Kesik",
             category = AttackCategory.PARRYABLE_SWORD,
             hits = listOf(
                 SwordHitSpec(
@@ -61,39 +63,64 @@ object CrimsonRoninBoss : BossDefinition {
                     lungeDistance = 38f
                 ),
                 SwordHitSpec(
-                    windupSec = 0.42f,
+                    windupSec = 0.43f,
                     activeSec = 0.14f,
                     damage = 17,
-                    style = SwordSwingStyle.REVERSE_UP,
-                    lungeDistance = 34f
+                    style = SwordSwingStyle.HIGH_ARC_CLEAVE,
+                    lungeDistance = 36f
                 )
             ),
-            recoverySec = 0.58f,
+            recoverySec = 0.56f,
             minPhase = 1,
             weightPhase1 = 2.6f,
-            weightPhase2 = 2.0f
+            weightPhase2 = 2.1f
         ),
         BossPattern(
-            id = ID_TRIPLE_FLURRY,
-            displayName = "Üçlü Kasırga",
+            id = ID_OVERHEAD_THRUST,
+            displayName = "Yüksek Kesik ve Saplama",
             category = AttackCategory.PARRYABLE_SWORD,
             hits = listOf(
                 SwordHitSpec(
-                    windupSec = 0.54f,
+                    windupSec = 0.50f,
+                    activeSec = 0.13f,
+                    damage = 14,
+                    style = SwordSwingStyle.OVERHEAD_CHOP,
+                    lungeDistance = 36f
+                ),
+                SwordHitSpec(
+                    windupSec = 0.42f,
+                    activeSec = 0.12f,
+                    damage = 17,
+                    style = SwordSwingStyle.QUICK_THRUST,
+                    lungeDistance = 42f
+                )
+            ),
+            recoverySec = 0.56f,
+            minPhase = 1,
+            weightPhase1 = 1.8f,
+            weightPhase2 = 1.7f
+        ),
+        BossPattern(
+            id = ID_TRIPLE_FLURRY,
+            displayName = "Üçlü Gök Kesimi",
+            category = AttackCategory.PARRYABLE_SWORD,
+            hits = listOf(
+                SwordHitSpec(
+                    windupSec = 0.52f,
                     activeSec = 0.12f,
                     damage = 13,
-                    style = SwordSwingStyle.HORIZONTAL_SWEEP,
+                    style = SwordSwingStyle.HIGH_ARC_CLEAVE,
                     lungeDistance = 34f
                 ),
                 SwordHitSpec(
-                    windupSec = 0.39f,
+                    windupSec = 0.40f,
                     activeSec = 0.12f,
                     damage = 14,
-                    style = SwordSwingStyle.REVERSE_UP,
-                    lungeDistance = 30f
+                    style = SwordSwingStyle.DIAGONAL_DOWN,
+                    lungeDistance = 32f
                 ),
                 SwordHitSpec(
-                    windupSec = 0.50f,
+                    windupSec = 0.49f,
                     activeSec = 0.15f,
                     damage = 20,
                     style = SwordSwingStyle.HEAVY_FINISHER,
@@ -101,10 +128,42 @@ object CrimsonRoninBoss : BossDefinition {
                     glintLeadSec = 0.24f
                 )
             ),
-            recoverySec = 0.64f,
+            recoverySec = 0.62f,
             minPhase = 1,
-            weightPhase1 = 2.2f,
-            weightPhase2 = 2.1f
+            weightPhase1 = 2.4f,
+            weightPhase2 = 2.3f
+        ),
+        BossPattern(
+            id = ID_LOW_MIXUP_TRIPLE,
+            displayName = "Alçak Çelme Üçlüsü",
+            category = AttackCategory.PARRYABLE_SWORD,
+            hits = listOf(
+                SwordHitSpec(
+                    windupSec = 0.50f,
+                    activeSec = 0.12f,
+                    damage = 13,
+                    style = SwordSwingStyle.DIAGONAL_DOWN,
+                    lungeDistance = 32f
+                ),
+                SwordHitSpec(
+                    windupSec = 0.41f,
+                    activeSec = 0.12f,
+                    damage = 14,
+                    style = SwordSwingStyle.REVERSE_UP,
+                    lungeDistance = 30f
+                ),
+                SwordHitSpec(
+                    windupSec = 0.46f,
+                    activeSec = 0.14f,
+                    damage = 18,
+                    style = SwordSwingStyle.OVERHEAD_CHOP,
+                    lungeDistance = 40f
+                )
+            ),
+            recoverySec = 0.60f,
+            minPhase = 1,
+            weightPhase1 = 0.85f,
+            weightPhase2 = 0.85f
         ),
         BossPattern(
             id = ID_QUAD_STORM,
@@ -113,24 +172,24 @@ object CrimsonRoninBoss : BossDefinition {
             hits = listOf(
                 SwordHitSpec(
                     windupSec = 0.48f,
-                    activeSec = 0.11f,
+                    activeSec = 0.12f,
                     damage = 12,
-                    style = SwordSwingStyle.DIAGONAL_DOWN,
+                    style = SwordSwingStyle.OVERHEAD_CHOP,
                     lungeDistance = 34f
                 ),
                 SwordHitSpec(
-                    windupSec = 0.35f,
-                    activeSec = 0.11f,
+                    windupSec = 0.36f,
+                    activeSec = 0.12f,
                     damage = 13,
-                    style = SwordSwingStyle.REVERSE_UP,
-                    lungeDistance = 28f
+                    style = SwordSwingStyle.HIGH_ARC_CLEAVE,
+                    lungeDistance = 30f
                 ),
                 SwordHitSpec(
-                    windupSec = 0.35f,
+                    windupSec = 0.36f,
                     activeSec = 0.11f,
                     damage = 14,
-                    style = SwordSwingStyle.HORIZONTAL_SWEEP,
-                    lungeDistance = 28f
+                    style = SwordSwingStyle.QUICK_THRUST,
+                    lungeDistance = 34f
                 ),
                 SwordHitSpec(
                     windupSec = 0.49f,
@@ -141,10 +200,10 @@ object CrimsonRoninBoss : BossDefinition {
                     glintLeadSec = 0.24f
                 )
             ),
-            recoverySec = 0.66f,
+            recoverySec = 0.64f,
             minPhase = 2,
             weightPhase1 = 0f,
-            weightPhase2 = 2.7f
+            weightPhase2 = 2.8f
         ),
         BossPattern(
             id = ID_UNBLOCKABLE_THRUST,

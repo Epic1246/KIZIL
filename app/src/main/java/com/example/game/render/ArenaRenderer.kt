@@ -63,9 +63,9 @@ object ArenaRenderer {
         // 5. Boss Telegraph Auras (Unblockable crimson ground surge / Sky-leap drop target / Frenzy 99 storm)
         drawBossTelegraphAuras(snapshot, tr)
 
-        // 6. Slash Ribbon Trails
-        drawSlashRibbon(snapshot.bossTrail, tr)
-        drawSlashRibbon(snapshot.playerTrail, tr)
+        // 6. Slash Ribbon Trails (Boss crimson trail kept refined & subtle)
+        drawSlashRibbon(snapshot.bossTrail, tr, opacityScale = 0.34f, edgeAlphaScale = 0.42f)
+        drawSlashRibbon(snapshot.playerTrail, tr, opacityScale = 0.85f, edgeAlphaScale = 0.90f)
 
         // 7. Boss 1 (Kızıl Ronin Karan) Skeletal Silhouette
         val bossPose = StickmanRig.computeBossPose(
@@ -738,19 +738,19 @@ object ArenaRenderer {
             )
         }
 
-        // Long Nodachi Blade with glowing crimson fuller & metallic edge
+        // Long Nodachi Blade with sleek tempered-steel edge & understated crimson sheen
         val bladeEdgeColor = when {
-            isFrenzy -> Color(0xFFFF304F)
             boss.action == BossAction.UNBLOCKABLE_THRUST -> UnblockableRed
-            isPhase2 -> BossPhase2Flame
-            else -> SunsetCrimson
+            isFrenzy -> Color(0xFFFF8F9E)
+            isPhase2 -> Color(0xFFE6B4B8)
+            else -> Color(0xFFD6CED4)
         }
         drawKatana(
             hilt = tr.toScreen(joints.swordHilt),
             tip = tr.toScreen(joints.swordTip),
-            thickness = tr.len(6.4f),
+            thickness = tr.len(6.0f),
             edgeColor = bladeEdgeColor,
-            accentGlow = if (isFrenzy) Color.White else SunsetGold
+            accentGlow = if (isFrenzy) Color(0xFFFFD8DE) else SunsetGold.copy(alpha = 0.85f)
         )
 
         // PARRYABLE SWORD TELEGRAPH GLINT STAR!
@@ -967,7 +967,12 @@ object ArenaRenderer {
     // COMBAT VFX: SLASH TRAILS, GLINTS, SHOCKWAVES, ARCANE BEAM
     // ------------------------------------------------------------------------
 
-    private fun DrawScope.drawSlashRibbon(trail: List<SlashTrailPoint>, tr: WorldTransform) {
+    private fun DrawScope.drawSlashRibbon(
+        trail: List<SlashTrailPoint>,
+        tr: WorldTransform,
+        opacityScale: Float = 1f,
+        edgeAlphaScale: Float = 1f
+    ) {
         if (trail.size < 2) return
         for (i in 1 until trail.size) {
             val prev = trail[i - 1]
@@ -985,12 +990,12 @@ object ArenaRenderer {
                 lineTo(b1.x, b1.y)
                 close()
             }
-            drawPath(quad, color = cur.color.copy(alpha = alpha * 0.65f))
+            drawPath(quad, color = cur.color.copy(alpha = alpha * 0.62f * opacityScale))
             drawLine(
-                color = SunsetPaleGold.copy(alpha = alpha * 0.92f),
+                color = SunsetPaleGold.copy(alpha = alpha * 0.88f * edgeAlphaScale),
                 start = p1,
                 end = p2,
-                strokeWidth = 3.5f * alpha + 1.5f,
+                strokeWidth = (2.8f * alpha + 1.2f) * (0.65f + 0.35f * edgeAlphaScale),
                 cap = StrokeCap.Round
             )
         }
