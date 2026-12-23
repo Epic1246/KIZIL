@@ -62,10 +62,17 @@ internal object CharacterRenderer {
             else -> Color(0xFFFFF2C6).copy(alpha = 0.88f)
         }
 
-        // Dodge / Slow-Mo afterimage ghosts
-        if (player.iFramesTimer > 0f || player.action == PlayerAction.SLOWMO_COUNTER) {
+        // Dodge / Slow-Mo / Stylish ATTACK_3 Lunge afterimage ghosts
+        val isStylishFinisher = player.action == PlayerAction.ATTACK_3 &&
+            player.actionTimer >= player.actionDuration * 0.25f &&
+            player.actionTimer <= player.actionDuration * 0.90f
+        if (player.iFramesTimer > 0f || player.action == PlayerAction.SLOWMO_COUNTER || isStylishFinisher) {
             for (ghost in 1..2) {
-                val offsetWorldX = -player.vx * 0.025f * ghost
+                val offsetWorldX = if (isStylishFinisher) {
+                    -player.facing * 18f * ghost
+                } else {
+                    -player.vx * 0.025f * ghost
+                }
                 val gJoints = StickmanRig.buildSkeleton(
                     rootX = player.x + offsetWorldX,
                     rootY = player.y,
@@ -77,8 +84,11 @@ internal object CharacterRenderer {
                 drawGhostSilhouette(
                     joints = gJoints,
                     tr = tr,
-                    color = (if (player.action == PlayerAction.SLOWMO_COUNTER) SunsetGold else Color(0xFF6DD4FF))
-                        .copy(alpha = 0.24f / ghost),
+                    color = when {
+                        player.action == PlayerAction.SLOWMO_COUNTER -> SunsetGold
+                        isStylishFinisher -> SunsetEmberOrange
+                        else -> Color(0xFF6DD4FF)
+                    }.copy(alpha = (if (isStylishFinisher) 0.20f else 0.24f) / ghost),
                     scale = 1.0f
                 )
             }
@@ -1312,7 +1322,7 @@ internal object CharacterRenderer {
         }
     }
 
-    private fun DrawScope.drawGhostSilhouette(
+    internal fun DrawScope.drawGhostSilhouette(
         joints: SkeletonJoints,
         tr: WorldTransform,
         color: Color,

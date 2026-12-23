@@ -6,6 +6,8 @@ import com.example.game.engine.CombatEngine
 import com.example.game.model.AttackSpeedPreset
 import com.example.game.model.BossAction
 import com.example.game.model.BossType
+import com.example.game.model.FlyingKickPhase
+import com.example.game.model.FlyingKickType
 import com.example.game.model.HitSubPhase
 import com.example.game.model.PlayerAction
 import com.example.game.model.SwordSwingStyle
@@ -82,21 +84,30 @@ class CombatEngineTest {
         }
         engine.onParryInput() // Early (+50ms) parry press!
 
-        // Advance across hit 2 impact -> must STAGGER Boss for 3.0s with ZERO automatic damage!
+        // Advance across hit 2 impact -> must play stylish 0-damage SLOWMO_COUNTER then 2.0s STAGGER!
         advance(engine, 0.14f)
+        val counterSnap = engine.getSnapshot()
+        assertEquals(PlayerAction.SLOWMO_COUNTER, counterSnap.player.action)
+        assertEquals(1, counterSnap.stats.slowMoCounters)
+        assertEquals(100, counterSnap.player.hp)
+        assertEquals("Slow-mo counter must NOT deal damage at trigger", initialBossHp, counterSnap.boss.hp)
+
+        // Complete the full slow-mo counter animation -> STILL 0 damage, Boss now STAGGERED for 2.0s!
+        advance(engine, CombatEngine.SLOWMO_COUNTER_DURATION_SEC + 0.12f)
         val staggeredSnap = engine.getSnapshot()
+        assertEquals(PlayerAction.IDLE, staggeredSnap.player.action)
         assertEquals(BossAction.STAGGERED, staggeredSnap.boss.action)
+        assertEquals(2.0f, CombatEngine.BOSS_FULL_PARRY_STAGGER_SEC, 0.001f)
         assertEquals(CombatEngine.BOSS_FULL_PARRY_STAGGER_SEC, staggeredSnap.boss.actionDuration, 0.001f)
-        assertEquals("Full combo parry must NOT deal automatic damage to Boss", initialBossHp, staggeredSnap.boss.hp)
-        assertEquals(1, staggeredSnap.stats.slowMoCounters)
+        assertEquals("Slow-mo counter must deal ZERO automatic damage to Boss", initialBossHp, staggeredSnap.boss.hp)
         assertEquals(100, staggeredSnap.player.hp)
 
-        // Boss stays staggered for 3 seconds while player lands heavy 0.50x punish slash!
-        advance(engine, 0.12f)
+        // Boss stays staggered for 2 seconds while player lands fast 2.50x punish slashes!
+        advance(engine, 0.08f)
         engine.onAttackInput()
-        advance(engine, 1.4f)
+        advance(engine, 0.40f)
         assertTrue(
-            "Player should damage staggered Boss during the 3s stun window",
+            "Player should damage staggered Boss during the 2s stun window",
             engine.getSnapshot().boss.hp < initialBossHp
         )
         assertEquals(100, engine.getSnapshot().player.hp)
@@ -370,8 +381,32 @@ class CombatEngineTest {
     }
 
     @Test
-    fun `boss 2 kunoichi splits into left-right twin clone in phase 2 and triggers zoomed-out 100-clone kick storm then 10s stagger in phase 3`() {
+    fun `boss 2 kunoichi uses fixed 1_25x speed, phase 2 overhead-only strikes, and 100 sequential multi-height kicks then 10s stagger`() {
+        val overheadStyles = setOf(
+            SwordSwingStyle.OVERHEAD_CHOP,
+            SwordSwingStyle.DIAGONAL_DOWN,
+            SwordSwingStyle.HIGH_ARC_CLEAVE,
+            SwordSwingStyle.HEAVY_FINISHER
+        )
+
+        // Verify Phase 2 Yukina patterns strictly have overhead-only styles
+        val phase2Patterns = WhiteShadowKunoichiBoss.patterns.filter { it.weightPhase2 > 0f }
+        assertTrue("Yukina must have Phase 2 patterns", phase2Patterns.isNotEmpty())
+        assertTrue(
+            "Every Phase 2 Yukina pattern must be parryable overhead sword strikes only",
+            phase2Patterns.all { pat -> pat.hits.isNotEmpty() && pat.hits.all { it.style in overheadStyles } }
+        )
+
+        // Verify 100-slot storm formation has 64 overhead, 18 side-high, 18 side-low, and a clean 0..99 bijection
+        assertEquals(100, CombatEngine.CLONE_STORM_SLOTS.size)
+        assertEquals(100, CombatEngine.CLONE_STORM_LAUNCH_ORDER.toSet().size)
+        assertEquals(64, CombatEngine.CLONE_STORM_SLOTS.count { it.kickType == FlyingKickType.OVERHEAD_DIVE })
+        assertEquals(18, CombatEngine.CLONE_STORM_SLOTS.count { it.kickType == FlyingKickType.SIDE_HIGH_KICK })
+        assertEquals(18, CombatEngine.CLONE_STORM_SLOTS.count { it.kickType == FlyingKickType.SIDE_LOW_SWEEP })
+
         val engine = CombatEngine()
+        // Even if global preset is set to LIGHTNING, Yukina must stay strictly locked to fixed 1.25x!
+        engine.selectAttackSpeedPreset(AttackSpeedPreset.LIGHTNING)
         engine.startBattleForBoss(BossType.WHITE_KUNOICHI)
 
         val startSnap = engine.getSnapshot()
@@ -386,8 +421,10 @@ class CombatEngineTest {
         var sawCloneStorm100 = false
         var sawZoomedOutCamera = false
         var sawPostStorm10sStagger = false
+        var maxConcurrentActiveKicks = 0
+        val observedKickTypes = mutableSetOf<FlyingKickType>()
 
-        for (frame in 0 until 15000) {
+        for (frame in 0 until 22000) {
             val snap = engine.getSnapshot()
 
             val clone = snap.twinClone
@@ -397,6 +434,18 @@ class CombatEngineTest {
                 if ((bossSide > 20f && cloneSide < -20f) || (bossSide < -20f && cloneSide > 20f)) {
                     sawPhase2TwinFlank = true
                 }
+                if (clone.attacking) {
+                    assertTrue(
+                        "Phase 2 Twin Clone must ONLY use overhead sword styles (was ${clone.currentStyle})",
+                        clone.currentStyle in overheadStyles
+                    )
+                }
+                snap.boss.activePattern?.let { pat ->
+                    assertTrue(
+                        "Phase 2 real Yukina must ONLY use overhead sword patterns (was ${pat.id})",
+                        pat.hits.isNotEmpty() && pat.hits.all { it.style in overheadStyles }
+                    )
+                }
             }
 
             if (snap.boss.action == BossAction.CLONE_STORM_100) {
@@ -404,6 +453,13 @@ class CombatEngineTest {
                 if (snap.camera.zoom < 0.65f) {
                     sawZoomedOutCamera = true
                 }
+                val activeAttackers = snap.flyingKickClones.count {
+                    it.phase == FlyingKickPhase.TELEGRAPH || it.phase == FlyingKickPhase.DIVING
+                }
+                if (activeAttackers > maxConcurrentActiveKicks) {
+                    maxConcurrentActiveKicks = activeAttackers
+                }
+                snap.flyingKickClones.forEach { observedKickTypes.add(it.kickType) }
             }
 
             if (sawCloneStorm100 &&
@@ -416,7 +472,7 @@ class CombatEngineTest {
                 break
             }
 
-            // Smart defensive/offensive AI driver to walk through all 3 phases
+            // Smart defensive/offensive AI driver to test all 3 phases + multi-height storm reactions
             when {
                 snap.pendingImpacts.isNotEmpty() -> {
                     val beforeParries = snap.stats.perfectParries
@@ -429,13 +485,26 @@ class CombatEngineTest {
                     }
                 }
                 snap.boss.action == BossAction.CLONE_STORM_100 -> {
-                    // Rapidly dodge away from any diving kick aimed near player
-                    val threat = snap.flyingKickClones.firstOrNull {
-                        abs(it.targetX - snap.player.x) < 90f
+                    val active = snap.flyingKickClones.firstOrNull {
+                        it.phase == FlyingKickPhase.TELEGRAPH || it.phase == FlyingKickPhase.DIVING
                     }
-                    if (threat != null) {
-                        val dir = if (snap.player.x > 360f) -1f else if (snap.player.x < -360f) 1f else if (threat.targetX >= snap.player.x) -1f else 1f
-                        engine.onDodgeSwipe(dir)
+                    if (active != null) {
+                        when (active.kickType) {
+                            FlyingKickType.SIDE_HIGH_KICK -> {
+                                if (snap.player.action != PlayerAction.CROUCH) engine.onCrouchSwipe()
+                            }
+                            FlyingKickType.SIDE_LOW_SWEEP -> {
+                                if (active.phase == FlyingKickPhase.DIVING && abs(active.x - snap.player.x) < 280f && snap.player.y <= 24f) {
+                                    engine.onJumpSwipe()
+                                }
+                            }
+                            FlyingKickType.OVERHEAD_DIVE -> {
+                                if (active.phase == FlyingKickPhase.DIVING && abs(active.targetX - snap.player.x) < 110f && snap.player.iFramesTimer <= 0.02f) {
+                                    val dir = if (snap.player.x > 360f) -1f else if (snap.player.x < -360f) 1f else if (active.targetX >= snap.player.x) -1f else 1f
+                                    engine.onDodgeSwipe(dir)
+                                }
+                            }
+                        }
                     }
                 }
                 snap.boss.action == BossAction.UNBLOCKABLE_THRUST && snap.boss.dangerWarningAlpha > 0.2f ->
@@ -447,7 +516,6 @@ class CombatEngineTest {
                     engine.onAttackInput()
             }
 
-            // Use 10ms steps during Phase 2 to verify rapid consecutive parries (10ms apart!)
             val dt = if (snap.boss.phase == 2 && snap.pendingImpacts.isNotEmpty()) 0.010f else 1f / 60f
             engine.tick(dt)
         }
@@ -456,6 +524,12 @@ class CombatEngineTest {
         assertTrue("Hero must auto-face both Left and Right when parrying Boss 2 + Twin Clone", sawAutoFaceBothDirections)
         assertTrue("Boss 2 Phase 3 must trigger 100-Clone Flying Kick Storm", sawCloneStorm100)
         assertTrue("100-Clone Storm must dramatically zoom out camera (< 0.65x)", sawZoomedOutCamera)
+        assertEquals("100-Clone Storm must attack strictly ONE-BY-ONE (tek tek)", 1, maxConcurrentActiveKicks)
+        assertEquals(
+            "100-Clone Storm must use all 3 kick heights (overhead, side-high, side-low)",
+            setOf(FlyingKickType.OVERHEAD_DIVE, FlyingKickType.SIDE_HIGH_KICK, FlyingKickType.SIDE_LOW_SWEEP),
+            observedKickTypes
+        )
         assertTrue("Boss 2 must stagger for 10 seconds after all 100 flying kicks finish", sawPostStorm10sStagger)
     }
 }

@@ -159,9 +159,17 @@ enum class FlyingKickPhase {
     RECOVERY
 }
 
+enum class FlyingKickType {
+    OVERHEAD_DIVE,
+    SIDE_HIGH_KICK,
+    SIDE_LOW_SWEEP
+}
+
 data class FlyingKickClone(
     val id: Long,
     val index: Int,
+    val slotIndex: Int = index,
+    val kickType: FlyingKickType = FlyingKickType.OVERHEAD_DIVE,
     val startX: Float,
     val startY: Float,
     val targetX: Float,
@@ -172,8 +180,8 @@ data class FlyingKickClone(
     val angleDeg: Float,
     val phase: FlyingKickPhase = FlyingKickPhase.TELEGRAPH,
     val timer: Float = 0f,
-    val telegraphDur: Float = 0.46f,
-    val diveDur: Float = 0.34f,
+    val telegraphDur: Float = 0.24f,
+    val diveDur: Float = 0.20f,
     val hasHitPlayer: Boolean = false,
     val dodgedByPlayer: Boolean = false
 )

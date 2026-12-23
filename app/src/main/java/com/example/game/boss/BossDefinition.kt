@@ -274,6 +274,8 @@ object WhiteShadowKunoichiBoss : BossDefinition {
     const val ID_CRIMSON_SASH_TRIPLE = "kunoichi_sash_triple"
     const val ID_LOTUS_QUAD_DANCE = "kunoichi_lotus_quad"
     const val ID_SHADOW_THRUST_PAIR = "kunoichi_shadow_thrust"
+    const val ID_PHASE2_OVERHEAD_TRIPLE = "kunoichi_p2_overhead_triple"
+    const val ID_PHASE2_OVERHEAD_QUAD = "kunoichi_p2_overhead_quad"
     const val ID_KUNOICHI_UNBLOCKABLE = "kunoichi_crimson_lotus_cleave"
     const val ID_KUNOICHI_MOON_LEAP = "kunoichi_moon_leap"
 
@@ -286,24 +288,24 @@ object WhiteShadowKunoichiBoss : BossDefinition {
             category = AttackCategory.PARRYABLE_SWORD,
             hits = listOf(
                 SwordHitSpec(
-                    windupSec = 0.44f,
-                    activeSec = 0.115f,
+                    windupSec = 0.50f,
+                    activeSec = 0.13f,
                     damage = 10,
                     style = SwordSwingStyle.DIAGONAL_DOWN,
                     lungeDistance = 36f
                 ),
                 SwordHitSpec(
-                    windupSec = 0.36f,
-                    activeSec = 0.115f,
+                    windupSec = 0.42f,
+                    activeSec = 0.13f,
                     damage = 10,
                     style = SwordSwingStyle.HIGH_ARC_CLEAVE,
                     lungeDistance = 36f
                 )
             ),
-            recoverySec = 0.28f,
+            recoverySec = 0.32f,
             minPhase = 1,
             weightPhase1 = 2.6f,
-            weightPhase2 = 2.5f
+            weightPhase2 = 2.6f
         ),
         BossPattern(
             id = ID_SHADOW_THRUST_PAIR,
@@ -311,24 +313,24 @@ object WhiteShadowKunoichiBoss : BossDefinition {
             category = AttackCategory.PARRYABLE_SWORD,
             hits = listOf(
                 SwordHitSpec(
-                    windupSec = 0.42f,
-                    activeSec = 0.11f,
+                    windupSec = 0.48f,
+                    activeSec = 0.125f,
                     damage = 10,
                     style = SwordSwingStyle.QUICK_THRUST,
                     lungeDistance = 42f
                 ),
                 SwordHitSpec(
-                    windupSec = 0.35f,
-                    activeSec = 0.12f,
+                    windupSec = 0.42f,
+                    activeSec = 0.13f,
                     damage = 10,
                     style = SwordSwingStyle.OVERHEAD_CHOP,
                     lungeDistance = 38f
                 )
             ),
-            recoverySec = 0.28f,
+            recoverySec = 0.32f,
             minPhase = 1,
             weightPhase1 = 2.2f,
-            weightPhase2 = 2.4f
+            weightPhase2 = 0f
         ),
         BossPattern(
             id = ID_CRIMSON_SASH_TRIPLE,
@@ -336,31 +338,31 @@ object WhiteShadowKunoichiBoss : BossDefinition {
             category = AttackCategory.PARRYABLE_SWORD,
             hits = listOf(
                 SwordHitSpec(
-                    windupSec = 0.44f,
-                    activeSec = 0.11f,
+                    windupSec = 0.50f,
+                    activeSec = 0.125f,
                     damage = 10,
                     style = SwordSwingStyle.HIGH_ARC_CLEAVE,
                     lungeDistance = 34f
                 ),
                 SwordHitSpec(
-                    windupSec = 0.34f,
-                    activeSec = 0.11f,
+                    windupSec = 0.41f,
+                    activeSec = 0.125f,
                     damage = 10,
                     style = SwordSwingStyle.HORIZONTAL_SWEEP,
                     lungeDistance = 32f
                 ),
                 SwordHitSpec(
-                    windupSec = 0.38f,
-                    activeSec = 0.12f,
+                    windupSec = 0.46f,
+                    activeSec = 0.135f,
                     damage = 10,
                     style = SwordSwingStyle.DIAGONAL_DOWN,
                     lungeDistance = 38f
                 )
             ),
-            recoverySec = 0.32f,
+            recoverySec = 0.34f,
             minPhase = 1,
             weightPhase1 = 2.4f,
-            weightPhase2 = 2.8f
+            weightPhase2 = 0f
         ),
         BossPattern(
             id = ID_LOTUS_QUAD_DANCE,
@@ -368,38 +370,109 @@ object WhiteShadowKunoichiBoss : BossDefinition {
             category = AttackCategory.PARRYABLE_SWORD,
             hits = listOf(
                 SwordHitSpec(
-                    windupSec = 0.42f,
-                    activeSec = 0.105f,
+                    windupSec = 0.48f,
+                    activeSec = 0.12f,
                     damage = 10,
                     style = SwordSwingStyle.DIAGONAL_DOWN,
                     lungeDistance = 32f
                 ),
                 SwordHitSpec(
-                    windupSec = 0.31f,
-                    activeSec = 0.105f,
+                    windupSec = 0.40f,
+                    activeSec = 0.12f,
                     damage = 10,
                     style = SwordSwingStyle.QUICK_THRUST,
                     lungeDistance = 34f
                 ),
                 SwordHitSpec(
-                    windupSec = 0.31f,
-                    activeSec = 0.105f,
+                    windupSec = 0.40f,
+                    activeSec = 0.12f,
                     damage = 10,
                     style = SwordSwingStyle.REVERSE_UP,
                     lungeDistance = 32f
                 ),
                 SwordHitSpec(
-                    windupSec = 0.38f,
-                    activeSec = 0.125f,
+                    windupSec = 0.47f,
+                    activeSec = 0.14f,
                     damage = 10,
                     style = SwordSwingStyle.HEAVY_FINISHER,
                     lungeDistance = 42f
                 )
             ),
-            recoverySec = 0.34f,
+            recoverySec = 0.36f,
             minPhase = 1,
             weightPhase1 = 1.6f,
-            weightPhase2 = 2.9f
+            weightPhase2 = 0f
+        ),
+        BossPattern(
+            id = ID_PHASE2_OVERHEAD_TRIPLE,
+            displayName = "Üçlü Gök İnişi",
+            category = AttackCategory.PARRYABLE_SWORD,
+            hits = listOf(
+                SwordHitSpec(
+                    windupSec = 0.50f,
+                    activeSec = 0.13f,
+                    damage = 10,
+                    style = SwordSwingStyle.OVERHEAD_CHOP,
+                    lungeDistance = 34f
+                ),
+                SwordHitSpec(
+                    windupSec = 0.42f,
+                    activeSec = 0.125f,
+                    damage = 10,
+                    style = SwordSwingStyle.DIAGONAL_DOWN,
+                    lungeDistance = 34f
+                ),
+                SwordHitSpec(
+                    windupSec = 0.46f,
+                    activeSec = 0.135f,
+                    damage = 10,
+                    style = SwordSwingStyle.HIGH_ARC_CLEAVE,
+                    lungeDistance = 38f
+                )
+            ),
+            recoverySec = 0.34f,
+            minPhase = 2,
+            weightPhase1 = 0f,
+            weightPhase2 = 3.0f
+        ),
+        BossPattern(
+            id = ID_PHASE2_OVERHEAD_QUAD,
+            displayName = "Dörtlü Hilal Çöküşü",
+            category = AttackCategory.PARRYABLE_SWORD,
+            hits = listOf(
+                SwordHitSpec(
+                    windupSec = 0.48f,
+                    activeSec = 0.125f,
+                    damage = 10,
+                    style = SwordSwingStyle.HIGH_ARC_CLEAVE,
+                    lungeDistance = 32f
+                ),
+                SwordHitSpec(
+                    windupSec = 0.40f,
+                    activeSec = 0.125f,
+                    damage = 10,
+                    style = SwordSwingStyle.OVERHEAD_CHOP,
+                    lungeDistance = 34f
+                ),
+                SwordHitSpec(
+                    windupSec = 0.40f,
+                    activeSec = 0.125f,
+                    damage = 10,
+                    style = SwordSwingStyle.DIAGONAL_DOWN,
+                    lungeDistance = 34f
+                ),
+                SwordHitSpec(
+                    windupSec = 0.48f,
+                    activeSec = 0.14f,
+                    damage = 10,
+                    style = SwordSwingStyle.HEAVY_FINISHER,
+                    lungeDistance = 42f
+                )
+            ),
+            recoverySec = 0.36f,
+            minPhase = 2,
+            weightPhase1 = 0f,
+            weightPhase2 = 2.6f
         ),
         BossPattern(
             id = ID_KUNOICHI_UNBLOCKABLE,
@@ -408,7 +481,7 @@ object WhiteShadowKunoichiBoss : BossDefinition {
             recoverySec = 0.44f,
             minPhase = 1,
             weightPhase1 = 2.0f,
-            weightPhase2 = 1.25f
+            weightPhase2 = 0f
         ),
         BossPattern(
             id = ID_KUNOICHI_MOON_LEAP,
@@ -417,7 +490,7 @@ object WhiteShadowKunoichiBoss : BossDefinition {
             recoverySec = 0.30f,
             minPhase = 1,
             weightPhase1 = 1.75f,
-            weightPhase2 = 0.9f
+            weightPhase2 = 0f
         )
     )
 }

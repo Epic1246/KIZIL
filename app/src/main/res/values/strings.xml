@@ -40,6 +40,6 @@
     <string name="btn_next_boss_yukina">SONRAKİ BOSS: YUKİNA</string>
     <string name="victory_boss2_subtitle">Beyaz Gölge Yukina ve yüz klonu aşıldı. Kılıcın gölgelerden hızlı.</string>
     <string name="clone_storm_title">YÜZ GÖLGE — UÇAN TEKME</string>
-    <string name="clone_storm_hint">← SAĞA / SOLA SERİCE KAYDIR →</string>
+    <string name="clone_storm_hint">←/→ KAÇIN  •  ↓ EĞİL  •  ↑ ZIPLA</string>
     <string name="twin_clone_active_badge">İKİZ GÖLGE — SAĞ &amp; SOL OTOMATİK BLOK</string>
 </resources>

@@ -226,205 +226,389 @@ internal object KunoichiRenderer {
     }
 
     /**
-     * Renders Boss 2's Phase 3 100-Clone Zoomed-Out Flying Kick Storm:
-     * 1. Distant silhouetted army of poised white-and-crimson clones across the zoomed-out panorama
-     * 2. Sharp crimson-white trajectory telegraphs + ground impact reticles for incoming kicks
-     * 3. High-velocity diving white kunoichi clones with aerodynamic kick streaks & smoke poofs
+     * Renders Boss 2's Phase 3 100-Clone Zoomed-Out Rapid Sequential Flying Kick Storm:
+     * 1. ALL remaining perched clones out of 100 rendered SOLID (100% opaque, crisp dark outline,
+     *    white tunic & vivid crimson waist sash — zero fading!) around the zoomed-out amphitheater.
+     * 2. Sequential one-by-one rapid attacker with 3 unmistakably distinct telegraphs & animations:
+     *    - OVERHEAD_DIVE (sky meteor dive -> Swipe Left/Right)
+     *    - SIDE_HIGH_KICK (elevated horizontal airborne Tobi Yoko-Geri at y=122 -> Swipe Down / Crouch)
+     *    - SIDE_LOW_SWEEP (floor-skimming stone-sparking dragon slide at y=24 -> Swipe Up / Jump)
+     * 3. Solid attacking body (alpha = 1.0f) + crisp subtle aerodynamic speedlines & tight speed echoes.
      */
     fun DrawScope.drawCloneStorm100(
         snapshot: CombatSnapshot,
         tr: WorldTransform
     ) {
         val worldTime = snapshot.worldTime
-        val remaining = (snapshot.cloneStormTotal - snapshot.cloneStormCompletedCount).coerceAtLeast(0)
+        val spawnedCount = snapshot.cloneStormSpawnedCount
+        val slots = com.example.game.engine.CombatEngine.CLONE_STORM_SLOTS
+        val ranks = com.example.game.engine.CombatEngine.CLONE_STORM_LAUNCH_RANK
 
-        // 1. Background panoramic swarm of perched/airborne clones symbolizing the 100-body split
-        val bgCloneCount = ((remaining / 100f) * 34f).toInt().coerceIn(0, 34)
-        for (i in 0 until bgCloneCount) {
-            val t = if (bgCloneCount <= 1) 0.5f else i.toFloat() / (bgCloneCount - 1)
-            val arcWorldX = -780f + t * 1560f + sin(worldTime * 1.9f + i * 1.7f) * 26f
-            val row = i % 3
-            val arcWorldY = 230f + row * 105f + sin(worldTime * 3.1f + i * 2.1f) * 18f
-            val pos = tr.toScreen(arcWorldX, arcWorldY)
-            val s = tr.len(16f + (2 - row) * 3.5f)
-            val facing = if (arcWorldX < snapshot.player.x) 1f else -1f
-            val bgAlpha = 0.24f + (2 - row) * 0.08f
+        // 1. ALL remaining unlaunched clones out of 100 — SOLID, crisp, non-faded white-and-crimson kunoichi!
+        for (slotIdx in slots.indices) {
+            if (ranks[slotIdx] < spawnedCount) continue
+            val slot = slots[slotIdx]
+            val bob = sin(worldTime * 4.4f + slotIdx * 0.73f) * 3.5f
+            val pos = tr.toScreen(slot.x, slot.y + bob)
+            val s = tr.len(
+                when (slot.kickType) {
+                    FlyingKickType.OVERHEAD_DIVE -> 15.5f
+                    FlyingKickType.SIDE_HIGH_KICK -> 17.5f
+                    FlyingKickType.SIDE_LOW_SWEEP -> 17.5f
+                }
+            )
+            val facing = if (slot.x < snapshot.player.x) 1f else -1f
 
-            // Minimal crisp white silhouette with red waist dot & flowing scarf flick
+            // Crisp dark ink outline behind white kunoichi body so every single one of the 100 bodies pops SOLIDLY!
             drawLine(
-                color = WhiteSilkBright.copy(alpha = bgAlpha),
-                start = Offset(pos.x, pos.y - s * 0.85f),
-                end = Offset(pos.x - facing * s * 0.15f, pos.y + s * 0.55f),
-                strokeWidth = s * 0.34f,
+                color = DarkWrapSlate,
+                start = Offset(pos.x, pos.y - s * 0.88f),
+                end = Offset(pos.x - facing * s * 0.14f, pos.y + s * 0.62f),
+                strokeWidth = s * 0.56f,
+                cap = StrokeCap.Round
+            )
+            // Solid legs (dark thigh + crisp white lower shin)
+            drawLine(
+                color = DarkWrapSlate,
+                start = Offset(pos.x - facing * s * 0.08f, pos.y + s * 0.34f),
+                end = Offset(pos.x + facing * s * 0.30f, pos.y + s * 0.92f),
+                strokeWidth = s * 0.24f,
+                cap = StrokeCap.Round
+            )
+            drawLine(
+                color = WhiteSilkBright,
+                start = Offset(pos.x - facing * s * 0.16f, pos.y + s * 0.36f),
+                end = Offset(pos.x - facing * s * 0.42f, pos.y + s * 0.90f),
+                strokeWidth = s * 0.22f,
+                cap = StrokeCap.Round
+            )
+            // Solid pure-white shinobi tunic torso
+            drawLine(
+                color = WhiteSilkBright,
+                start = Offset(pos.x, pos.y - s * 0.82f),
+                end = Offset(pos.x - facing * s * 0.12f, pos.y + s * 0.44f),
+                strokeWidth = s * 0.40f,
+                cap = StrokeCap.Round
+            )
+            // Solid obsidian hair ponytail flick + head
+            drawLine(
+                color = HairObsidian,
+                start = Offset(pos.x - facing * s * 0.16f, pos.y - s * 1.12f),
+                end = Offset(pos.x - facing * s * 0.88f, pos.y - s * 0.86f + sin(worldTime * 8f + slotIdx) * s * 0.14f),
+                strokeWidth = s * 0.22f,
                 cap = StrokeCap.Round
             )
             drawCircle(
-                color = WhiteSilkBright.copy(alpha = bgAlpha * 1.1f),
-                radius = s * 0.26f,
-                center = Offset(pos.x, pos.y - s * 1.02f)
+                color = HairObsidian,
+                radius = s * 0.34f,
+                center = Offset(pos.x, pos.y - s * 1.06f)
             )
-            // Signature crimson waist sash accent
+            drawCircle(
+                color = WhiteSilkBright,
+                radius = s * 0.22f,
+                center = Offset(pos.x + facing * s * 0.08f, pos.y - s * 1.00f)
+            )
+            // Vivid solid crimson waist obi belt & trailing sash streamer
             drawLine(
-                color = ObiCrimsonBright.copy(alpha = bgAlpha * 1.35f),
+                color = ObiCrimson,
+                start = Offset(pos.x - facing * s * 0.28f, pos.y + s * 0.04f),
+                end = Offset(pos.x + facing * s * 0.24f, pos.y + s * 0.04f),
+                strokeWidth = s * 0.28f,
+                cap = StrokeCap.Round
+            )
+            drawLine(
+                color = ObiCrimsonBright,
                 start = Offset(pos.x - facing * s * 0.22f, pos.y + s * 0.06f),
-                end = Offset(pos.x - facing * s * 0.95f, pos.y - s * 0.08f + sin(worldTime * 8f + i) * s * 0.22f),
-                strokeWidth = s * 0.18f,
+                end = Offset(pos.x - facing * s * 1.05f, pos.y - s * 0.04f + sin(worldTime * 9.5f + slotIdx) * s * 0.24f),
+                strokeWidth = s * 0.20f,
                 cap = StrokeCap.Round
             )
         }
 
-        // 2. Active diving & telegraphing flying-kick clones
+        // 2. Active sequential attacking clone (+ brief impact dispersal puff)
         for (clone in snapshot.flyingKickClones) {
             val startPt = tr.toScreen(clone.startX, clone.startY)
-            val targetPt = tr.toScreen(clone.targetX, 0f)
+            val targetPt = tr.toScreen(
+                clone.targetX,
+                if (clone.kickType == FlyingKickType.OVERHEAD_DIVE) 0f else clone.targetY
+            )
             val curPt = tr.toScreen(clone.x, clone.y)
+
+            val laneColor = when (clone.kickType) {
+                FlyingKickType.OVERHEAD_DIVE -> ObiCrimsonBright
+                FlyingKickType.SIDE_HIGH_KICK -> ArcaneViolet
+                FlyingKickType.SIDE_LOW_SWEEP -> SunsetGold
+            }
 
             when (clone.phase) {
                 FlyingKickPhase.TELEGRAPH -> {
                     val p = (clone.timer / clone.telegraphDur.coerceAtLeast(0.05f)).coerceIn(0f, 1f)
-                    val pulse = 0.62f + 0.38f * sin(worldTime * 38f + clone.index)
+                    val pulse = 0.68f + 0.32f * sin(worldTime * 42f + clone.index)
 
-                    // Sharp dive trajectory telegraph line from clone to floor target
+                    // Crisp height-coded trajectory telegraph lane!
                     drawLine(
                         brush = Brush.linearGradient(
                             colors = listOf(
-                                ObiCrimsonBright.copy(alpha = 0.28f + 0.50f * p),
-                                Color.White.copy(alpha = 0.65f * p * pulse),
-                                ObiCrimsonBright.copy(alpha = 0.90f * p)
+                                laneColor.copy(alpha = 0.35f + 0.55f * p),
+                                Color.White.copy(alpha = 0.85f * p * pulse),
+                                laneColor.copy(alpha = 0.95f * p)
                             ),
                             start = startPt,
                             end = targetPt
                         ),
                         start = startPt,
                         end = targetPt,
-                        strokeWidth = max(2.0f, tr.len(3.8f + p * 3.5f)),
+                        strokeWidth = max(2.8f, tr.len(5.0f + p * 4.5f)),
                         cap = StrokeCap.Round
                     )
 
-                    // Shrinking crimson target reticle on the stone floor so player knows exact dodge lane
-                    val ringRx = tr.len(54f * (1.28f - p * 0.65f))
-                    val ringRy = tr.len(10f * (1.28f - p * 0.55f))
-                    drawOval(
-                        color = ObiCrimsonBright.copy(alpha = (0.45f + 0.50f * p) * pulse),
-                        topLeft = Offset(targetPt.x - ringRx, targetPt.y - ringRy * 0.5f),
-                        size = Size(ringRx * 2f, ringRy),
-                        style = Stroke(width = max(2.2f, tr.len(3.4f)))
-                    )
-                    // Inner warning diamond on floor
-                    drawCircle(
-                        color = Color.White.copy(alpha = 0.85f * p),
-                        radius = tr.len(5.5f),
-                        center = targetPt
-                    )
+                    when (clone.kickType) {
+                        FlyingKickType.OVERHEAD_DIVE -> {
+                            // Shrinking crimson target reticle on floor for Left/Right dodge
+                            val ringRx = tr.len(54f * (1.28f - p * 0.65f))
+                            val ringRy = tr.len(10f * (1.28f - p * 0.55f))
+                            drawOval(
+                                color = ObiCrimsonBright.copy(alpha = (0.55f + 0.45f * p) * pulse),
+                                topLeft = Offset(targetPt.x - ringRx, targetPt.y - ringRy * 0.5f),
+                                size = Size(ringRx * 2f, ringRy),
+                                style = Stroke(width = max(2.5f, tr.len(3.8f)))
+                            )
+                            drawCircle(
+                                color = Color.White.copy(alpha = 0.92f * p),
+                                radius = tr.len(5.8f),
+                                center = targetPt
+                            )
+                        }
 
-                    // Poised white-and-crimson clone at launch point with glint flash
+                        FlyingKickType.SIDE_HIGH_KICK -> {
+                            // Elevated horizontal violet wind-lane rails at head height (y=122) -> CROUCH!
+                            val laneHalfH = tr.len(22f)
+                            drawLine(
+                                color = ArcaneViolet.copy(alpha = 0.65f * pulse),
+                                start = Offset(startPt.x, startPt.y - laneHalfH),
+                                end = Offset(targetPt.x, targetPt.y - laneHalfH),
+                                strokeWidth = max(1.8f, tr.len(2.4f))
+                            )
+                            drawLine(
+                                color = ArcaneViolet.copy(alpha = 0.65f * pulse),
+                                start = Offset(startPt.x, startPt.y + laneHalfH),
+                                end = Offset(targetPt.x, targetPt.y + laneHalfH),
+                                strokeWidth = max(1.8f, tr.len(2.4f))
+                            )
+                            // Downward chevron cue directly over the player's lane ("DUCK!")
+                            val cueCenter = tr.toScreen(snapshot.player.x, 122f)
+                            val cs = tr.len(18f)
+                            drawLine(
+                                color = Color.White.copy(alpha = 0.95f * pulse),
+                                start = Offset(cueCenter.x - cs, cueCenter.y - cs * 0.45f),
+                                end = Offset(cueCenter.x, cueCenter.y + cs * 0.45f),
+                                strokeWidth = max(3f, tr.len(4.5f)),
+                                cap = StrokeCap.Round
+                            )
+                            drawLine(
+                                color = Color.White.copy(alpha = 0.95f * pulse),
+                                start = Offset(cueCenter.x + cs, cueCenter.y - cs * 0.45f),
+                                end = Offset(cueCenter.x, cueCenter.y + cs * 0.45f),
+                                strokeWidth = max(3f, tr.len(4.5f)),
+                                cap = StrokeCap.Round
+                            )
+                        }
+
+                        FlyingKickType.SIDE_LOW_SWEEP -> {
+                            // Low golden-amber stone-floor sweep lane (y=24) -> JUMP!
+                            val floorY = tr.groundScreenY
+                            val laneTopY = tr.toScreen(clone.startX, 46f).y
+                            drawLine(
+                                color = SunsetGold.copy(alpha = 0.85f * pulse),
+                                start = Offset(startPt.x, floorY - 2f),
+                                end = Offset(targetPt.x, floorY - 2f),
+                                strokeWidth = max(3.2f, tr.len(5.5f)),
+                                cap = StrokeCap.Round
+                            )
+                            drawLine(
+                                color = SunsetEmberOrange.copy(alpha = 0.55f * pulse),
+                                start = Offset(startPt.x, laneTopY),
+                                end = Offset(targetPt.x, laneTopY),
+                                strokeWidth = max(1.8f, tr.len(2.4f))
+                            )
+                            // Upward chevron cue over the player's feet ("JUMP!")
+                            val cueCenter = tr.toScreen(snapshot.player.x, 28f)
+                            val cs = tr.len(18f)
+                            drawLine(
+                                color = SunsetGold.copy(alpha = 0.95f * pulse),
+                                start = Offset(cueCenter.x - cs, cueCenter.y + cs * 0.45f),
+                                end = Offset(cueCenter.x, cueCenter.y - cs * 0.45f),
+                                strokeWidth = max(3f, tr.len(4.5f)),
+                                cap = StrokeCap.Round
+                            )
+                            drawLine(
+                                color = SunsetGold.copy(alpha = 0.95f * pulse),
+                                start = Offset(cueCenter.x + cs, cueCenter.y + cs * 0.45f),
+                                end = Offset(cueCenter.x, cueCenter.y - cs * 0.45f),
+                                strokeWidth = max(3f, tr.len(4.5f)),
+                                cap = StrokeCap.Round
+                            )
+                        }
+                    }
+
+                    // Solid (alpha = 1.0f) poised clone at launch origin!
                     val pose = StickmanRig.computeFlyingKickPose(clone, worldTime)
                     val joints = StickmanRig.buildSkeleton(
                         rootX = clone.x,
                         rootY = clone.y,
                         facing = clone.facing,
-                        scale = 0.94f,
+                        scale = 0.98f,
                         pose = pose,
                         swordLength = 54f
                     )
-                    drawFlyingKickCloneFigure(clone, joints, tr, worldTime, alpha = 0.90f, isDiving = false)
+                    drawFlyingKickCloneFigure(clone, joints, tr, worldTime, alpha = 1.0f, isDiving = false)
 
                     with(CharacterRenderer) {
                         drawGlintStar(
-                            center = curPt.copy(y = curPt.y - tr.len(58f)),
-                            radius = tr.len(16f + p * 14f),
-                            alpha = 0.55f + 0.45f * p,
-                            color = ObiCrimsonBright
+                            center = curPt.copy(y = curPt.y - tr.len(52f)),
+                            radius = tr.len(18f + p * 14f),
+                            alpha = 0.65f + 0.35f * p,
+                            color = laneColor
                         )
                     }
                 }
 
                 FlyingKickPhase.DIVING -> {
                     val diveP = (clone.timer / clone.diveDur.coerceAtLeast(0.05f)).coerceIn(0f, 1f)
+                    val dx = clone.targetX - clone.startX
+                    val dy = clone.targetY - clone.startY
+                    val dist = hypot(dx, dy).coerceAtLeast(1f)
+                    val dirX = dx / dist
+                    val dirY = dy / dist
 
-                    // High-speed aerodynamic white + crimson dive streak behind flying kick
-                    val trailStart = Offset(
-                        curPt.x + (startPt.x - curPt.x) * 0.52f,
-                        curPt.y + (startPt.y - curPt.y) * 0.52f
-                    )
+                    // Subtle crisp aerodynamic speedlines trailing closely behind the solid body
+                    val trailLen = when (clone.kickType) {
+                        FlyingKickType.OVERHEAD_DIVE -> 150f
+                        FlyingKickType.SIDE_HIGH_KICK -> 210f
+                        FlyingKickType.SIDE_LOW_SWEEP -> 210f
+                    }
+                    val tailPt = tr.toScreen(clone.x - dirX * trailLen, max(4f, clone.y - dirY * trailLen))
+                    val midCenter = tr.toScreen(clone.x, clone.y + if (clone.kickType == FlyingKickType.SIDE_LOW_SWEEP) 20f else 48f)
+                    val tailMid = Offset(tailPt.x, tailPt.y - tr.len(if (clone.kickType == FlyingKickType.SIDE_LOW_SWEEP) 14f else 36f))
+
                     drawLine(
                         brush = Brush.linearGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                Color.White.copy(alpha = 0.60f),
-                                ObiCrimsonBright.copy(alpha = 0.95f)
+                            colors = listOf(Color.Transparent, laneColor.copy(alpha = 0.42f), Color.White.copy(alpha = 0.72f)),
+                            start = tailMid,
+                            end = midCenter
+                        ),
+                        start = tailMid,
+                        end = midCenter,
+                        strokeWidth = max(3.5f, tr.len(15f)),
+                        cap = StrokeCap.Round
+                    )
+                    // 2 razor-thin parallel white speed-streak ribbons
+                    for (lineSign in listOf(-1f, 1f)) {
+                        val perpOff = tr.len(16f) * lineSign
+                        drawLine(
+                            brush = Brush.linearGradient(
+                                colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.80f)),
+                                start = Offset(tailMid.x, tailMid.y + perpOff),
+                                end = Offset(midCenter.x, midCenter.y + perpOff * 0.6f)
                             ),
-                            start = trailStart,
-                            end = curPt
-                        ),
-                        start = trailStart,
-                        end = curPt,
-                        strokeWidth = max(4.5f, tr.len(22f)),
-                        cap = StrokeCap.Round
-                    )
-                    drawLine(
-                        brush = Brush.linearGradient(
-                            colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.95f)),
-                            start = trailStart,
-                            end = curPt
-                        ),
-                        start = trailStart,
-                        end = curPt,
-                        strokeWidth = max(2.0f, tr.len(7.5f)),
-                        cap = StrokeCap.Round
-                    )
+                            start = Offset(tailMid.x, tailMid.y + perpOff),
+                            end = Offset(midCenter.x, midCenter.y + perpOff * 0.6f),
+                            strokeWidth = max(1.6f, tr.len(2.6f)),
+                            cap = StrokeCap.Round
+                        )
+                    }
 
-                    // Ground danger flare at target
-                    val flareR = tr.len(38f + diveP * 24f)
-                    drawOval(
-                        color = ObiCrimsonBright.copy(alpha = 0.72f),
-                        topLeft = Offset(targetPt.x - flareR, targetPt.y - tr.len(6f)),
-                        size = Size(flareR * 2f, tr.len(12f)),
-                        style = Stroke(width = 3f)
-                    )
+                    // Distinct signature VFX per kick height!
+                    when (clone.kickType) {
+                        FlyingKickType.OVERHEAD_DIVE -> {
+                            val flareR = tr.len(36f + diveP * 22f)
+                            drawOval(
+                                color = ObiCrimsonBright.copy(alpha = 0.75f),
+                                topLeft = Offset(targetPt.x - flareR, targetPt.y - tr.len(6f)),
+                                size = Size(flareR * 2f, tr.len(12f)),
+                                style = Stroke(width = 3f)
+                            )
+                        }
 
+                        FlyingKickType.SIDE_HIGH_KICK -> {
+                            // Spinning vertical airborne wind shock-rings around her horizontal flying kick!
+                            for (ringIdx in 0..1) {
+                                val rPos = tr.toScreen(clone.x - clone.facing * (18f + ringIdx * 48f), clone.y + 44f)
+                                val rx = tr.len(11f + ringIdx * 4f)
+                                val ry = tr.len(34f + ringIdx * 8f)
+                                drawOval(
+                                    color = ArcaneViolet.copy(alpha = 0.72f - ringIdx * 0.25f),
+                                    topLeft = Offset(rPos.x - rx, rPos.y - ry),
+                                    size = Size(rx * 2f, ry * 2f),
+                                    style = Stroke(width = max(2.2f, tr.len(3.2f)))
+                                )
+                            }
+                        }
+
+                        FlyingKickType.SIDE_LOW_SWEEP -> {
+                            // Blazing stone-scraping spark & dust rooster-tail spraying off the ground behind her slide!
+                            val scrapeBase = tr.toScreen(clone.x - clone.facing * 24f, 4f)
+                            for (sp in 0..4) {
+                                val spBack = tr.len(22f + sp * 24f)
+                                val spRise = tr.len(10f + (sp % 3) * 14f)
+                                drawLine(
+                                    color = if (sp % 2 == 0) SunsetGold else SunsetEmberOrange,
+                                    start = scrapeBase,
+                                    end = Offset(scrapeBase.x - clone.facing * spBack, scrapeBase.y - spRise),
+                                    strokeWidth = max(2.0f, tr.len(3.4f)),
+                                    cap = StrokeCap.Round
+                                )
+                            }
+                        }
+                    }
+
+                    // Crisp subtle speed-echo silhouette right behind the SOLID (alpha = 1.0f) attacking clone
                     val pose = StickmanRig.computeFlyingKickPose(clone, worldTime)
+                    val echoJoints = StickmanRig.buildSkeleton(
+                        rootX = clone.x - dirX * 30f,
+                        rootY = max(0f, clone.y - dirY * 30f),
+                        facing = clone.facing,
+                        scale = 0.98f,
+                        pose = pose,
+                        swordLength = 54f
+                    )
+                    with(CharacterRenderer) {
+                        drawGhostSilhouette(
+                            joints = echoJoints,
+                            tr = tr,
+                            color = laneColor.copy(alpha = 0.28f),
+                            scale = 0.98f
+                        )
+                    }
+
                     val joints = StickmanRig.buildSkeleton(
                         rootX = clone.x,
                         rootY = clone.y,
                         facing = clone.facing,
-                        scale = 0.96f,
+                        scale = 1.0f,
                         pose = pose,
                         swordLength = 54f
                     )
-                    drawFlyingKickCloneFigure(clone, joints, tr, worldTime, alpha = 1f, isDiving = true)
+                    drawFlyingKickCloneFigure(clone, joints, tr, worldTime, alpha = 1.0f, isDiving = true)
                 }
 
                 FlyingKickPhase.RECOVERY -> {
-                    val recP = (clone.timer / 0.16f).coerceIn(0f, 1f)
+                    val recP = (clone.timer / 0.10f).coerceIn(0f, 1f)
                     val alpha = (1f - recP).coerceIn(0f, 1f)
-                    // Ninja smoke poof dispersal ring on impact
-                    val poofR = tr.len(26f + recP * 54f)
+                    val poofR = tr.len(26f + recP * 52f)
                     drawCircle(
                         brush = Brush.radialGradient(
                             colors = listOf(
-                                Color.White.copy(alpha = 0.62f * alpha),
-                                Color(0xFFE0E8F5).copy(alpha = 0.34f * alpha),
+                                Color.White.copy(alpha = 0.72f * alpha),
+                                laneColor.copy(alpha = 0.32f * alpha),
                                 Color.Transparent
                             ),
-                            center = Offset(curPt.x, curPt.y - tr.len(28f)),
+                            center = Offset(curPt.x, curPt.y - tr.len(26f)),
                             radius = poofR
                         ),
                         radius = poofR,
-                        center = Offset(curPt.x, curPt.y - tr.len(28f))
+                        center = Offset(curPt.x, curPt.y - tr.len(26f))
                     )
-                    if (alpha > 0.15f) {
-                        val pose = StickmanRig.computeFlyingKickPose(clone, worldTime)
-                        val joints = StickmanRig.buildSkeleton(
-                            rootX = clone.x,
-                            rootY = clone.y,
-                            facing = clone.facing,
-                            scale = 0.92f,
-                            pose = pose,
-                            swordLength = 50f
-                        )
-                        drawFlyingKickCloneFigure(clone, joints, tr, worldTime, alpha = alpha * 0.85f, isDiving = false)
-                    }
                 }
             }
         }
@@ -439,8 +623,8 @@ internal object KunoichiRenderer {
         isDiving: Boolean
     ) {
         val pivot = tr.toScreen(joints.pelvis)
-        // Tilt the body naturally along the flying-kick angle when diving
-        val visualTilt = if (isDiving) {
+        // Only tilt steep OVERHEAD dives; SIDE_HIGH_KICK & SIDE_LOW_SWEEP use dedicated upright/horizontal poses so they look unmistakably distinct!
+        val visualTilt = if (isDiving && clone.kickType == FlyingKickType.OVERHEAD_DIVE) {
             val dx = clone.targetX - clone.startX
             val dy = clone.targetY - clone.startY
             val dist = hypot(dx, dy).coerceAtLeast(1f)
@@ -450,17 +634,24 @@ internal object KunoichiRenderer {
             0f
         }
 
+        val auraColor = when (clone.kickType) {
+            FlyingKickType.OVERHEAD_DIVE -> ObiCrimsonBright
+            FlyingKickType.SIDE_HIGH_KICK -> ArcaneViolet
+            FlyingKickType.SIDE_LOW_SWEEP -> SunsetGold
+        }
+
         rotate(degrees = visualTilt, pivot = pivot) {
-            // Trailing crimson waist-sash streamer whipping behind the diving clone
+            // Trailing vivid crimson waist-sash streamer whipping behind the clone
             val sashTail = Offset(
-                pivot.x - clone.facing * tr.len(42f),
-                pivot.y - tr.len(18f) + sin(worldTime * 34f + clone.index) * tr.len(8f)
+                pivot.x - clone.facing * tr.len(48f),
+                pivot.y - tr.len(if (clone.kickType == FlyingKickType.SIDE_LOW_SWEEP) 6f else 18f) +
+                    sin(worldTime * 36f + clone.index) * tr.len(8f)
             )
             drawLine(
-                color = ObiCrimsonBright.copy(alpha = 0.92f * alpha),
+                color = ObiCrimsonBright.copy(alpha = alpha),
                 start = pivot,
                 end = sashTail,
-                strokeWidth = tr.len(8.5f),
+                strokeWidth = tr.len(9.0f),
                 cap = StrokeCap.Round
             )
 
@@ -469,29 +660,29 @@ internal object KunoichiRenderer {
                 facing = clone.facing,
                 tr = tr,
                 worldTime = worldTime,
-                scale = 0.94f,
+                scale = 0.98f,
                 hurtFlash = false,
                 alpha = alpha,
-                isClone = true,
+                isClone = false,
                 swordEdgeColor = Color.Transparent,
                 swordAccentGlow = Color.Transparent,
                 drawWeapon = false
             )
 
-            // Glowing crimson-white flying kick impact aura around her extended front foot
+            // Crisp height-coded kick impact flare around her extended lead foot
             if (isDiving) {
                 val kickFoot = tr.toScreen(joints.frontFoot)
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            Color.White.copy(alpha = 0.95f * alpha),
-                            ObiCrimsonBright.copy(alpha = 0.78f * alpha),
+                            Color.White.copy(alpha = 0.98f * alpha),
+                            auraColor.copy(alpha = 0.85f * alpha),
                             Color.Transparent
                         ),
                         center = kickFoot,
-                        radius = tr.len(26f)
+                        radius = tr.len(28f)
                     ),
-                    radius = tr.len(26f),
+                    radius = tr.len(28f),
                     center = kickFoot
                 )
             }

@@ -289,103 +289,171 @@ object StickmanRig {
                 val target = if (isForward) heroDodgeForward else heroDodgeBack
                 lerpPose(target, idle, if (t > 0.72f) (t - 0.72f) / 0.28f else 0f)
             }
-            PlayerAction.ATTACK_1, PlayerAction.AIR_SLASH -> {
-                val wind = idle.copy(
-                    torsoLeanDeg = -10f,
-                    frontShoulderDeg = 136f,
-                    frontElbowDeg = 160f,
-                    swordAngleDeg = 174f,
-                    swordHeldByTwoHands = true
+            PlayerAction.ATTACK_1 -> {
+                // Sleek Iaijutsu low-hip flash draw: drops into crouched coil, then explodes across into a diagonal-horizontal lunge!
+                val coil = idle.copy(
+                    hipOffsetX = -10f,
+                    hipHeight = 64f,
+                    torsoLeanDeg = 32f,
+                    headTiltDeg = -8f,
+                    frontShoulderDeg = -132f,
+                    frontElbowDeg = -112f,
+                    backShoulderDeg = -84f,
+                    backElbowDeg = -46f,
+                    frontHipDeg = -34f,
+                    frontKneeDeg = -116f,
+                    backHipDeg = -136f,
+                    backKneeDeg = -152f,
+                    swordAngleDeg = -158f
                 )
                 val strike = idle.copy(
-                    hipOffsetX = 16f,
-                    hipHeight = 76f,
+                    hipOffsetX = 24f,
+                    hipHeight = 72f,
                     torsoLeanDeg = 28f,
-                    frontShoulderDeg = -20f,
-                    frontElbowDeg = -14f,
-                    backShoulderDeg = -150f,
-                    backElbowDeg = -120f,
-                    frontHipDeg = -46f,
+                    headTiltDeg = -4f,
+                    frontShoulderDeg = 26f,
+                    frontElbowDeg = 18f,
+                    backShoulderDeg = -164f,
+                    backElbowDeg = -148f,
+                    frontHipDeg = -42f,
                     frontKneeDeg = -96f,
-                    backHipDeg = -136f,
-                    backKneeDeg = -142f,
-                    swordAngleDeg = -34f
+                    backHipDeg = -148f,
+                    backKneeDeg = -156f,
+                    swordAngleDeg = 22f
                 )
                 val windFrac = CombatEngine.HERO_WINDUP_FRAC
                 val endFrac = CombatEngine.HERO_SWING_END_FRAC
                 when {
-                    t < windFrac -> lerpPose(idle, wind, easeOutCubic(t / windFrac))
+                    t < windFrac -> lerpPose(idle, coil, easeOutCubic(t / windFrac))
                     t < endFrac -> {
                         val s = CombatEngine.heroSwingNorm(t)
-                        val curved = s * s * s // Exact same Keskin İvme whip as Boss!
-                        lerpPose(wind, strike, curved)
+                        val curved = s * s * s
+                        lerpPose(coil, strike, curved)
                     }
                     else -> lerpPose(strike, idle, easeInOutCubic((t - endFrac) / (1f - endFrac)))
                 }
             }
             PlayerAction.ATTACK_2 -> {
-                val wind = idle.copy(
-                    torsoLeanDeg = 18f,
-                    frontShoulderDeg = -58f,
-                    frontElbowDeg = -72f,
-                    swordAngleDeg = -114f
+                // Spinning Rising Reverse Crescent: coils low on front knee, then vaults upward with a soaring uppercut arc!
+                val coil = idle.copy(
+                    hipOffsetX = -6f,
+                    hipHeight = 62f,
+                    torsoLeanDeg = 26f,
+                    frontShoulderDeg = -84f,
+                    frontElbowDeg = -102f,
+                    backShoulderDeg = -150f,
+                    backElbowDeg = -124f,
+                    frontHipDeg = -36f,
+                    frontKneeDeg = -112f,
+                    backHipDeg = -138f,
+                    backKneeDeg = -150f,
+                    swordAngleDeg = -142f
                 )
                 val strike = idle.copy(
-                    hipOffsetX = 16f,
-                    hipHeight = 82f,
-                    torsoLeanDeg = 10f,
-                    frontShoulderDeg = 68f,
-                    frontElbowDeg = 55f,
-                    frontHipDeg = -50f,
-                    frontKneeDeg = -92f,
-                    backHipDeg = -132f,
-                    backKneeDeg = -140f,
-                    swordAngleDeg = 76f
+                    hipOffsetX = 22f,
+                    hipHeight = 94f,
+                    torsoLeanDeg = -12f,
+                    headTiltDeg = 10f,
+                    frontShoulderDeg = 104f,
+                    frontElbowDeg = 92f,
+                    backShoulderDeg = -158f,
+                    backElbowDeg = -170f,
+                    frontHipDeg = -56f,
+                    frontKneeDeg = -86f,
+                    backHipDeg = -114f,
+                    backKneeDeg = -148f,
+                    swordAngleDeg = 118f
                 )
                 val windFrac = CombatEngine.HERO_WINDUP_FRAC
                 val endFrac = CombatEngine.HERO_SWING_END_FRAC
                 when {
-                    t < windFrac -> lerpPose(idle, wind, easeOutCubic(t / windFrac))
+                    t < windFrac -> lerpPose(idle, coil, easeOutCubic(t / windFrac))
                     t < endFrac -> {
                         val s = CombatEngine.heroSwingNorm(t)
                         val curved = s * s * s
-                        lerpPose(wind, strike, curved)
+                        lerpPose(coil, strike, curved)
                     }
                     else -> lerpPose(strike, idle, easeInOutCubic((t - endFrac) / (1f - endFrac)))
                 }
             }
             PlayerAction.ATTACK_3 -> {
-                val wind = idle.copy(
-                    hipHeight = 74f,
-                    torsoLeanDeg = -16f,
-                    frontShoulderDeg = 122f,
-                    frontElbowDeg = 152f,
-                    swordAngleDeg = 170f,
+                // Leaping Crimson Cyclone Finisher: spring-loaded low coil -> dynamic hop-step -> dramatic two-handed cross-cleave!
+                val coil = idle.copy(
+                    hipOffsetX = -14f,
+                    hipHeight = 60f,
+                    torsoLeanDeg = -22f,
+                    headTiltDeg = 8f,
+                    frontShoulderDeg = 148f,
+                    frontElbowDeg = 172f,
+                    backShoulderDeg = 138f,
+                    backElbowDeg = 160f,
+                    frontHipDeg = -38f,
+                    frontKneeDeg = -116f,
+                    backHipDeg = -134f,
+                    backKneeDeg = -154f,
+                    swordAngleDeg = 198f,
                     swordHeldByTwoHands = true
                 )
                 val strike = idle.copy(
-                    hipOffsetX = 22f,
-                    hipHeight = 68f,
-                    torsoLeanDeg = 38f,
-                    frontShoulderDeg = -28f,
-                    frontElbowDeg = -22f,
-                    frontHipDeg = -36f,
-                    frontKneeDeg = -98f,
-                    backHipDeg = -144f,
-                    backKneeDeg = -152f,
-                    swordAngleDeg = -42f,
+                    hipOffsetX = 30f,
+                    hipHeight = 62f,
+                    torsoLeanDeg = 42f,
+                    headTiltDeg = -10f,
+                    frontShoulderDeg = -34f,
+                    frontElbowDeg = -40f,
+                    backShoulderDeg = -40f,
+                    backElbowDeg = -46f,
+                    frontHipDeg = -30f,
+                    frontKneeDeg = -104f,
+                    backHipDeg = -152f,
+                    backKneeDeg = -160f,
+                    swordAngleDeg = -58f,
                     swordHeldByTwoHands = true
                 )
                 val windFrac = CombatEngine.HERO_WINDUP_FRAC
                 val endFrac = CombatEngine.HERO_SWING_END_FRAC
                 when {
-                    t < windFrac -> lerpPose(idle, wind, easeOutCubic(t / windFrac))
+                    t < windFrac -> lerpPose(idle, coil, easeOutCubic(t / windFrac))
                     t < endFrac -> {
                         val s = CombatEngine.heroSwingNorm(t)
                         val curved = s * s * s
-                        lerpPose(wind, strike, curved)
+                        val hopArc = sin(s * PI).toFloat() * 20f
+                        val base = lerpPose(coil, strike, curved)
+                        base.copy(hipHeight = base.hipHeight + hopArc)
                     }
                     else -> lerpPose(strike, idle, easeInOutCubic((t - endFrac) / (1f - endFrac)))
+                }
+            }
+            PlayerAction.AIR_SLASH -> {
+                // Agile aerial spinning crescent wheel!
+                val coil = heroJumpRise.copy(
+                    torsoLeanDeg = -18f,
+                    frontShoulderDeg = 144f,
+                    frontElbowDeg = 168f,
+                    swordAngleDeg = 192f,
+                    swordHeldByTwoHands = true
+                )
+                val strike = heroJumpFall.copy(
+                    hipOffsetX = 16f,
+                    torsoLeanDeg = 36f,
+                    frontShoulderDeg = -44f,
+                    frontElbowDeg = -38f,
+                    frontHipDeg = -28f,
+                    frontKneeDeg = -124f,
+                    backHipDeg = -126f,
+                    backKneeDeg = -158f,
+                    swordAngleDeg = -64f,
+                    swordHeldByTwoHands = true
+                )
+                val windFrac = CombatEngine.HERO_WINDUP_FRAC
+                val endFrac = CombatEngine.HERO_SWING_END_FRAC
+                when {
+                    t < windFrac -> lerpPose(heroJumpRise, coil, easeOutCubic(t / windFrac))
+                    t < endFrac -> {
+                        val s = CombatEngine.heroSwingNorm(t)
+                        lerpPose(coil, strike, s * s * s)
+                    }
+                    else -> lerpPose(strike, heroJumpFall, easeInOutCubic((t - endFrac) / (1f - endFrac)))
                 }
             }
             PlayerAction.SLOWMO_COUNTER -> {
@@ -475,7 +543,8 @@ object StickmanRig {
     fun computeBossPose(
         boss: BossState,
         worldTime: Float,
-        preset: AttackSpeedPreset = AttackSpeedPreset.FLUID
+        preset: AttackSpeedPreset = AttackSpeedPreset.FLUID,
+        bossType: BossType = BossType.CRIMSON_RONIN
     ): StickPose {
         val breathe = sin(worldTime * (if (boss.phase >= 2) 4.8f else 3.1f))
         val idle = bossIdleBase.copy(
@@ -501,7 +570,7 @@ object StickmanRig {
                 )
             }
 
-            BossAction.SWORD_COMBO -> computeBossSwordPose(boss, idle, preset)
+            BossAction.SWORD_COMBO -> computeBossSwordPose(boss, idle, preset, bossType)
 
             BossAction.FRENZY_99 -> computeBossFrenzyPose(boss, idle, worldTime, preset)
 
@@ -961,23 +1030,27 @@ object StickmanRig {
     private fun computeBossSwordPose(
         boss: BossState,
         idle: StickPose,
-        preset: AttackSpeedPreset
+        preset: AttackSpeedPreset,
+        bossType: BossType = BossType.CRIMSON_RONIN
     ): StickPose {
         val pattern = boss.activePattern ?: return idle
         val hit = pattern.hits.getOrNull(boss.currentHitIndex) ?: return idle
-        val speedMul = if (boss.phase >= 2) 0.90f else 1.0f
+        val isYukina = bossType == BossType.WHITE_KUNOICHI
+        val effectivePreset = if (isYukina) AttackSpeedPreset.FLUID else preset
+        val effectivePhase = if (isYukina) 1 else boss.phase
+        val speedMul = if (effectivePhase >= 2) 0.90f else 1.0f
         val (windPose, strikePose) = swordStylePoses(hit.style, idle)
 
         return when (boss.hitSubPhase) {
             HitSubPhase.WINDUP -> {
-                val dur = preset.windupDuration(hit, boss.phase)
+                val dur = effectivePreset.windupDuration(hit, effectivePhase)
                 val t = easeOutCubic((boss.hitSubTimer / dur).coerceIn(0f, 1f))
                 lerpPose(idle, windPose, t)
             }
             HitSubPhase.ACTIVE -> {
-                val dur = preset.swingDuration(hit, boss.phase)
+                val dur = effectivePreset.swingDuration(hit, effectivePhase)
                 val norm = (boss.hitSubTimer / dur).coerceIn(0f, 1f)
-                val curved = preset.applyCurve(norm)
+                val curved = effectivePreset.applyCurve(norm)
                 lerpPose(windPose, strikePose, curved)
             }
             HitSubPhase.RECOVERY -> {
@@ -990,7 +1063,7 @@ object StickmanRig {
 
     /**
      * Computes agile kunoichi sword-strike poses for Boss 2's Phase 2 Twin Shadow Clone.
-     * Synced 1:1 with the same windup/active curve as CombatEngine so parries match blade impact.
+     * Locked to Yukina's fixed 1.25x tempo (FLUID, phase=1) to match CombatEngine 1:1.
      */
     fun computeTwinClonePose(
         clone: TwinCloneState,
@@ -1016,17 +1089,18 @@ object StickmanRig {
             idle
         } else {
             val hit = clone.currentHit
+            val effectivePreset = AttackSpeedPreset.FLUID
             val (windPose, strikePose) = swordStylePoses(clone.currentStyle, idle)
             when (clone.hitSubPhase) {
                 HitSubPhase.WINDUP -> {
-                    val dur = preset.windupDuration(hit, phase = 2)
+                    val dur = effectivePreset.windupDuration(hit, phase = 1)
                     val t = easeOutCubic((clone.hitSubTimer / dur).coerceIn(0f, 1f))
                     lerpPose(idle, windPose, t)
                 }
                 HitSubPhase.ACTIVE -> {
-                    val dur = preset.swingDuration(hit, phase = 2)
+                    val dur = effectivePreset.swingDuration(hit, phase = 1)
                     val norm = (clone.hitSubTimer / dur).coerceIn(0f, 1f)
-                    val curved = preset.applyCurve(norm)
+                    val curved = effectivePreset.applyCurve(norm)
                     lerpPose(windPose, strikePose, curved)
                 }
                 HitSubPhase.RECOVERY -> {
@@ -1052,62 +1126,160 @@ object StickmanRig {
     }
 
     /**
-     * Computes dynamic aerial kunoichi flying-kick poses for the Phase 3 100-Clone Storm.
+     * Computes 3 unmistakably distinct martial-arts poses for Boss 2 Phase 3's 100-Clone Storm:
+     * - OVERHEAD_DIVE: steep sky-plunging meteor axe-drop kick (Dodge Left/Right)
+     * - SIDE_HIGH_KICK: horizontal airborne Tobi Yoko-Geri flying side kick at head height (Crouch!)
+     * - SIDE_LOW_SWEEP: floor-skimming dragon slide kick with trailing hand brushing stone (Jump!)
      */
     fun computeFlyingKickPose(clone: FlyingKickClone, worldTime: Float): StickPose {
-        val flutter = sin(worldTime * 22f + clone.index * 0.9f) * 3f
-        val coilPose = StickPose(
-            hipHeight = 76f,
-            torsoLeanDeg = 36f,
-            headTiltDeg = -10f,
-            frontShoulderDeg = -146f,
-            frontElbowDeg = -112f,
-            backShoulderDeg = -162f,
-            backElbowDeg = -126f,
-            frontHipDeg = -22f,
-            frontKneeDeg = -132f,
-            backHipDeg = -78f,
-            backKneeDeg = -152f,
-            swordAngleDeg = -155f
-        )
-        // Extended aerodynamic flying kick: lead leg thrust forward-downward, trailing leg tucked!
-        val diveKickPose = StickPose(
-            hipHeight = 78f,
-            torsoLeanDeg = -34f + flutter * 0.4f,
-            headTiltDeg = 18f,
-            frontShoulderDeg = 148f + flutter,
-            frontElbowDeg = 172f,
-            backShoulderDeg = -152f,
-            backElbowDeg = -172f,
-            frontHipDeg = -18f,
-            frontKneeDeg = -14f,
-            backHipDeg = -112f,
-            backKneeDeg = -168f,
-            swordAngleDeg = 172f
-        )
-        val recoverPose = StickPose(
-            hipHeight = 54f,
-            torsoLeanDeg = 42f,
-            frontShoulderDeg = -48f,
-            frontElbowDeg = -18f,
-            backShoulderDeg = -148f,
-            backElbowDeg = -120f,
-            frontHipDeg = -28f,
-            frontKneeDeg = -114f,
-            backHipDeg = -134f,
-            backKneeDeg = -158f,
-            swordAngleDeg = -140f
-        )
+        val flutter = sin(worldTime * 26f + clone.index * 0.9f) * 3f
+        val (coilPose, attackPose, recoverPose) = when (clone.kickType) {
+            FlyingKickType.OVERHEAD_DIVE -> Triple(
+                StickPose(
+                    hipHeight = 76f,
+                    torsoLeanDeg = 36f,
+                    headTiltDeg = -10f,
+                    frontShoulderDeg = -146f,
+                    frontElbowDeg = -112f,
+                    backShoulderDeg = -162f,
+                    backElbowDeg = -126f,
+                    frontHipDeg = -22f,
+                    frontKneeDeg = -132f,
+                    backHipDeg = -78f,
+                    backKneeDeg = -152f,
+                    swordAngleDeg = -155f
+                ),
+                StickPose(
+                    hipHeight = 78f,
+                    torsoLeanDeg = -34f + flutter * 0.4f,
+                    headTiltDeg = 18f,
+                    frontShoulderDeg = 148f + flutter,
+                    frontElbowDeg = 172f,
+                    backShoulderDeg = -152f,
+                    backElbowDeg = -172f,
+                    frontHipDeg = -22f,
+                    frontKneeDeg = -18f,
+                    backHipDeg = -112f,
+                    backKneeDeg = -168f,
+                    swordAngleDeg = 172f
+                ),
+                StickPose(
+                    hipHeight = 54f,
+                    torsoLeanDeg = 42f,
+                    frontShoulderDeg = -48f,
+                    frontElbowDeg = -18f,
+                    backShoulderDeg = -148f,
+                    backElbowDeg = -120f,
+                    frontHipDeg = -28f,
+                    frontKneeDeg = -114f,
+                    backHipDeg = -134f,
+                    backKneeDeg = -158f,
+                    swordAngleDeg = -140f
+                )
+            )
+
+            FlyingKickType.SIDE_HIGH_KICK -> Triple(
+                // Airborne chambered mid-air knee tuck before snapping straight horizontal!
+                StickPose(
+                    hipHeight = 62f,
+                    torsoLeanDeg = -28f,
+                    headTiltDeg = 14f,
+                    frontShoulderDeg = 145f,
+                    frontElbowDeg = 110f,
+                    backShoulderDeg = -145f,
+                    backElbowDeg = -125f,
+                    frontHipDeg = 28f,
+                    frontKneeDeg = -120f,
+                    backHipDeg = -96f,
+                    backKneeDeg = -166f,
+                    swordAngleDeg = 170f
+                ),
+                // Full horizontal airborne Tobi Yoko-Geri (body stretched parallel to horizon, front leg spear-straight!)
+                StickPose(
+                    hipHeight = 56f,
+                    torsoLeanDeg = -78f + flutter * 0.35f,
+                    headTiltDeg = 28f,
+                    frontShoulderDeg = 168f + flutter,
+                    frontElbowDeg = 176f,
+                    backShoulderDeg = -174f,
+                    backElbowDeg = 172f,
+                    frontHipDeg = 4f,
+                    frontKneeDeg = 2f,
+                    backHipDeg = -76f,
+                    backKneeDeg = -170f,
+                    swordAngleDeg = 180f
+                ),
+                StickPose(
+                    hipHeight = 64f,
+                    torsoLeanDeg = -18f,
+                    frontShoulderDeg = 132f,
+                    frontElbowDeg = 152f,
+                    backShoulderDeg = -144f,
+                    backElbowDeg = -162f,
+                    frontHipDeg = -34f,
+                    frontKneeDeg = -110f,
+                    backHipDeg = -120f,
+                    backKneeDeg = -156f,
+                    swordAngleDeg = 160f
+                )
+            )
+
+            FlyingKickType.SIDE_LOW_SWEEP -> Triple(
+                // Deep crouched sprinter start ready to whip into a floor-scraping slide!
+                StickPose(
+                    hipHeight = 42f,
+                    torsoLeanDeg = 48f,
+                    headTiltDeg = -16f,
+                    frontShoulderDeg = -54f,
+                    frontElbowDeg = -28f,
+                    backShoulderDeg = -154f,
+                    backElbowDeg = -132f,
+                    frontHipDeg = -18f,
+                    frontKneeDeg = -124f,
+                    backHipDeg = -146f,
+                    backKneeDeg = -164f,
+                    swordAngleDeg = -140f
+                ),
+                // Low dragon slide sweep: pelvis hugs stone floor, back hand glides on ground, lead leg flat forward!
+                StickPose(
+                    hipHeight = 22f,
+                    torsoLeanDeg = -48f + flutter * 0.25f,
+                    headTiltDeg = 24f,
+                    frontShoulderDeg = 132f,
+                    frontElbowDeg = 158f,
+                    backShoulderDeg = -118f,
+                    backElbowDeg = -100f,
+                    frontHipDeg = -6f,
+                    frontKneeDeg = 0f,
+                    backHipDeg = -144f,
+                    backKneeDeg = -46f,
+                    swordAngleDeg = -160f
+                ),
+                StickPose(
+                    hipHeight = 46f,
+                    torsoLeanDeg = 24f,
+                    frontShoulderDeg = -34f,
+                    frontElbowDeg = -12f,
+                    backShoulderDeg = -146f,
+                    backElbowDeg = -124f,
+                    frontHipDeg = -36f,
+                    frontKneeDeg = -108f,
+                    backHipDeg = -136f,
+                    backKneeDeg = -152f,
+                    swordAngleDeg = -130f
+                )
+            )
+        }
 
         return when (clone.phase) {
             FlyingKickPhase.TELEGRAPH -> {
                 val p = (clone.timer / clone.telegraphDur.coerceAtLeast(0.05f)).coerceIn(0f, 1f)
-                lerpPose(coilPose, diveKickPose, easeOutCubic((p - 0.65f).coerceAtLeast(0f) / 0.35f))
+                lerpPose(coilPose, attackPose, easeOutCubic((p - 0.58f).coerceAtLeast(0f) / 0.42f))
             }
-            FlyingKickPhase.DIVING -> diveKickPose
+            FlyingKickPhase.DIVING -> attackPose
             FlyingKickPhase.RECOVERY -> {
-                val p = (clone.timer / 0.16f).coerceIn(0f, 1f)
-                lerpPose(diveKickPose, recoverPose, easeOutCubic(p))
+                val p = (clone.timer / 0.12f).coerceIn(0f, 1f)
+                lerpPose(attackPose, recoverPose, easeOutCubic(p))
             }
         }
     }

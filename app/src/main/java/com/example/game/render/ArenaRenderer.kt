@@ -83,7 +83,8 @@ object ArenaRenderer {
         val bossPose = StickmanRig.computeBossPose(
             boss = snapshot.boss,
             worldTime = snapshot.worldTime,
-            preset = snapshot.attackSpeedPreset
+            preset = snapshot.attackSpeedPreset,
+            bossType = snapshot.bossType
         )
         if (snapshot.bossType == BossType.WHITE_KUNOICHI) {
             val kunoichiJoints = StickmanRig.buildSkeleton(
