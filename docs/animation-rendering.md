@@ -32,3 +32,4 @@ Her saldırı 3 aşamalı pürüzsüz eğri (cubic/ease-in-out) interpolasyonuyl
 ## Ayrıntılı Değişiklik ve Hata Kayıtları
 
 - **v1.0**: 12 eklemli interpolasyonlu iskelet sistemi, kumaş/atkı kuyruk fiziği, kılıç izi şeritleri ve yakın plan dinamik kamera eklendi.
+- **v1.2 (Aydınlık Gün Batımı & İzlenebilir Kılıç Eğrileri):** Arka plan görseli sıcak aydınlatma `ColorMatrix` filtresi ve merkez ufuk altın parıltısıyla belirgin biçimde aydınlatıldı, koyu üst/alt perdeler hafifletildi. `StickmanRig.computeBossSwordPose` seçili `StrikeTimingPreset` eğrisiyle (`EASE_IN_QUAD`, `LINEAR_WEIGHTED`, `EASE_IN_CUBIC`, `EASE_IN_OUT_SINE`) birebir senkronize edildi; parıltı çakması temas anına doğru yükselerek blok anını netleştirir.

@@ -68,7 +68,11 @@ object ArenaRenderer {
         drawSlashRibbon(snapshot.playerTrail, tr)
 
         // 7. Boss 1 (Kızıl Ronin Karan) Skeletal Silhouette
-        val bossPose = StickmanRig.computeBossPose(snapshot.boss, snapshot.worldTime)
+        val bossPose = StickmanRig.computeBossPose(
+            boss = snapshot.boss,
+            worldTime = snapshot.worldTime,
+            preset = snapshot.strikeTimingPreset
+        )
         val bossJoints = StickmanRig.buildSkeleton(
             rootX = snapshot.boss.x,
             rootY = snapshot.boss.y,
@@ -109,6 +113,17 @@ object ArenaRenderer {
         drawScreenOverlays(snapshot)
     }
 
+    private val brightSunsetFilter = ColorFilter.colorMatrix(
+        ColorMatrix(
+            floatArrayOf(
+                1.26f, 0f, 0f, 0f, 38f,
+                0f, 1.22f, 0f, 0f, 30f,
+                0f, 0f, 1.12f, 0f, 20f,
+                0f, 0f, 0f, 1f, 0f
+            )
+        )
+    )
+
     private fun DrawScope.drawSunsetBackdrop(
         snapshot: CombatSnapshot,
         backdropBitmap: ImageBitmap?,
@@ -121,37 +136,53 @@ object ArenaRenderer {
             drawImage(
                 image = backdropBitmap,
                 dstOffset = IntOffset(-padX + parallaxX, -padY),
-                dstSize = IntSize(size.width.toInt() + padX * 2, size.height.toInt() + padY * 2)
+                dstSize = IntSize(size.width.toInt() + padX * 2, size.height.toInt() + padY * 2),
+                colorFilter = brightSunsetFilter
             )
         } else {
             drawRect(
                 brush = Brush.verticalGradient(
-                    colors = listOf(DuskPlumNight, SunsetCrimsonDark, SunsetEmberOrange, SunsetGold)
+                    colors = listOf(SunsetCrimson, SunsetEmberOrange, SunsetGold, SunsetPaleGold)
                 )
             )
         }
 
-        // Atmospheric sunset haze & Phase 2 Crimson Eclipse tint
+        // Bright luminous golden sunset glow behind the duelists so silhouettes pop vividly
+        val sunCenter = Offset(size.width * 0.5f - snapshot.camera.x * 0.08f, size.height * 0.44f)
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    SunsetPaleGold.copy(alpha = 0.40f),
+                    SunsetGold.copy(alpha = 0.24f),
+                    SunsetEmberOrange.copy(alpha = 0.10f),
+                    Color.Transparent
+                ),
+                center = sunCenter,
+                radius = size.height * 0.72f
+            ),
+            radius = size.height * 0.72f,
+            center = sunCenter
+        )
+
+        // Phase 2 Crimson Eclipse tint (kept luminous and readable, not murky)
         val eclipse = snapshot.eclipseFactor
         if (eclipse > 0.01f) {
             drawRect(
                 brush = Brush.verticalGradient(
                     colors = listOf(
-                        Color(0xFF1A030B).copy(alpha = 0.56f * eclipse),
-                        Color(0xFF7A0B1B).copy(alpha = 0.36f * eclipse),
-                        Color(0xFF21040B).copy(alpha = 0.45f * eclipse)
+                        Color(0xFF3A0A18).copy(alpha = 0.28f * eclipse),
+                        Color(0xFFA61C2C).copy(alpha = 0.22f * eclipse),
+                        Color(0xFF4A0E18).copy(alpha = 0.20f * eclipse)
                     )
                 )
             )
-            // Dark Eclipse core over the setting sun!
-            val sunCenter = Offset(size.width * 0.5f - snapshot.camera.x * 0.08f, size.height * 0.42f)
-            val eclipseRadius = size.height * 0.21f
+            val eclipseRadius = size.height * 0.19f
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        DuskDeepVoid.copy(alpha = 0.88f * eclipse),
-                        DuskDeepVoid.copy(alpha = 0.72f * eclipse),
-                        BossPhase2Flame.copy(alpha = 0.65f * eclipse),
+                        DuskDeepVoid.copy(alpha = 0.78f * eclipse),
+                        DuskDeepVoid.copy(alpha = 0.55f * eclipse),
+                        BossPhase2Flame.copy(alpha = 0.70f * eclipse),
                         Color.Transparent
                     ),
                     center = sunCenter,
@@ -162,14 +193,14 @@ object ArenaRenderer {
             )
         }
 
-        // Gentle atmospheric golden mist near horizon so silhouettes pop cleanly
+        // Light warm golden horizon mist so foreground silhouettes have crisp contrast
         drawRect(
             brush = Brush.verticalGradient(
                 colorStops = arrayOf(
-                    0.0f to DuskDeepVoid.copy(alpha = 0.32f),
-                    0.45f to Color.Transparent,
-                    0.78f to SunsetEmberOrange.copy(alpha = 0.14f),
-                    1.0f to DuskDeepVoid.copy(alpha = 0.72f)
+                    0.0f to DuskDeepVoid.copy(alpha = 0.10f),
+                    0.40f to Color.Transparent,
+                    0.76f to SunsetGold.copy(alpha = 0.22f),
+                    1.0f to DuskDeepVoid.copy(alpha = 0.30f)
                 )
             )
         )

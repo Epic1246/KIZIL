@@ -44,6 +44,7 @@ import com.example.game.input.combatControls
 import com.example.game.model.BossAction
 import com.example.game.model.CombatSnapshot
 import com.example.game.model.ScreenMode
+import com.example.game.model.StrikeTimingPreset
 import com.example.game.render.ArenaRenderer.renderArena
 import com.example.ui.theme.*
 import kotlin.math.roundToInt
@@ -141,6 +142,8 @@ fun CombatScreen(
         ) {
             TitleScreenOverlay(
                 soundEnabled = snapshot.soundEnabled,
+                selectedPreset = snapshot.strikeTimingPreset,
+                onSelectPreset = { viewModel.selectStrikeTimingPreset(it) },
                 onStartBattle = { viewModel.startBattle() },
                 onToggleSound = { viewModel.toggleSound() }
             )
@@ -153,6 +156,8 @@ fun CombatScreen(
             exit = fadeOut()
         ) {
             PauseOverlay(
+                selectedPreset = snapshot.strikeTimingPreset,
+                onSelectPreset = { viewModel.selectStrikeTimingPreset(it) },
                 onResume = { viewModel.togglePause() },
                 onRestart = { viewModel.startBattle() },
                 onMainMenu = { viewModel.returnToTitle() }
@@ -489,8 +494,73 @@ private fun Phase2Banner() {
 }
 
 @Composable
+private fun StrikePresetSelector(
+    selectedPreset: StrikeTimingPreset,
+    onSelectPreset: (StrikeTimingPreset) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = stringResource(R.string.label_strike_timing_preset),
+            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.6.sp),
+            color = SunsetGold
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            StrikeTimingPreset.entries.forEach { preset ->
+                val isSelected = preset == selectedPreset
+                Surface(
+                    onClick = { onSelectPreset(preset) },
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("preset_${preset.code}"),
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (isSelected) SunsetCrimson.copy(alpha = 0.92f) else DuskDeepVoid.copy(alpha = 0.72f),
+                    border = androidx.compose.foundation.BorderStroke(
+                        width = if (isSelected) 1.5.dp else 1.dp,
+                        color = if (isSelected) SunsetGold else SunsetGold.copy(alpha = 0.35f)
+                    )
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            text = "${preset.code}. ${preset.label}",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold
+                            ),
+                            color = if (isSelected) SunsetPaleGold else SunsetCreamText
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = selectedPreset.description,
+            style = MaterialTheme.typography.labelSmall,
+            color = SunsetPaleGold.copy(alpha = 0.92f),
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .background(DuskDeepVoid.copy(alpha = 0.52f), RoundedCornerShape(6.dp))
+                .padding(horizontal = 10.dp, vertical = 3.dp)
+        )
+    }
+}
+
+@Composable
 private fun TitleScreenOverlay(
     soundEnabled: Boolean,
+    selectedPreset: StrikeTimingPreset,
+    onSelectPreset: (StrikeTimingPreset) -> Unit,
     onStartBattle: () -> Unit,
     onToggleSound: () -> Unit
 ) {
@@ -500,14 +570,14 @@ private fun TitleScreenOverlay(
             .background(
                 Brush.verticalGradient(
                     listOf(
-                        DuskDeepVoid.copy(alpha = 0.58f),
-                        DuskDeepVoid.copy(alpha = 0.25f),
-                        DuskDeepVoid.copy(alpha = 0.82f)
+                        DuskDeepVoid.copy(alpha = 0.32f),
+                        DuskDeepVoid.copy(alpha = 0.12f),
+                        DuskDeepVoid.copy(alpha = 0.58f)
                     )
                 )
             )
             .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(horizontal = 24.dp, vertical = 16.dp)
+            .padding(horizontal = 24.dp, vertical = 12.dp)
     ) {
         // Sound toggle top-right
         IconButton(
@@ -527,30 +597,31 @@ private fun TitleScreenOverlay(
         }
 
         Column(
-            modifier = Modifier.align(Alignment.Center),
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(bottom = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
                 text = stringResource(R.string.game_subtitle),
-                style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 5.sp),
-                color = SunsetGold
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = stringResource(R.string.app_name).uppercase(),
-                style = MaterialTheme.typography.displayLarge,
+                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 4.sp),
                 color = SunsetPaleGold
             )
-            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = stringResource(R.string.app_name).uppercase(),
+                style = MaterialTheme.typography.displayMedium.copy(fontSize = 36.sp),
+                color = SunsetPaleGold
+            )
+            Spacer(modifier = Modifier.height(6.dp))
 
             // Boss 1 Badge
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
-                    .background(DuskSurfaceDark.copy(alpha = 0.82f), RoundedCornerShape(20.dp))
-                    .border(1.dp, SunsetCrimson.copy(alpha = 0.7f), RoundedCornerShape(20.dp))
-                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                    .background(DuskSurfaceDark.copy(alpha = 0.78f), RoundedCornerShape(20.dp))
+                    .border(1.dp, SunsetCrimson.copy(alpha = 0.75f), RoundedCornerShape(20.dp))
+                    .padding(horizontal = 14.dp, vertical = 4.dp)
             ) {
                 Text(
                     text = "BOSS I",
@@ -569,14 +640,22 @@ private fun TitleScreenOverlay(
                 )
             }
 
-            Spacer(modifier = Modifier.height(22.dp))
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // 4 Selectable Strike Animation Timing Presets
+            StrikePresetSelector(
+                selectedPreset = selectedPreset,
+                onSelectPreset = onSelectPreset
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
 
             Button(
                 onClick = onStartBattle,
                 modifier = Modifier
                     .testTag("start_battle_button")
-                    .height(52.dp)
-                    .widthIn(min = 220.dp),
+                    .height(48.dp)
+                    .widthIn(min = 210.dp),
                 shape = RoundedCornerShape(8.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = SunsetCrimson,
@@ -587,7 +666,7 @@ private fun TitleScreenOverlay(
                 Icon(
                     imageVector = Icons.Filled.PlayArrow,
                     contentDescription = null,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(20.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
@@ -601,10 +680,10 @@ private fun TitleScreenOverlay(
         Row(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .background(DuskDeepVoid.copy(alpha = 0.74f), RoundedCornerShape(12.dp))
-                .border(1.dp, SunsetGold.copy(alpha = 0.28f), RoundedCornerShape(12.dp))
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                .background(DuskDeepVoid.copy(alpha = 0.70f), RoundedCornerShape(12.dp))
+                .border(1.dp, SunsetGold.copy(alpha = 0.30f), RoundedCornerShape(12.dp))
+                .padding(horizontal = 14.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text("SOL: BLOK (±100ms)", style = MaterialTheme.typography.labelSmall, color = ParryFlashGold)
@@ -618,6 +697,8 @@ private fun TitleScreenOverlay(
 
 @Composable
 private fun PauseOverlay(
+    selectedPreset: StrikeTimingPreset,
+    onSelectPreset: (StrikeTimingPreset) -> Unit,
     onResume: () -> Unit,
     onRestart: () -> Unit,
     onMainMenu: () -> Unit
@@ -625,16 +706,16 @@ private fun PauseOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(DuskDeepVoid.copy(alpha = 0.78f))
+            .background(DuskDeepVoid.copy(alpha = 0.74f))
             .windowInsetsPadding(WindowInsets.safeDrawing),
         contentAlignment = Alignment.Center
     ) {
         Column(
             modifier = Modifier
-                .widthIn(min = 280.dp, max = 360.dp)
+                .widthIn(min = 340.dp, max = 560.dp)
                 .background(DuskSurfaceDark.copy(alpha = 0.95f), RoundedCornerShape(14.dp))
                 .border(1.dp, SunsetGold.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
-                .padding(24.dp),
+                .padding(horizontal = 22.dp, vertical = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -643,33 +724,44 @@ private fun PauseOverlay(
                 style = MaterialTheme.typography.headlineSmall,
                 color = SunsetPaleGold
             )
-            Button(
-                onClick = onResume,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .testTag("resume_button"),
-                colors = ButtonDefaults.buttonColors(containerColor = SunsetCrimson, contentColor = SunsetPaleGold)
+
+            StrikePresetSelector(
+                selectedPreset = selectedPreset,
+                onSelectPreset = onSelectPreset
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text(stringResource(R.string.btn_resume), style = MaterialTheme.typography.labelLarge)
-            }
-            OutlinedButton(
-                onClick = onRestart,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .testTag("pause_restart_button")
-            ) {
-                Text(stringResource(R.string.btn_restart), style = MaterialTheme.typography.labelLarge, color = SunsetGold)
-            }
-            TextButton(
-                onClick = onMainMenu,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .testTag("pause_menu_button")
-            ) {
-                Text(stringResource(R.string.btn_main_menu), style = MaterialTheme.typography.labelLarge, color = SunsetMutedText)
+                Button(
+                    onClick = onResume,
+                    modifier = Modifier
+                        .weight(1.2f)
+                        .height(48.dp)
+                        .testTag("resume_button"),
+                    colors = ButtonDefaults.buttonColors(containerColor = SunsetCrimson, contentColor = SunsetPaleGold)
+                ) {
+                    Text(stringResource(R.string.btn_resume), style = MaterialTheme.typography.labelLarge)
+                }
+                OutlinedButton(
+                    onClick = onRestart,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("pause_restart_button")
+                ) {
+                    Text(stringResource(R.string.btn_restart), style = MaterialTheme.typography.labelLarge, color = SunsetGold)
+                }
+                TextButton(
+                    onClick = onMainMenu,
+                    modifier = Modifier
+                        .weight(0.9f)
+                        .height(48.dp)
+                        .testTag("pause_menu_button")
+                ) {
+                    Text(stringResource(R.string.btn_main_menu), style = MaterialTheme.typography.labelLarge, color = SunsetMutedText)
+                }
             }
         }
     }

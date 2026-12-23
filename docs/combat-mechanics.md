@@ -29,7 +29,7 @@ Oyuncu ekranın sol yarısına dokunduğunda blok girişimi tetiklenir. Önden b
 ## Saldırı, Zıplama, Eğilme ve Kaçınma
 
 - **Oyuncu Saldırısı (Sağ Dokun):** 3 vuruşlu hızlı kombo (`SLASH_1`, `SLASH_2`, `SLASH_3`). Mesafe biraz açıksa öne doğru kısa bir atak adımı atar. Her temas boss'a `22 / 26 / 34` hasar verir.
-- **Uzun Zıplama (Yukarı Kaydır):** Yüksek sıçrama hızı (`vy = 860f`) ve kontrollü düşük yerçekimi (`g = 1580f`) ile ~`1.08s` uzun havada kalma süresi sağlar. Boss'un **Gökyüzü Çöküşü** yer şok dalgasının üstünden rahatça atlamak için tasarlanmıştır.
+- **Hızlı Zıplama (Yukarı Kaydır):** Hızlı ve çevik sıçrama (`vy = 1240f`, `g = 3420f`) ile ~`0.72s` havada kalma ve `225` birim tepe yüksekliği sağlar. Boss'un `76` birimlik **Gökyüzü Çöküşü** şok dalgasının üstünden rahatça ve seri biçimde atlar.
 - **Eğilme (Aşağı Kaydır):** `0.78s` boyunca karakteri alçak kılıç gardı pozisyonuna indirir (`hurtboxTop` yarıya iner). Boss'un **Kızıl Işın** büyü saldırısının altından hasarsız geçmek için kullanılır. (Tekrar aşağı kaydırılarak süresi yenilenebilir.)
 - **Kaçınma / Hareket (Sol / Sağ Kaydır):** `0.28s` süren hızlı ileri/geri atılma (`dodge`) + ilk `0.22s` boyunca **tam dokunulmazlık (i-frames)**. Bloklanamayan kızıl saldırılardan kurtulmak ve mesafe ayarlamak için temel araçtır.
 
@@ -38,3 +38,6 @@ Oyuncu ekranın sol yarısına dokunduğunda blok girişimi tetiklenir. Önden b
 ## Ayrıntılı Değişiklik ve Hata Kayıtları
 
 - **v1.0**: `-100ms/+100ms` iki yönlü blok tamponu ve tam kombo bloğu ağır çekim karşı saldırısı uygulandı.
+- **v1.2 (Bug Fix — Zıplama Zeminden Düşme & Vuruş Zamanlama Dengesi):**
+  - *Zıplama Bug'ı:* `updatePlayer` içindeki `if (nextY > 0f || nextVy > 0f)` koşulu, yere iniş karesinde `nextY < 0` ve `nextVy < 0` olduğunda bloğu atlayarak oyuncunun zemin altına (`y < 0`) düşmesine yol açıyordu. Koşul `p.y > 0f || nextY > 0f || nextVy != 0f` ve mutlak `nextY < 0f` sıfırlama kilidi ile düzeltildi; zıplama daha seri olacak şekilde (`vy=1240`, `g=3420`) hızlandırıldı.
+  - *4 Vuruş Animasyon Ayarı (`StrikeTimingPreset`):* Gerinme (`windup`) süresi kısaltılıp vuruş ilerleyişi (`active`) uzatıldı; temas anı salınımın `0.76–0.82` noktasına çekilerek kılıcın gelişini gözle izleyip blok zamanlaması yapmak kolaylaştırıldı. Ana menü ve duraklatma menüsüne 4 seçenek eklendi (`1. Dengeli Yay`, `2. Ağır Savuruş`, `3. Keskin İvme`, `4. Hızlı Ritim`).

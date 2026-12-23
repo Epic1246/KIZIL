@@ -1,6 +1,82 @@
 package com.example.game.model
 
 import androidx.compose.ui.graphics.Color
+import kotlin.math.PI
+import kotlin.math.cos
+
+enum class SwingCurveType {
+    EASE_IN_QUAD,
+    LINEAR_WEIGHTED,
+    EASE_IN_CUBIC,
+    EASE_IN_OUT_SINE
+}
+
+enum class StrikeTimingPreset(
+    val code: String,
+    val label: String,
+    val description: String,
+    val windupScale: Float,
+    val swingScale: Float,
+    val impactProgress: Float,
+    val curveType: SwingCurveType
+) {
+    BALANCED_ARC(
+        code = "1",
+        label = "Dengeli Yay",
+        description = "Kısa gerinme • Akıcı hızlanan vuruş yayı",
+        windupScale = 0.44f,
+        swingScale = 3.25f,
+        impactProgress = 0.78f,
+        curveType = SwingCurveType.EASE_IN_QUAD
+    ),
+    HEAVY_SWEEP(
+        code = "2",
+        label = "Ağır Savuruş",
+        description = "Çok kısa gerinme • Uzun izlenebilir kılıç yolu",
+        windupScale = 0.30f,
+        swingScale = 4.45f,
+        impactProgress = 0.80f,
+        curveType = SwingCurveType.LINEAR_WEIGHTED
+    ),
+    WHIP_ACCEL(
+        code = "3",
+        label = "Keskin İvme",
+        description = "Kısa gerinme • Başta yavaş sonda kırbaç hızı",
+        windupScale = 0.40f,
+        swingScale = 3.65f,
+        impactProgress = 0.82f,
+        curveType = SwingCurveType.EASE_IN_CUBIC
+    ),
+    FAST_RHYTHM(
+        code = "4",
+        label = "Hızlı Ritim",
+        description = "Anlık gerinme • Sıkı ve yüksek tempolu vuruş",
+        windupScale = 0.28f,
+        swingScale = 2.55f,
+        impactProgress = 0.76f,
+        curveType = SwingCurveType.EASE_IN_OUT_SINE
+    );
+
+    fun windupDuration(hit: SwordHitSpec, phase: Int): Float {
+        val phaseMul = if (phase >= 2) 0.90f else 1.0f
+        return (hit.windupSec * phaseMul * windupScale).coerceAtLeast(0.11f)
+    }
+
+    fun swingDuration(hit: SwordHitSpec, phase: Int): Float {
+        val phaseMul = if (phase >= 2) 0.90f else 1.0f
+        return (hit.activeSec * phaseMul * swingScale).coerceAtLeast(0.24f)
+    }
+
+    fun applyCurve(tRaw: Float): Float {
+        val t = tRaw.coerceIn(0f, 1f)
+        return when (curveType) {
+            SwingCurveType.EASE_IN_QUAD -> t * t
+            SwingCurveType.LINEAR_WEIGHTED -> t * 0.62f + (t * t) * 0.38f
+            SwingCurveType.EASE_IN_CUBIC -> t * t * t
+            SwingCurveType.EASE_IN_OUT_SINE -> (-(cos(PI * t) - 1.0) / 2.0).toFloat()
+        }
+    }
+}
 
 enum class ScreenMode {
     TITLE,
@@ -256,7 +332,8 @@ data class CombatSnapshot(
     val parryFlashAlpha: Float = 0f,
     val playerDamageVignette: Float = 0f,
     val leftZonePulse: Float = 0f,
-    val rightZonePulse: Float = 0f
+    val rightZonePulse: Float = 0f,
+    val strikeTimingPreset: StrikeTimingPreset = StrikeTimingPreset.BALANCED_ARC
 )
 
 sealed interface CombatSoundEvent {

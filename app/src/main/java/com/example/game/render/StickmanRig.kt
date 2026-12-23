@@ -452,7 +452,11 @@ object StickmanRig {
         swordPlantedInGround = true
     )
 
-    fun computeBossPose(boss: BossState, worldTime: Float): StickPose {
+    fun computeBossPose(
+        boss: BossState,
+        worldTime: Float,
+        preset: StrikeTimingPreset = StrikeTimingPreset.BALANCED_ARC
+    ): StickPose {
         val breathe = sin(worldTime * (if (boss.phase >= 2) 4.8f else 3.1f))
         val idle = bossIdleBase.copy(
             hipHeight = bossIdleBase.hipHeight + breathe * 3f,
@@ -477,7 +481,7 @@ object StickmanRig {
                 )
             }
 
-            BossAction.SWORD_COMBO -> computeBossSwordPose(boss, idle)
+            BossAction.SWORD_COMBO -> computeBossSwordPose(boss, idle, preset)
 
             BossAction.UNBLOCKABLE_THRUST -> {
                 val windup = if (boss.phase >= 2) 0.62f else 0.70f
@@ -639,7 +643,11 @@ object StickmanRig {
         }
     }
 
-    private fun computeBossSwordPose(boss: BossState, idle: StickPose): StickPose {
+    private fun computeBossSwordPose(
+        boss: BossState,
+        idle: StickPose,
+        preset: StrikeTimingPreset
+    ): StickPose {
         val pattern = boss.activePattern ?: return idle
         val hit = pattern.hits.getOrNull(boss.currentHitIndex) ?: return idle
         val speedMul = if (boss.phase >= 2) 0.90f else 1.0f
@@ -752,13 +760,15 @@ object StickmanRig {
 
         return when (boss.hitSubPhase) {
             HitSubPhase.WINDUP -> {
-                val dur = (hit.windupSec * speedMul).coerceAtLeast(0.05f)
+                val dur = preset.windupDuration(hit, boss.phase)
                 val t = easeOutCubic((boss.hitSubTimer / dur).coerceIn(0f, 1f))
                 lerpPose(idle, windPose, t)
             }
             HitSubPhase.ACTIVE -> {
-                val t = easeOutCubic((boss.hitSubTimer / hit.activeSec.coerceAtLeast(0.04f)).coerceIn(0f, 1f))
-                lerpPose(windPose, strikePose, t)
+                val dur = preset.swingDuration(hit, boss.phase)
+                val norm = (boss.hitSubTimer / dur).coerceIn(0f, 1f)
+                val curved = preset.applyCurve(norm)
+                lerpPose(windPose, strikePose, curved)
             }
             HitSubPhase.RECOVERY -> {
                 val dur = (pattern.recoverySec * speedMul).coerceAtLeast(0.1f)

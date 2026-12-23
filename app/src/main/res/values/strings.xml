@@ -30,4 +30,5 @@
     <string name="cd_pause_button">Oyunu duraklat</string>
     <string name="cd_sound_toggle">Sesi aç veya kapat</string>
     <string name="cd_arena_backdrop">Gün batımı düello arenası</string>
+    <string name="label_strike_timing_preset">VURUŞ ANİMASYONU AYARI</string>
 </resources>

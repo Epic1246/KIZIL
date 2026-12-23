@@ -29,9 +29,9 @@ class CombatEngine(
         const val PARRY_LATE_GRACE_SEC = 0.100f
         const val PARRY_WHIFF_DURATION_SEC = 0.24f
 
-        // High, long-hangtime jump to cleanly clear ground shockwaves
-        const val JUMP_INITIAL_VY = 885f
-        const val GRAVITY = 1560f
+        // Fast, athletic jump arc (~0.72s airtime, ~225u peak) that cleanly vaults shockwaves
+        const val JUMP_INITIAL_VY = 1240f
+        const val GRAVITY = 3420f
 
         const val CROUCH_DURATION_SEC = 0.80f
         const val DODGE_DURATION_SEC = 0.29f
@@ -45,11 +45,14 @@ class CombatEngine(
     private var hitstopTimer = 0f
     private var nextId = 1L
     private var patternIndexHint = 0
-    private var state = createInitialSnapshot(ScreenMode.TITLE)
+    private var state = createInitialSnapshot(ScreenMode.TITLE, StrikeTimingPreset.BALANCED_ARC)
 
     fun getSnapshot(): CombatSnapshot = state
 
-    private fun createInitialSnapshot(mode: ScreenMode): CombatSnapshot {
+    private fun createInitialSnapshot(
+        mode: ScreenMode,
+        preset: StrikeTimingPreset = state.strikeTimingPreset
+    ): CombatSnapshot {
         val embers = List(28) { spawnAmbientEmber(randomX = true, isPhase2 = false) }
         return CombatSnapshot(
             screenMode = mode,
@@ -74,19 +77,24 @@ class CombatEngine(
                 cloak = List(8) { ScarfNode(145f + it * 13f, 152f) }
             ),
             ambientEmbers = embers,
-            controlHintAlpha = 1f
+            controlHintAlpha = 1f,
+            strikeTimingPreset = preset
         )
+    }
+
+    fun selectStrikeTimingPreset(preset: StrikeTimingPreset) {
+        state = state.copy(strikeTimingPreset = preset)
     }
 
     fun startNewBattle() {
         hitstopTimer = 0f
         patternIndexHint = 0
-        state = createInitialSnapshot(ScreenMode.PLAYING)
+        state = createInitialSnapshot(ScreenMode.PLAYING, state.strikeTimingPreset)
     }
 
     fun returnToTitle() {
         hitstopTimer = 0f
-        state = createInitialSnapshot(ScreenMode.TITLE)
+        state = createInitialSnapshot(ScreenMode.TITLE, state.strikeTimingPreset)
     }
 
     fun togglePause() {
@@ -232,7 +240,7 @@ class CombatEngine(
             player = p.copy(
                 action = PlayerAction.JUMP,
                 actionTimer = 0f,
-                actionDuration = 1.12f,
+                actionDuration = 0.75f,
                 vy = JUMP_INITIAL_VY,
                 vx = p.vx * 0.35f,
                 parryWindowTimer = 0f,
@@ -605,8 +613,8 @@ class CombatEngine(
         var attackHitDealt = p.attackHitDealt
         var queuedAttack = p.queuedAttack
 
-        // Gravity if airborne
-        if (nextY > 0f || nextVy > 0f) {
+        // Gravity & solid ground landing clamp (fixes falling through floor when nextY crosses 0)
+        if (p.y > 0f || nextY > 0f || nextVy != 0f) {
             nextVy -= GRAVITY * dt
             if (nextY <= 0f && nextVy <= 0f) {
                 nextY = 0f
@@ -617,6 +625,10 @@ class CombatEngine(
                     spawnDustBurst(nextX, 3f, 7)
                 }
             }
+        }
+        if (nextY < 0f) {
+            nextY = 0f
+            nextVy = 0f
         }
 
         // Friction
@@ -1001,27 +1013,27 @@ class CombatEngine(
             finishBossPattern(0.5f)
             return
         }
+        val preset = state.strikeTimingPreset
         val speedMul = if (b.phase >= 2) 0.90f else 1.0f
         val hit = pattern.hits.getOrNull(b.currentHitIndex) ?: run {
             finishBossPattern(pattern.recoverySec * speedMul)
             return
         }
 
-        val windupDur = hit.windupSec * speedMul
-        val activeDur = hit.activeSec
+        val windupDur = preset.windupDuration(hit, b.phase)
+        val activeDur = preset.swingDuration(hit, b.phase)
         val subTimer = b.hitSubTimer + dt
         val dir = if (p.x >= b.x) 1f else -1f
 
         when (b.hitSubPhase) {
             HitSubPhase.WINDUP -> {
-                val timeLeft = windupDur - subTimer
-                val glint = if (timeLeft <= hit.glintLeadSec && timeLeft >= 0f) {
-                    1f - (timeLeft / hit.glintLeadSec)
-                } else 0f
+                // Brief, crisp coil-back before the readable forward swing begins
+                val progress = (subTimer / windupDur).coerceIn(0f, 1f)
+                val glint = if (progress >= 0.45f) ((progress - 0.45f) / 0.55f) * 0.55f else 0f
 
-                // Subtle closing step during windup so boss stays within dramatic melee duel distance
+                // Subtle closing step during windup so boss stays in close-up duel range
                 val dist = abs(p.x - b.x)
-                val stepVx = if (dist > 128f) dir * (hit.lungeDistance / windupDur) * 1.45f else 0f
+                val stepVx = if (dist > 128f) dir * (hit.lungeDistance / windupDur) * 1.15f else 0f
                 val nextX = b.x + stepVx * dt
 
                 if (subTimer >= windupDur) {
@@ -1033,7 +1045,7 @@ class CombatEngine(
                             hitSubPhase = HitSubPhase.ACTIVE,
                             hitSubTimer = 0f,
                             hitEvaluated = false,
-                            telegraphGlintAlpha = 1f,
+                            telegraphGlintAlpha = 0.6f,
                             hurtFlashTimer = nextHurtFlash
                         )
                     )
@@ -1052,13 +1064,22 @@ class CombatEngine(
 
             HitSubPhase.ACTIVE -> {
                 val norm = (subTimer / activeDur).coerceIn(0f, 1f)
-                addBossSwordTrail(b.x, b.y, b.facing, hit.style, norm, b.phase >= 2)
+                val curved = preset.applyCurve(norm)
+                addBossSwordTrail(b.x, b.y, b.facing, hit.style, curved, b.phase >= 2)
 
                 val nextX = b.x + b.facing * (hit.lungeDistance * 0.55f / activeDur) * dt
                 var evaluated = b.hitEvaluated
 
-                // Exact impact moment at 35% of active swing!
-                if (!evaluated && norm >= 0.35f) {
+                // Glint intensifies smoothly toward the exact impact point so player visually tracks contact!
+                val impactNorm = preset.impactProgress
+                val glintAlpha = if (norm <= impactNorm) {
+                    (0.45f + 0.55f * (norm / impactNorm)).coerceIn(0f, 1f)
+                } else {
+                    (1f - (norm - impactNorm) / (1f - impactNorm).coerceAtLeast(0.05f)).coerceIn(0f, 1f)
+                }
+
+                // Exact impact moment as the visible sweeping blade reaches the hero!
+                if (!evaluated && norm >= impactNorm) {
                     evaluated = true
                     evaluateBossSwordImpact(nextX, b.facing, hit, b.currentHitIndex, pattern.hits.size)
                     // If slow-mo counter triggered right now, abort further combo advancement
@@ -1096,7 +1117,7 @@ class CombatEngine(
                             x = nextX,
                             hitSubTimer = subTimer,
                             hitEvaluated = evaluated,
-                            telegraphGlintAlpha = max(0f, 1f - norm * 2f),
+                            telegraphGlintAlpha = glintAlpha,
                             hurtFlashTimer = nextHurtFlash
                         )
                     )
