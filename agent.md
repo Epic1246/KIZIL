@@ -13,6 +13,7 @@ Bir alt sistemde düzenleme yapmadan önce ilgili dokümanları **mutlaka** okuy
 | Çöp adam iskeleti, 60 FPS animasyon pozları, kılıç izi, kamera ve gün batımı sahnesi | `docs/animation-rendering.md` |
 | Boss 1 (**Kızıl Ronin Karan**) saldırıları, Faz 2 dengesi veya yeni Boss ekleme | `docs/boss-design.md`, `docs/combat-mechanics.md` |
 | Sol/Sağ dokunma bölgeleri, 4 yönlü kaydırma eşikleri, gecikmesiz giriş sistemi | `docs/controls-input.md` |
+| GitHub Actions hızlı derleme, APK imzalama, sürüm numarası (`versionCode`) | `docs/ci-build-signing.md` |
 
 ## Güncelleme Kuralı
 
@@ -26,3 +27,4 @@ Bir alt sistemde düzenleme yapmadan önce ilgili dokümanları **mutlaka** okuy
 
 - **[v1.0 — İlk Kurulum]** Yatay (`sensorLandscape`) gün batımı silüet estetiği, 12+ eklemli 60 FPS çöp adam iskelet motoru, `-100ms / +100ms` gecikme tamponlu blok mekaniği, tam-kombo blok sonrası ağır çekim karşı saldırı, dokunmatik/kaydırma kontrol sistemi, prosedürel ses motoru ve 2 fazlı Boss 1 (**Kızıl Ronin Karan**) eklendi.
 - **[Bug Fix — Başlatma Sırası NPE]** `CombatEngine` kurulumunda `rng` ve `state` başlatma sırasından kaynaklanan `NullPointerException` giderildi (ayrıntı: `docs/architecture.md`).
+- **[v1.1 — GitHub Hızlı Derleme ve Kalıcı İmza]** Önbellekli GitHub Actions iş akışı (`.github/workflows/android-build.yml`), sabit sertifika ile üstüne kurulabilir APK imzalama ve otomatik artan `versionCode` eklendi (ayrıntı: `docs/ci-build-signing.md`).
