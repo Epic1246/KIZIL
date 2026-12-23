@@ -41,26 +41,74 @@ object ArenaRenderer {
         // 5. Boss Telegraph Auras (Unblockable crimson ground surge / Sky-leap drop target / Frenzy 99 storm)
         drawBossTelegraphAuras(snapshot, tr)
 
-        // 6. Slash Ribbon Trails (Boss crimson trail kept refined & subtle)
-        drawSlashRibbon(snapshot.bossTrail, tr, opacityScale = 0.34f, edgeAlphaScale = 0.42f)
+        // 5b. Boss 2 Phase 3 — 100-Clone Zoomed-Out Flying Kick Storm (background swarm + diving clones + telegraphs)
+        if (snapshot.bossType == BossType.WHITE_KUNOICHI &&
+            (snapshot.boss.action == BossAction.CLONE_STORM_100 || snapshot.flyingKickClones.isNotEmpty())
+        ) {
+            with(KunoichiRenderer) {
+                drawCloneStorm100(snapshot, tr)
+            }
+        }
+
+        // 6. Slash Ribbon Trails (Boss + Twin Clone + Player)
+        drawSlashRibbon(snapshot.bossTrail, tr, opacityScale = 0.36f, edgeAlphaScale = 0.45f)
+        if (snapshot.twinCloneTrail.isNotEmpty()) {
+            drawSlashRibbon(snapshot.twinCloneTrail, tr, opacityScale = 0.42f, edgeAlphaScale = 0.56f)
+        }
         drawSlashRibbon(snapshot.playerTrail, tr, opacityScale = 0.85f, edgeAlphaScale = 0.90f)
 
-        // 7. Boss 1 (Kızıl Ronin Karan) Detailed Armored Samurai Rig
+        // 7a. Boss 2 Phase 2 Flanking Twin Shadow Clone (if active)
+        snapshot.twinClone?.let { clone ->
+            if (clone.active) {
+                val clonePose = StickmanRig.computeTwinClonePose(
+                    clone = clone,
+                    worldTime = snapshot.worldTime,
+                    preset = snapshot.attackSpeedPreset
+                )
+                val cloneJoints = StickmanRig.buildSkeleton(
+                    rootX = clone.x,
+                    rootY = clone.y,
+                    facing = clone.facing,
+                    scale = 1.00f,
+                    pose = clonePose,
+                    swordLength = 122f
+                )
+                with(KunoichiRenderer) {
+                    drawTwinClone(clone, cloneJoints, tr, snapshot.worldTime)
+                }
+            }
+        }
+
+        // 7b. Active Boss Rig (Boss 1: Kızıl Ronin Karan / Boss 2: Beyaz Gölge Yukina)
         val bossPose = StickmanRig.computeBossPose(
             boss = snapshot.boss,
             worldTime = snapshot.worldTime,
             preset = snapshot.attackSpeedPreset
         )
-        val bossJoints = StickmanRig.buildSkeleton(
-            rootX = snapshot.boss.x,
-            rootY = snapshot.boss.y,
-            facing = snapshot.boss.facing,
-            scale = 1.18f,
-            pose = bossPose,
-            swordLength = 152f
-        )
-        with(CharacterRenderer) {
-            drawBossCharacter(snapshot.boss, bossJoints, tr, snapshot.worldTime)
+        if (snapshot.bossType == BossType.WHITE_KUNOICHI) {
+            val kunoichiJoints = StickmanRig.buildSkeleton(
+                rootX = snapshot.boss.x,
+                rootY = snapshot.boss.y,
+                facing = snapshot.boss.facing,
+                scale = 1.02f,
+                pose = bossPose,
+                swordLength = 126f
+            )
+            with(KunoichiRenderer) {
+                drawKunoichiBoss(snapshot.boss, kunoichiJoints, tr, snapshot.worldTime)
+            }
+        } else {
+            val bossJoints = StickmanRig.buildSkeleton(
+                rootX = snapshot.boss.x,
+                rootY = snapshot.boss.y,
+                facing = snapshot.boss.facing,
+                scale = 1.18f,
+                pose = bossPose,
+                swordLength = 152f
+            )
+            with(CharacterRenderer) {
+                drawBossCharacter(snapshot.boss, bossJoints, tr, snapshot.worldTime)
+            }
         }
 
         // 8. Hero Detailed Ronin Samurai Rig (+ Dodge / SlowMo afterimages)
@@ -83,8 +131,8 @@ object ArenaRenderer {
         // 10. Arcane Beam (Charging Orb + Targeting Line + Roaring Laser)
         drawArcaneBeam(snapshot.beam, tr, snapshot.worldTime)
 
-        // 11. Pending -100ms Parry Grace Tension Ring
-        snapshot.pendingImpact?.let { pending ->
+        // 11. Pending -100ms Parry Grace Tension Rings (supports simultaneous Twin Clone strikes)
+        for (pending in snapshot.pendingImpacts) {
             drawPendingImpactRing(pending, tr)
         }
 
@@ -283,9 +331,17 @@ object ArenaRenderer {
             drawBloodStains(snapshot.bloodStains, tr)
         }
 
-        // Contact shadows beneath Player & Boss
+        // Contact shadows beneath Player, Boss & Phase 2 Twin Clone
         drawContactShadow(tr.toScreen(snapshot.player.x, 0f), tr.len(42f), snapshot.player.y)
-        drawContactShadow(tr.toScreen(snapshot.boss.x, 0f), tr.len(54f), snapshot.boss.y)
+        if (snapshot.boss.y < 380f) {
+            val bossShadowRadius = if (snapshot.bossType == BossType.WHITE_KUNOICHI) 44f else 54f
+            drawContactShadow(tr.toScreen(snapshot.boss.x, 0f), tr.len(bossShadowRadius), snapshot.boss.y)
+        }
+        snapshot.twinClone?.let { clone ->
+            if (clone.active) {
+                drawContactShadow(tr.toScreen(clone.x, 0f), tr.len(42f), clone.y)
+            }
+        }
     }
 
     private fun DrawScope.drawBloodStains(stains: List<BloodStain>, tr: WorldTransform) {

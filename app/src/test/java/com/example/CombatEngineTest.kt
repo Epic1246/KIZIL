@@ -1,13 +1,16 @@
 package com.example
 
 import com.example.game.boss.CrimsonRoninBoss
+import com.example.game.boss.WhiteShadowKunoichiBoss
 import com.example.game.engine.CombatEngine
 import com.example.game.model.AttackSpeedPreset
 import com.example.game.model.BossAction
+import com.example.game.model.BossType
 import com.example.game.model.HitSubPhase
 import com.example.game.model.PlayerAction
 import com.example.game.model.SwordSwingStyle
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
@@ -244,23 +247,31 @@ class CombatEngineTest {
     }
 
     @Test
-    fun `phase 2 low HP triggers terrifying 99-hit frenzy climax`() {
+    fun `phase 2 low HP triggers terrifying 99-hit frenzy climax followed by 10s stagger`() {
         val engine = CombatEngine()
         engine.selectAttackSpeedPreset(AttackSpeedPreset.VERY_FAST)
         engine.startNewBattle()
 
         var frenzyObserved = false
-        for (frame in 0 until 9000) {
+        var postFrenzy10sStaggerObserved = false
+        for (frame in 0 until 12000) {
             val snap = engine.getSnapshot()
             if (snap.boss.action == BossAction.FRENZY_99) {
                 frenzyObserved = true
                 assertEquals(99, snap.boss.frenzyTotalHits)
                 assertEquals(2, snap.boss.phase)
+            }
+            if (frenzyObserved &&
+                snap.boss.action == BossAction.STAGGERED &&
+                snap.boss.actionDuration >= CombatEngine.BOSS_ULTIMATE_STAGGER_SEC - 0.05f
+            ) {
+                postFrenzy10sStaggerObserved = true
+                assertEquals(CombatEngine.BOSS_ULTIMATE_STAGGER_SEC, snap.boss.actionDuration, 0.01f)
                 break
             }
-            // Play defensively + punish staggered Boss with heavy 0.50x slashes to push Boss <= 22% HP
+            // Play defensively + spam parries during frenzy + punish staggered Boss with fast 2.50x slashes
             when {
-                snap.pendingImpact != null -> engine.onParryInput()
+                snap.pendingImpacts.isNotEmpty() -> engine.onParryInput()
                 snap.boss.action == BossAction.UNBLOCKABLE_THRUST && snap.boss.dangerWarningAlpha > 0.2f ->
                     engine.onDodgeSwipe(-1f)
                 snap.beam.charging || snap.beam.active -> engine.onCrouchSwipe()
@@ -273,30 +284,34 @@ class CombatEngineTest {
             engine.tick(1f / 60f)
         }
         assertTrue("Boss should trigger 99-hit FRENZY_99 climax near death in Phase 2", frenzyObserved)
+        assertTrue("Boss 1 must stagger for 10 seconds after completing the 99-hit Frenzy", postFrenzy10sStaggerObserved)
     }
 
     @Test
-    fun `hero attacks run at 0_50x speed and block immediately cancels pre-contact attack without dealing damage`() {
+    fun `hero attacks run at 2_50x speed and block immediately cancels pre-contact attack without dealing damage`() {
         val engine = CombatEngine()
         engine.startNewBattle()
 
         val initialBossHp = engine.getSnapshot().boss.hp
+        assertEquals(2.50f, CombatEngine.HERO_ATTACK_SPEED, 0.001f)
+
         engine.onAttackInput()
         val attackSnap = engine.getSnapshot()
         assertEquals(PlayerAction.ATTACK_1, attackSnap.player.action)
-        // Heavy deliberate 0.50x ATTACK_1 (0.66f / 0.50f = 1.32f)
+        // Snappy 2.50x ATTACK_1 (0.66f / 2.50f = 0.264f)
         val expectedDuration = CombatEngine.heroAttackBaseDuration(PlayerAction.ATTACK_1) / CombatEngine.HERO_ATTACK_SPEED
         assertEquals(expectedDuration, attackSnap.player.actionDuration, 0.002f)
+        assertTrue("2.50x attack must be half the duration of 1.25x (~0.264s)", attackSnap.player.actionDuration < 0.30f)
 
-        // Advance well into the heavy 0.50x swing (0.50s < 0.80 * 1.32s = 1.056s), then press Block
-        advance(engine, 0.50f)
+        // Advance mid-swing BEFORE contact (0.10s < 0.80 * 0.264s = 0.211s), then press Block
+        advance(engine, 0.10f)
         engine.onParryInput()
         val afterBlock = engine.getSnapshot()
         assertEquals("Block must immediately cancel hero attack", PlayerAction.PARRY_STANCE, afterBlock.player.action)
         assertEquals("Cancelled pre-contact attack must not deal damage", initialBossHp, afterBlock.boss.hp)
 
         // Advance past when the attack would have connected — boss still must not take damage
-        advance(engine, 0.70f)
+        advance(engine, 0.35f)
         assertEquals("Boss must remain undamaged after cancelled attack", initialBossHp, engine.getSnapshot().boss.hp)
     }
 
@@ -352,6 +367,96 @@ class CombatEngineTest {
             CrimsonRoninBoss.patterns.first { it.id == CrimsonRoninBoss.ID_SKY_LEAP_SLAM }.weightPhase1 >= 3.4f &&
                 CrimsonRoninBoss.patterns.first { it.id == CrimsonRoninBoss.ID_ARCANE_BEAM }.weightPhase1 >= 3.4f
         )
+    }
+
+    @Test
+    fun `boss 2 kunoichi splits into left-right twin clone in phase 2 and triggers zoomed-out 100-clone kick storm then 10s stagger in phase 3`() {
+        val engine = CombatEngine()
+        engine.startBattleForBoss(BossType.WHITE_KUNOICHI)
+
+        val startSnap = engine.getSnapshot()
+        assertEquals(BossType.WHITE_KUNOICHI, startSnap.bossType)
+        assertEquals(3, startSnap.bossTotalPhases)
+        assertEquals(WhiteShadowKunoichiBoss.maxHp, startSnap.boss.maxHp)
+
+        var sawPhase2TwinFlank = false
+        var sawAutoFaceBothDirections = false
+        var facedLeftParry = false
+        var facedRightParry = false
+        var sawCloneStorm100 = false
+        var sawZoomedOutCamera = false
+        var sawPostStorm10sStagger = false
+
+        for (frame in 0 until 15000) {
+            val snap = engine.getSnapshot()
+
+            val clone = snap.twinClone
+            if (snap.boss.phase == 2 && clone != null && clone.active) {
+                val bossSide = snap.boss.x - snap.player.x
+                val cloneSide = clone.x - snap.player.x
+                if ((bossSide > 20f && cloneSide < -20f) || (bossSide < -20f && cloneSide > 20f)) {
+                    sawPhase2TwinFlank = true
+                }
+            }
+
+            if (snap.boss.action == BossAction.CLONE_STORM_100) {
+                sawCloneStorm100 = true
+                if (snap.camera.zoom < 0.65f) {
+                    sawZoomedOutCamera = true
+                }
+            }
+
+            if (sawCloneStorm100 &&
+                snap.boss.action == BossAction.STAGGERED &&
+                snap.boss.actionDuration >= CombatEngine.BOSS_ULTIMATE_STAGGER_SEC - 0.05f
+            ) {
+                sawPostStorm10sStagger = true
+                assertEquals(100, snap.cloneStormCompletedCount)
+                assertEquals(CombatEngine.BOSS_ULTIMATE_STAGGER_SEC, snap.boss.actionDuration, 0.01f)
+                break
+            }
+
+            // Smart defensive/offensive AI driver to walk through all 3 phases
+            when {
+                snap.pendingImpacts.isNotEmpty() -> {
+                    val beforeParries = snap.stats.perfectParries
+                    engine.onParryInput()
+                    val afterSnap = engine.getSnapshot()
+                    if (afterSnap.stats.perfectParries > beforeParries && snap.boss.phase == 2) {
+                        if (afterSnap.player.facing < 0f) facedLeftParry = true
+                        if (afterSnap.player.facing > 0f) facedRightParry = true
+                        if (facedLeftParry && facedRightParry) sawAutoFaceBothDirections = true
+                    }
+                }
+                snap.boss.action == BossAction.CLONE_STORM_100 -> {
+                    // Rapidly dodge away from any diving kick aimed near player
+                    val threat = snap.flyingKickClones.firstOrNull {
+                        abs(it.targetX - snap.player.x) < 90f
+                    }
+                    if (threat != null) {
+                        val dir = if (snap.player.x > 360f) -1f else if (snap.player.x < -360f) 1f else if (threat.targetX >= snap.player.x) -1f else 1f
+                        engine.onDodgeSwipe(dir)
+                    }
+                }
+                snap.boss.action == BossAction.UNBLOCKABLE_THRUST && snap.boss.dangerWarningAlpha > 0.2f ->
+                    engine.onDodgeSwipe(-1f)
+                snap.shockwaves.isNotEmpty() && snap.player.y == 0f -> engine.onJumpSwipe()
+                snap.player.action == PlayerAction.IDLE && snap.boss.action == BossAction.STAGGERED ->
+                    engine.onAttackInput()
+                snap.player.action == PlayerAction.IDLE && (snap.boss.action == BossAction.IDLE || snap.boss.action == BossAction.APPROACH) ->
+                    engine.onAttackInput()
+            }
+
+            // Use 10ms steps during Phase 2 to verify rapid consecutive parries (10ms apart!)
+            val dt = if (snap.boss.phase == 2 && snap.pendingImpacts.isNotEmpty()) 0.010f else 1f / 60f
+            engine.tick(dt)
+        }
+
+        assertTrue("Boss 2 Phase 2 must flank player simultaneously from Left & Right with Twin Clone", sawPhase2TwinFlank)
+        assertTrue("Hero must auto-face both Left and Right when parrying Boss 2 + Twin Clone", sawAutoFaceBothDirections)
+        assertTrue("Boss 2 Phase 3 must trigger 100-Clone Flying Kick Storm", sawCloneStorm100)
+        assertTrue("100-Clone Storm must dramatically zoom out camera (< 0.65x)", sawZoomedOutCamera)
+        assertTrue("Boss 2 must stagger for 10 seconds after all 100 flying kicks finish", sawPostStorm10sStagger)
     }
 }
 

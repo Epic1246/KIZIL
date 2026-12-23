@@ -54,6 +54,12 @@ Her saldırı 3 aşamalı pürüzsüz eğri (cubic/ease-in-out) interpolasyonuyl
   - *Çok Daha Belirgin `危` Kanji (`CharacterRenderer.drawKanjiPerilSigil`):* Boyut `tr.len(38f)`'den `tr.len(68f)` + ilk `0.18s` çarpıcı açılış büyümesine çıkarıldı; koyu mürekkep patlama halesi (`0.94f` opaklık), çift nabızlı kızıl halka, kalınlaştırılmış 3 katmanlı kaligrafi fırçaları ve daha büyük altın `← →` kaçınma okları eklendi.
   - *Dinamik Sağ/Sol Dev 99-Vuruş Tipografisi (`Frenzy99TerrorOverlay`):* Ana sayaç `124.sp` üç katmanlı kızıl gölgeli dev `Cinzel` boyutuna büyütüldü ve `boss.x >= player.x` kontrolüyle Boss sağdaysa ekranın sağ kenarında (`Alignment.CenterEnd`), soldaysa sol kenarında (`Alignment.CenterStart`) aynalanmış degradeyle belirir.
   - *3 Saniyelik Sersemleme Göstergesi:* `BossAction.STAGGERED` sırasında Boss miğferi etrafında dönen 3 altın yıldız (`CharacterRenderer`) ve başının üstünde kalan süreyi gösteren kompakt `SERSEMLEDİ 3.0s` çubuğu (`BossOverheadStaggerBadge`) çizilir.
+- **v1.8 (`KunoichiRenderer`, İkiz Klon & `0.50x` Büyük Zoom-Out 100 Klon Uçan Tekme Görselleri):**
+  - *Beyaz Gölge Yukina Modellemesi (`KunoichiRenderer.kt`):* İnci beyazı kunoichi tuniği, yan yırtmaçlı savaş eteği, koyu önkol/baldır sargıları, belinde canlı kırmızı `obi` kuşağı ve dinamik rüzgâr fizikli kırmızı kuşak kuyrukları (`drawFlowingRibbon`), kırmızı kurdeleli uzun siyah at kuyruğu, beyaz ninja maskesi, parlayan kızıl göz ve gümüş-beyaz `ninjato` kılıcı çizildi.
+  - *Faz 2 İkiz Klon (`drawTwinClone` & `StickmanRig.computeTwinClonePose`):* Aynı beyaz-kırmızı kunoichi silüeti parlak gümüş-kızıl klon halesi, bağımsız kılıç izi (`twinCloneTrail`), temas gölgesi ve kılıç ucu parıltısıyla sahnenin karşı tarafında çizilir.
+  - *Faz 3 100-Klon Panoramik Zoom-Out (`drawCloneStorm100` & `StickmanRig.computeFlyingKickPose`):* Kamera `0.50x` ölçeğe uzaklaşır; ufukta ve gökyüzünde 100 klonu simgeleyen beyaz-kırmızı silüet sürüsü, her uçan tekme için kırmızı-beyaz yörünge çizgisi + küçülen zemin hedef halkası, dalış açısına göre eğilen uçan tekme kunoichi silüetleri, aerodinamik beyaz-kırmızı dalış izleri ve inişte ninja duman halkası (`smoke poof`) çizilir.
+  - *Boss 2 HUD & Seçici (`CombatScreen.kt`):* Ana ekranda canlı önizlemeli **Boss I / Boss II** seçici kartları, Boss 2 için 3 fazlı (`%66 / %33` çentikli + `FAZ III` rozetli) can barı, Faz 2 `İKİZ GÖLGE` rozeti, Faz 3 üst-orta `CloneStorm100Overlay` (`completed / 100`) sayacı ve Boss 1 zafer ekranında `SONRAKİ BOSS: YUKİNA` butonu eklendi.
+
 
 
 

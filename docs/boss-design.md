@@ -52,6 +52,14 @@ Yeni bir boss eklerken `BossDefinition` yapısını kullanarak saldırı listesi
 - **v1.7 (Kesin Hasar Tablosu `10 / 25 / 20` & Sıklaştırılmış Kaçınılmaz Ağır Vuruşlar):**
   - *Boss 1 Kesin Hasar Değerleri:* Tüm normal kılıç kombosu vuruşları (`CrimsonRoninBoss.patterns`) tam **`10` hasar**; **Kızıl Işın** (`ARCANE_BEAM`), **Gökyüzü Çöküşü** (iniş + şok dalgası) ve **Kızıl İnfaz** (kaçınılmaz baş üstü ağır saldırı) tam **`25` hasar**; korkunç **99 Vuruş** fırtınasındaki her bloklanmayan hızlı vuruş tam **`20` hasar** verir.
   - *Daha Sık Kaçınılmaz Ağır Saldırı:* `ID_UNBLOCKABLE_THRUST` seçim ağırlıkları `weightPhase1 = 3.15f`, `weightPhase2 = 3.75f` düzeyine çıkarıldı ve ardışık tekrar cezası `0.12f`'den `0.30f`'ye yumuşatıldı.
+- **v1.8 (Boss 2: Beyaz Gölge Yukina — 3 Fazlı Kunoichi & Ultimate Sonrası `10.0s` Sersemleme):**
+  - *Boss 1 — 99 Vuruş Sonrası 10sn Sersemleme:* `FRENZY_99` tamamlandığında Boss 1 artık otomatik infazla ölmek yerine **`10.0` saniye** (`BOSS_ULTIMATE_STAGGER_SEC = 10.0f`) sersemler (`BossAction.STAGGERED`) ve kahramanın serbestçe saldırmasına izin verir.
+  - *Boss 2 (`WhiteShadowKunoichiBoss` — `BEYAZ GÖLGE — YUKİNA`, `1800 HP`, 3 Faz):*
+    - **Görsel Kimlik:** Beyaz ipek kunoichi kıyafeti, belinde canlı kırmızı `obi` kuşağı ve savrulan kırmızı kuşak uçları, siyah yüksek at kuyruğu, gümüş-beyaz `ninjato` kılıcı (`KunoichiRenderer`).
+    - **Faz 1 (`%100 -> %66 HP`):** Çevik tekli ninja düellosu (hızlı 1–4 vuruşlu ninjato komboları, baş üstü `危` Kanji kaçınılmaz darbesi, gölge sıçrama şok dalgası).
+    - **Faz 2 — İkiz Gölge (`%66 -> %33 HP`):** Yukina kendini kopyalayarak 2 bedene ayrılır (`TwinCloneState`); biri oyuncunun sağında, biri solunda aynı anda konumlanıp koordineli veya üst üste binen saldırılar yapar. Kahraman manuel yön çevirmeden otomatik olarak saldıran tarafa dönerek bloklar ve her vuruş zamanında bloklandığı sürece `10ms` arayla bile beklemesiz ardışık blok zincirleyebilir; erken/zamansız basışta standart `PARRY_WHIFF` (`0.24s`) cezası aynen işler.
+    - **Faz 3 — Yüz Gölge Fırtınası (`<= %33 HP`, `BossAction.CLONE_STORM_100`):** Yukina kendini 100 bedene böler, kamera geniş panoramik açıya (`zoom = 0.50f`, arena `±720f`) uzaklaşır ve sağdan, soldan, üst-çaprazlardan ve tam tepeden asenkron **100 uçan tekme** (`FlyingKickClone`) saldırısı başlar. Oyuncu kırmızı-beyaz yörünge çizgilerini okuyarak sağa/sola serice kaydırarak kaçınır. 100 uçan tekmenin tamamı bittiğinde Yukina yere inip **`10.0` saniye** sersemler (`BOSS_ULTIMATE_STAGGER_SEC = 10.0f`) ve serbest vuruş penceresi açar.
+
 
 
 

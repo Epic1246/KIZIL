@@ -41,7 +41,9 @@ class CombatSoundEngine {
         val hurtBuf: ShortArray,
         val dodgeBuf: ShortArray,
         val jumpBuf: ShortArray,
-        val phase2Buf: ShortArray
+        val phase2Buf: ShortArray,
+        val clonePoofBuf: ShortArray,
+        val flyingKickWhooshBuf: ShortArray
     )
 
     private val sampleRate = 44100
@@ -94,7 +96,9 @@ class CombatSoundEngine {
                 hurtBuf = synthesizeHurt(rng),
                 dodgeBuf = synthesizeWhoosh(rng, 0.12f, 1450f, 440f, 0.28f),
                 jumpBuf = synthesizeTone(0.11f, 290f, 620f, 0.22f),
-                phase2Buf = synthesizePhase2Roar(rng)
+                phase2Buf = synthesizePhase2Roar(rng),
+                clonePoofBuf = synthesizeClonePoof(rng),
+                flyingKickWhooshBuf = synthesizeFlyingKickWhoosh(rng)
             )
             if (!released) {
                 bank = built
@@ -134,6 +138,8 @@ class CombatSoundEngine {
             CombatSoundEvent.DodgeWhoosh -> soundBank.dodgeBuf
             CombatSoundEvent.JumpWhoosh -> soundBank.jumpBuf
             CombatSoundEvent.Phase2Roar -> soundBank.phase2Buf
+            CombatSoundEvent.ClonePoof -> soundBank.clonePoofBuf
+            CombatSoundEvent.FlyingKickWhoosh -> soundBank.flyingKickWhooshBuf
         }
 
         try {
@@ -570,6 +576,49 @@ class CombatSoundEngine {
             val noise = (rng.nextFloat() * 2f - 1f) * 0.35
             val bell = sin(2.0 * PI * 520.0 * t) * 0.3
             out[i] = (((sin(phase) * 0.7 + noise + bell) * env * 0.85).coerceIn(-1.0, 1.0) * Short.MAX_VALUE).toInt().toShort()
+        }
+        return out
+    }
+
+    /** Crisp ninja smoke-bomb poof + silk flutter burst when Yukina splits into clones. */
+    private fun synthesizeClonePoof(rng: Random): ShortArray {
+        val count = (sampleRate * 0.28f).toInt()
+        val out = ShortArray(count)
+        var phase = 0.0
+        var lp = 0.0
+        for (i in 0 until count) {
+            val t = i.toDouble() / sampleRate
+            val freq = 190.0 * exp(-t * 16.0) + 55.0
+            phase += 2.0 * PI * freq / sampleRate
+            val pop = sin(phase) * exp(-t * 14.0) * 0.62
+            val rawNoise = (rng.nextFloat() * 2f - 1f).toDouble()
+            lp += 0.28 * (rawNoise - lp)
+            val smoke = lp * exp(-t * 9.0) * 0.68
+            val chime = sin(2.0 * PI * 1980.0 * t) * exp(-t * 18.0) * 0.16
+            val s = ((pop + smoke + chime) * 0.82).coerceIn(-1.0, 1.0)
+            out[i] = (s * Short.MAX_VALUE).toInt().toShort()
+        }
+        return out
+    }
+
+    /** High-velocity aerodynamic dive-kick air slash for Boss 2's 100-Clone Storm. */
+    private fun synthesizeFlyingKickWhoosh(rng: Random): ShortArray {
+        val count = (sampleRate * 0.20f).toInt()
+        val out = ShortArray(count)
+        var lp = 0.0
+        var prevNoise = 0.0
+        for (i in 0 until count) {
+            val p = i.toDouble() / count
+            val env = sin(p * PI)
+            val freq = 2600.0 - 1850.0 * p
+            val alpha = (freq / sampleRate).coerceIn(0.03, 0.85)
+            val raw = (rng.nextFloat() * 2f - 1f).toDouble()
+            val hp = raw - prevNoise * 0.72
+            prevNoise = raw
+            lp += alpha * (hp - lp)
+            val whistle = sin(2.0 * PI * (1280.0 - 640.0 * p) * (i.toDouble() / sampleRate)) * 0.16
+            val s = ((lp * 0.85 + whistle) * env * 0.44).coerceIn(-1.0, 1.0)
+            out[i] = (s * Short.MAX_VALUE).toInt().toShort()
         }
         return out
     }

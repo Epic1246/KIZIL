@@ -1255,7 +1255,7 @@ internal object CharacterRenderer {
         drawCircle(color = rimColor.copy(alpha = 0.8f), radius = tr.len(5.2f), center = hand, style = Stroke(width = 1.4f))
     }
 
-    private fun DrawScope.drawFootSilhouette(
+    internal fun DrawScope.drawFootSilhouette(
         foot: Offset,
         facing: Float,
         tr: WorldTransform,
@@ -1269,7 +1269,7 @@ internal object CharacterRenderer {
         drawLine(color = trimColor, start = heel, end = toe, strokeWidth = tr.len(1.6f * scale), cap = StrokeCap.Round)
     }
 
-    private fun DrawScope.drawGarmentSegment(
+    internal fun DrawScope.drawGarmentSegment(
         a: Offset,
         b: Offset,
         rA: Float,
@@ -1331,7 +1331,7 @@ internal object CharacterRenderer {
         drawCircle(color = color, radius = tr.len(13.2f * scale), center = pHead)
     }
 
-    private fun DrawScope.drawTaperedLimb(
+    internal fun DrawScope.drawTaperedLimb(
         a: Offset,
         b: Offset,
         rA: Float,
@@ -1377,7 +1377,7 @@ internal object CharacterRenderer {
      * Mastercrafted Katana / Nodachi with diamond tsuka-ito grip wrap, ornate tsuba guard,
      * brass habaki collar, fuller/hamon temper line, and curved steel sheen.
      */
-    private fun DrawScope.drawDetailedKatana(
+    internal fun DrawScope.drawDetailedKatana(
         hilt: Offset,
         tip: Offset,
         thickness: Float,
@@ -1473,7 +1473,7 @@ internal object CharacterRenderer {
         drawPath(edgePath, color = edgeColor, style = Stroke(width = max(2.2f, thickness * 0.46f), cap = StrokeCap.Round))
     }
 
-    private fun DrawScope.drawFlowingRibbon(
+    internal fun DrawScope.drawFlowingRibbon(
         nodes: List<ScarfNode>,
         tr: WorldTransform,
         baseWidth: Float,
@@ -1513,7 +1513,7 @@ internal object CharacterRenderer {
         drawPath(topEdge, color = highlightColor, style = Stroke(width = 2.0f))
     }
 
-    private fun DrawScope.drawGlintStar(center: Offset, radius: Float, alpha: Float, color: Color) {
+    internal fun DrawScope.drawGlintStar(center: Offset, radius: Float, alpha: Float, color: Color) {
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(Color.White.copy(alpha = alpha), color.copy(alpha = alpha * 0.7f), Color.Transparent),
@@ -1536,7 +1536,7 @@ internal object CharacterRenderer {
      * using calligraphic brush strokes above the Boss's head, paired with minimal
      * left/right dodge chevrons so the player instantly reads "Swipe Left/Right!".
      */
-    private fun DrawScope.drawKanjiPerilSigil(
+    internal fun DrawScope.drawKanjiPerilSigil(
         center: Offset,
         size: Float,
         alpha: Float,

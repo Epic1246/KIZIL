@@ -82,6 +82,11 @@ enum class PlayerAction {
     DEAD
 }
 
+enum class BossType {
+    CRIMSON_RONIN,
+    WHITE_KUNOICHI
+}
+
 enum class BossAction {
     IDLE,
     APPROACH,
@@ -92,6 +97,7 @@ enum class BossAction {
     ARCANE_BEAM,
     PHASE_TRANSITION,
     FRENZY_99,
+    CLONE_STORM_100,
     STAGGERED,
     DEFEATED
 }
@@ -141,7 +147,57 @@ data class PendingImpact(
     val remainingSec: Float,
     val contactX: Float,
     val contactY: Float,
-    val isFrenzyHit: Boolean = false
+    val isFrenzyHit: Boolean = false,
+    val attackerX: Float = contactX,
+    val fromClone: Boolean = false,
+    val sourceId: Long = 0L
+)
+
+enum class FlyingKickPhase {
+    TELEGRAPH,
+    DIVING,
+    RECOVERY
+}
+
+data class FlyingKickClone(
+    val id: Long,
+    val index: Int,
+    val startX: Float,
+    val startY: Float,
+    val targetX: Float,
+    val targetY: Float,
+    val x: Float,
+    val y: Float,
+    val facing: Float,
+    val angleDeg: Float,
+    val phase: FlyingKickPhase = FlyingKickPhase.TELEGRAPH,
+    val timer: Float = 0f,
+    val telegraphDur: Float = 0.46f,
+    val diveDur: Float = 0.34f,
+    val hasHitPlayer: Boolean = false,
+    val dodgedByPlayer: Boolean = false
+)
+
+data class TwinCloneState(
+    val active: Boolean = false,
+    val x: Float = -180f,
+    val y: Float = 0f,
+    val facing: Float = 1f,
+    val attacking: Boolean = false,
+    val hitSubPhase: HitSubPhase = HitSubPhase.WINDUP,
+    val hitSubTimer: Float = 0f,
+    val currentStyle: SwordSwingStyle = SwordSwingStyle.DIAGONAL_DOWN,
+    val currentHit: SwordHitSpec? = null,
+    val hitIndex: Int = 0,
+    val totalComboHits: Int = 1,
+    val hitEvaluated: Boolean = false,
+    val pendingStartDelay: Float = 0f,
+    val attackCooldown: Float = 0.65f,
+    val telegraphGlintAlpha: Float = 0f,
+    val parryRecoilTimer: Float = 0f,
+    val parryRecoilDuration: Float = 0.12f,
+    val hurtFlashTimer: Float = 0f,
+    val sash: List<ScarfNode> = List(7) { ScarfNode(-180f - it * 11f, 88f) }
 )
 
 data class Shockwave(
@@ -295,6 +351,7 @@ data class BossState(
     val frenzyHitTimer: Float = 0f,
     val frenzyCurrentStrikeDur: Float = 0.46f,
     val frenzyParriedCount: Int = 0,
+    val cloneStormTriggered: Boolean = false,
     val cloak: List<ScarfNode> = List(9) { ScarfNode(165f + it * 13f, 152f) }
 )
 
@@ -332,11 +389,21 @@ data class CameraState(
 
 data class CombatSnapshot(
     val screenMode: ScreenMode = ScreenMode.TITLE,
+    val bossType: BossType = BossType.CRIMSON_RONIN,
     val bossTitle: String = "KIZIL RONİN",
     val bossName: String = "KARAN",
+    val bossTotalPhases: Int = 2,
     val player: PlayerState = PlayerState(),
     val boss: BossState = BossState(),
-    val pendingImpact: PendingImpact? = null,
+    val pendingImpacts: List<PendingImpact> = emptyList(),
+    val twinClone: TwinCloneState? = null,
+    val twinCloneTrail: List<SlashTrailPoint> = emptyList(),
+    val flyingKickClones: List<FlyingKickClone> = emptyList(),
+    val cloneStormIntroActive: Boolean = false,
+    val cloneStormIntroTimer: Float = 0f,
+    val cloneStormSpawnedCount: Int = 0,
+    val cloneStormCompletedCount: Int = 0,
+    val cloneStormTotal: Int = 100,
     val shockwaves: List<Shockwave> = emptyList(),
     val beam: ArcaneBeamState = ArcaneBeamState(),
     val particles: List<Particle> = emptyList(),
@@ -353,6 +420,8 @@ data class CombatSnapshot(
     val eclipseFactor: Float = 0f,
     val frenzyTerrorFactor: Float = 0f,
     val phase2BannerTimer: Float = 0f,
+    val phaseBannerTitle: String = "",
+    val phaseBannerSubtitle: String = "",
     val controlHintAlpha: Float = 1f,
     val soundEnabled: Boolean = true,
     val worldTime: Float = 0f,
@@ -361,7 +430,10 @@ data class CombatSnapshot(
     val leftZonePulse: Float = 0f,
     val rightZonePulse: Float = 0f,
     val attackSpeedPreset: AttackSpeedPreset = AttackSpeedPreset.FLUID
-)
+) {
+    val pendingImpact: PendingImpact?
+        get() = pendingImpacts.minByOrNull { it.remainingSec }
+}
 
 sealed interface CombatSoundEvent {
     data object PlayerSwing : CombatSoundEvent
@@ -382,4 +454,6 @@ sealed interface CombatSoundEvent {
     data object DodgeWhoosh : CombatSoundEvent
     data object JumpWhoosh : CombatSoundEvent
     data object Phase2Roar : CombatSoundEvent
+    data object ClonePoof : CombatSoundEvent
+    data object FlyingKickWhoosh : CombatSoundEvent
 }

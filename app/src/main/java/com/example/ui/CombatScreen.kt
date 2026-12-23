@@ -45,6 +45,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.layout.onSizeChanged
 import com.example.game.model.BossAction
+import com.example.game.model.BossType
 import com.example.game.model.CombatSnapshot
 import com.example.game.model.ScreenMode
 import com.example.game.render.ArenaRenderer.renderArena
@@ -141,24 +142,30 @@ fun CombatScreen(
             )
         }
 
-        // 4. Phase II Enrage Banner
+        // 4. Dynamic Phase Transition Banner (Phase II / Phase III)
         AnimatedVisibility(
             visible = snapshot.phase2BannerTimer > 0f && snapshot.screenMode == ScreenMode.PLAYING,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.align(Alignment.Center)
         ) {
-            Phase2Banner()
+            PhaseTransitionBanner(
+                title = snapshot.phaseBannerTitle.ifBlank { stringResource(R.string.boss_1_phase2_banner) },
+                subtitle = snapshot.phaseBannerSubtitle.ifBlank { "KILIÇLAR HIZLANDI — DÖRTLÜ FIRTINA AÇILDI" },
+                isWhiteKunoichi = snapshot.bossType == BossType.WHITE_KUNOICHI
+            )
         }
 
-        // 5. Title Overlay
+        // 5. Title Overlay (Boss I & Boss II Selector)
         AnimatedVisibility(
             visible = snapshot.screenMode == ScreenMode.TITLE,
             enter = fadeIn(),
             exit = fadeOut()
         ) {
             TitleScreenOverlay(
+                selectedBoss = snapshot.bossType,
                 soundEnabled = snapshot.soundEnabled,
+                onSelectBoss = { viewModel.selectBoss(it) },
                 onStartBattle = { viewModel.startBattle() },
                 onToggleSound = { viewModel.toggleSound() }
             )
@@ -187,6 +194,7 @@ fun CombatScreen(
                 snapshot = snapshot,
                 isVictory = snapshot.screenMode == ScreenMode.VICTORY,
                 onRematch = { viewModel.startBattle() },
+                onNextBoss = { viewModel.startBattleForBoss(BossType.WHITE_KUNOICHI) },
                 onMainMenu = { viewModel.returnToTitle() }
             )
         }
@@ -462,7 +470,7 @@ private fun CombatHudOverlay(
                 }
             }
 
-            // Right: Boss 1 Nameplate, 2-Phase Health Bar, and Active Combo Parry Chain Pips
+            // Right: Boss Nameplate, Multi-Phase Health Bar (2-Phase or 3-Phase), and Twin Clone Badge
             Column(
                 modifier = Modifier.widthIn(min = 250.dp, max = 360.dp),
                 horizontalAlignment = Alignment.End
@@ -472,25 +480,29 @@ private fun CombatHudOverlay(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     if (snapshot.boss.phase >= 2) {
+                        val phaseLabel = if (snapshot.boss.phase >= 3) "FAZ III" else "FAZ II"
+                        val badgeBg = if (snapshot.boss.phase >= 3) Color(0xFFFFEDF1) else BossPhase2Flame
+                        val badgeFg = if (snapshot.boss.phase >= 3) Color(0xFF960018) else DuskDeepVoid
                         Text(
-                            text = "FAZ II",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = DuskDeepVoid,
+                            text = phaseLabel,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Black),
+                            color = badgeFg,
                             modifier = Modifier
-                                .background(BossPhase2Flame, RoundedCornerShape(4.dp))
+                                .background(badgeBg, RoundedCornerShape(4.dp))
                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                     }
                     Text(
                         text = "${snapshot.bossTitle} — ${snapshot.bossName}",
                         style = MaterialTheme.typography.titleMedium,
-                        color = SunsetPaleGold
+                        color = if (snapshot.bossType == BossType.WHITE_KUNOICHI) Color(0xFFF6F9FF) else SunsetPaleGold
                     )
                 }
 
                 Spacer(modifier = Modifier.height(5.dp))
 
-                // Boss HP Bar with 50% Phase II notch
+                // Boss HP Bar with Phase Threshold Notches (1 notch at 50% for Boss 1, 2 notches at 66% & 33% for Boss 2)
+                val isKunoichi = snapshot.bossType == BossType.WHITE_KUNOICHI
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -499,7 +511,12 @@ private fun CombatHudOverlay(
                         .background(DuskDeepVoid.copy(alpha = 0.88f))
                         .border(
                             1.dp,
-                            if (snapshot.boss.phase >= 2) BossPhase2Flame else SunsetGold.copy(alpha = 0.65f),
+                            when {
+                                isKunoichi && snapshot.boss.phase >= 3 -> Color(0xFFFFD8E2)
+                                isKunoichi -> Color(0xFFE6334D)
+                                snapshot.boss.phase >= 2 -> BossPhase2Flame
+                                else -> SunsetGold.copy(alpha = 0.65f)
+                            },
                             RoundedCornerShape(4.dp)
                         )
                 ) {
@@ -511,28 +528,62 @@ private fun CombatHudOverlay(
                             .align(Alignment.CenterEnd)
                             .background(
                                 Brush.horizontalGradient(
-                                    if (snapshot.boss.phase >= 2) {
-                                        listOf(SunsetGold, BossPhase2Flame, SunsetCrimson)
-                                    } else {
-                                        listOf(SunsetEmberOrange, BossHpCrimson, SunsetCrimsonDark)
+                                    when {
+                                        isKunoichi && snapshot.boss.phase >= 3 -> listOf(Color(0xFFFFFFFF), Color(0xFFFF4D6B), Color(0xFF8C041A))
+                                        isKunoichi -> listOf(Color(0xFFF3F7FF), Color(0xFFE52242), Color(0xFF8F061D))
+                                        snapshot.boss.phase >= 2 -> listOf(SunsetGold, BossPhase2Flame, SunsetCrimson)
+                                        else -> listOf(SunsetEmberOrange, BossHpCrimson, SunsetCrimsonDark)
                                     }
                                 )
                             )
                     )
-                    // 50% Phase II threshold notch
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .width(2.dp)
-                            .fillMaxHeight()
-                            .background(SunsetPaleGold.copy(alpha = 0.85f))
-                    )
+                    if (snapshot.bossTotalPhases >= 3) {
+                        // 3-phase notches at 33% and 66%
+                        Row(modifier = Modifier.fillMaxSize()) {
+                            Spacer(modifier = Modifier.weight(0.34f))
+                            Box(
+                                modifier = Modifier
+                                    .width(2.dp)
+                                    .fillMaxHeight()
+                                    .background(Color.White.copy(alpha = 0.90f))
+                            )
+                            Spacer(modifier = Modifier.weight(0.33f))
+                            Box(
+                                modifier = Modifier
+                                    .width(2.dp)
+                                    .fillMaxHeight()
+                                    .background(Color.White.copy(alpha = 0.90f))
+                            )
+                            Spacer(modifier = Modifier.weight(0.33f))
+                        }
+                    } else {
+                        // 50% Phase II threshold notch
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .width(2.dp)
+                                .fillMaxHeight()
+                                .background(SunsetPaleGold.copy(alpha = 0.85f))
+                        )
+                    }
                 }
 
+                if (snapshot.twinClone?.active == true && snapshot.screenMode == ScreenMode.PLAYING) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = stringResource(R.string.twin_clone_active_badge),
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, letterSpacing = 0.8.sp),
+                        color = Color(0xFFFFD8E0),
+                        modifier = Modifier
+                            .background(Color(0xFF280610).copy(alpha = 0.80f), RoundedCornerShape(4.dp))
+                            .border(1.dp, Color(0xFFE52242).copy(alpha = 0.70f), RoundedCornerShape(4.dp))
+                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                    )
+                }
             }
         }
 
-        // TERRIFYING 99-HIT FRENZY TYPOGRAPHY OVERLAY — HUGE & dynamically placed on Boss's side (Right if Boss is right, Left if Boss is left)!
+        // TERRIFYING 99-HIT FRENZY TYPOGRAPHY OVERLAY — HUGE & dynamically placed on Boss's side!
         if (snapshot.boss.action == BossAction.FRENZY_99 && snapshot.screenMode == ScreenMode.PLAYING) {
             val bossOnRight = snapshot.boss.x >= snapshot.player.x
             Frenzy99TerrorOverlay(
@@ -545,6 +596,16 @@ private fun CombatHudOverlay(
                         end = if (bossOnRight) 4.dp else 0.dp,
                         top = 24.dp
                     )
+            )
+        }
+
+        // BOSS 2 PHASE 3 — 100-CLONE FLYING KICK STORM COUNTER (top-center, clear of zoomed-out arena)
+        if (snapshot.boss.action == BossAction.CLONE_STORM_100 && snapshot.screenMode == ScreenMode.PLAYING) {
+            CloneStorm100Overlay(
+                snapshot = snapshot,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 48.dp)
             )
         }
 
@@ -606,27 +667,104 @@ private fun ControlChip(
 }
 
 @Composable
-private fun Phase2Banner() {
+private fun PhaseTransitionBanner(
+    title: String,
+    subtitle: String,
+    isWhiteKunoichi: Boolean
+) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
             .background(
                 Brush.horizontalGradient(
-                    listOf(Color.Transparent, DuskDeepVoid.copy(alpha = 0.86f), Color.Transparent)
+                    listOf(Color.Transparent, DuskDeepVoid.copy(alpha = 0.88f), Color.Transparent)
                 )
             )
             .padding(horizontal = 48.dp, vertical = 14.dp)
     ) {
         Text(
-            text = stringResource(R.string.boss_1_phase2_banner),
+            text = title,
             style = MaterialTheme.typography.headlineSmall.copy(letterSpacing = 4.sp),
-            color = BossPhase2Flame
+            color = if (isWhiteKunoichi) Color(0xFFFFF2F5) else BossPhase2Flame
         )
         Spacer(modifier = Modifier.height(2.dp))
         Text(
-            text = "KILIÇLAR HIZLANDI — DÖRTLÜ FIRTINA AÇILDI",
+            text = subtitle,
             style = MaterialTheme.typography.labelSmall,
-            color = SunsetPaleGold
+            color = if (isWhiteKunoichi) Color(0xFFFF6680) else SunsetPaleGold
+        )
+    }
+}
+
+@Composable
+private fun CloneStorm100Overlay(
+    snapshot: CombatSnapshot,
+    modifier: Modifier = Modifier
+) {
+    val total = snapshot.cloneStormTotal.coerceAtLeast(1)
+    val completed = snapshot.cloneStormCompletedCount.coerceIn(0, total)
+    val progress = (completed.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+
+    Column(
+        modifier = modifier
+            .testTag("clone_storm_100_overlay")
+            .background(Color(0xFF14050C).copy(alpha = 0.82f), RoundedCornerShape(12.dp))
+            .border(1.2.dp, Color(0xFFFF3854).copy(alpha = 0.80f), RoundedCornerShape(12.dp))
+            .padding(horizontal = 18.dp, vertical = 7.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = stringResource(R.string.clone_storm_title),
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontFamily = CinzelFontFamily,
+                letterSpacing = 2.6.sp,
+                fontWeight = FontWeight.Black
+            ),
+            color = Color(0xFFFFC5D0)
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = if (snapshot.cloneStormIntroActive) "100 KLON!" else "$completed / $total",
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontFamily = CinzelFontFamily,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 1.5.sp
+                ),
+                color = Color.White
+            )
+            Box(
+                modifier = Modifier
+                    .width(136.dp)
+                    .height(7.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(Color.Black.copy(alpha = 0.78f))
+                    .border(1.dp, Color.White.copy(alpha = 0.45f), RoundedCornerShape(4.dp))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(if (snapshot.cloneStormIntroActive) 1f else progress)
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(Color(0xFFFFFFFF), Color(0xFFFF3854), Color(0xFF9C041B))
+                            )
+                        )
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+            text = stringResource(R.string.clone_storm_hint),
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.2.sp
+            ),
+            color = ParryFlashGold
         )
     }
 }
@@ -814,7 +952,9 @@ private fun Frenzy99TerrorOverlay(
 
 @Composable
 private fun TitleScreenOverlay(
+    selectedBoss: BossType,
     soundEnabled: Boolean,
+    onSelectBoss: (BossType) -> Unit,
     onStartBattle: () -> Unit,
     onToggleSound: () -> Unit
 ) {
@@ -853,7 +993,7 @@ private fun TitleScreenOverlay(
         Column(
             modifier = Modifier
                 .align(Alignment.Center)
-                .padding(bottom = 28.dp),
+                .padding(bottom = 26.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
@@ -867,47 +1007,45 @@ private fun TitleScreenOverlay(
             Text(
                 text = stringResource(R.string.app_name).uppercase(),
                 style = MaterialTheme.typography.displayMedium.copy(
-                    fontSize = 36.sp,
+                    fontSize = 34.sp,
                     shadow = Shadow(Color.Black.copy(alpha = 0.78f), Offset(0f, 3f), 8f)
                 ),
                 color = SunsetPaleGold
             )
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-            // Boss 1 Badge
+            // Boss I & Boss II Interactive Selector Row
             Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier
-                    .background(DuskSurfaceDark.copy(alpha = 0.80f), RoundedCornerShape(20.dp))
-                    .border(1.dp, SunsetCrimson.copy(alpha = 0.75f), RoundedCornerShape(20.dp))
-                    .padding(horizontal = 14.dp, vertical = 4.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "BOSS I",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = SunsetEmberOrange
+                BossSelectorChip(
+                    tag = "BOSS I • 2 FAZ",
+                    name = "KIZIL RONİN KARAN",
+                    selected = selectedBoss == BossType.CRIMSON_RONIN,
+                    accent = SunsetCrimson,
+                    onClick = { onSelectBoss(BossType.CRIMSON_RONIN) },
+                    modifier = Modifier.testTag("select_boss_1")
                 )
-                Text(
-                    text = "•",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = SunsetMutedText
-                )
-                Text(
-                    text = "KIZIL RONİN KARAN",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = SunsetCreamText
+                BossSelectorChip(
+                    tag = "BOSS II • 3 FAZ",
+                    name = "BEYAZ GÖLGE YUKİNA",
+                    selected = selectedBoss == BossType.WHITE_KUNOICHI,
+                    accent = Color(0xFFFF3854),
+                    isWhiteTheme = true,
+                    onClick = { onSelectBoss(BossType.WHITE_KUNOICHI) },
+                    modifier = Modifier.testTag("select_boss_2")
                 )
             }
 
-            Spacer(modifier = Modifier.height(22.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
             Button(
                 onClick = onStartBattle,
                 modifier = Modifier
                     .testTag("start_battle_button")
                     .height(48.dp)
-                    .widthIn(min = 210.dp),
+                    .widthIn(min = 216.dp),
                 shape = RoundedCornerShape(8.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = SunsetCrimson,
@@ -1013,15 +1151,69 @@ private fun PauseOverlay(
 }
 
 @Composable
+private fun BossSelectorChip(
+    tag: String,
+    name: String,
+    selected: Boolean,
+    accent: Color,
+    isWhiteTheme: Boolean = false,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val bgColor = when {
+        selected && isWhiteTheme -> Color(0xFF28121A).copy(alpha = 0.92f)
+        selected -> DuskSurfaceDark.copy(alpha = 0.92f)
+        else -> DuskDeepVoid.copy(alpha = 0.68f)
+    }
+    val borderColor = when {
+        selected && isWhiteTheme -> Color.White.copy(alpha = 0.92f)
+        selected -> accent
+        else -> SunsetGold.copy(alpha = 0.28f)
+    }
+
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(12.dp),
+        color = bgColor,
+        border = androidx.compose.foundation.BorderStroke(if (selected) 1.8.dp else 1.dp, borderColor),
+        modifier = modifier.heightIn(min = 50.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = tag,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 10.sp,
+                    letterSpacing = 1.4.sp,
+                    fontWeight = FontWeight.Bold
+                ),
+                color = if (isWhiteTheme) Color(0xFFFF6A82) else SunsetEmberOrange
+            )
+            Text(
+                text = name,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold
+                ),
+                color = if (selected) Color.White else SunsetCreamText.copy(alpha = 0.80f)
+            )
+        }
+    }
+}
+
+@Composable
 private fun DuelResultOverlay(
     snapshot: CombatSnapshot,
     isVictory: Boolean,
     onRematch: () -> Unit,
+    onNextBoss: () -> Unit,
     onMainMenu: () -> Unit
 ) {
     val accent = if (isVictory) SunsetGold else SunsetCrimson
     val seconds = snapshot.stats.elapsedSec.toInt()
     val formattedTime = "%02d:%02d".format(seconds / 60, seconds % 60)
+    val showNextBoss = isVictory && snapshot.bossType == BossType.CRIMSON_RONIN
 
     Box(
         modifier = Modifier
@@ -1032,10 +1224,10 @@ private fun DuelResultOverlay(
     ) {
         Column(
             modifier = Modifier
-                .widthIn(min = 340.dp, max = 460.dp)
+                .widthIn(min = 360.dp, max = 520.dp)
                 .background(DuskSurfaceDark.copy(alpha = 0.94f), RoundedCornerShape(16.dp))
                 .border(1.5.dp, accent.copy(alpha = 0.7f), RoundedCornerShape(16.dp))
-                .padding(horizontal = 28.dp, vertical = 22.dp),
+                .padding(horizontal = 24.dp, vertical = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
@@ -1045,12 +1237,16 @@ private fun DuelResultOverlay(
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = stringResource(if (isVictory) R.string.victory_subtitle else R.string.defeat_subtitle),
+                text = when {
+                    !isVictory -> stringResource(R.string.defeat_subtitle)
+                    snapshot.bossType == BossType.WHITE_KUNOICHI -> stringResource(R.string.victory_boss2_subtitle)
+                    else -> stringResource(R.string.victory_subtitle)
+                },
                 style = MaterialTheme.typography.bodyMedium,
                 color = SunsetCreamText,
                 textAlign = TextAlign.Center
             )
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1062,7 +1258,29 @@ private fun DuelResultOverlay(
                 StatPill(stringResource(R.string.stat_max_streak), snapshot.stats.maxParryStreak.toString())
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(18.dp))
+
+            if (showNextBoss) {
+                Button(
+                    onClick = onNextBoss,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("next_boss_button"),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFFF6F8FC),
+                        contentColor = Color(0xFFB50723)
+                    )
+                ) {
+                    Icon(imageVector = Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.btn_next_boss_yukina),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Black)
+                    )
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+            }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),

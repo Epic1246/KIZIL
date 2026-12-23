@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import com.example.game.audio.CombatSoundEngine
 import com.example.game.engine.CombatEngine
 import com.example.game.model.AttackSpeedPreset
+import com.example.game.model.BossType
 import com.example.game.model.CombatSnapshot
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -29,8 +30,18 @@ class CombatViewModel : ViewModel() {
         _snapshot.value = engine.getSnapshot()
     }
 
+    fun selectBoss(bossType: BossType) {
+        engine.selectBoss(bossType)
+        _snapshot.value = engine.getSnapshot()
+    }
+
     fun startBattle() {
         engine.startNewBattle()
+        _snapshot.value = engine.getSnapshot()
+    }
+
+    fun startBattleForBoss(bossType: BossType) {
+        engine.startBattleForBoss(bossType)
         _snapshot.value = engine.getSnapshot()
     }
 

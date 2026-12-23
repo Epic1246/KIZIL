@@ -667,6 +667,34 @@ object StickmanRig {
                 else lerpPose(powerSlam, idle, easeInOutCubic((t - 0.72f) / 0.28f))
             }
 
+            BossAction.CLONE_STORM_100 -> {
+                val sealPose = idle.copy(
+                    hipHeight = 76f,
+                    torsoLeanDeg = 20f,
+                    frontShoulderDeg = 22f,
+                    frontElbowDeg = 76f,
+                    backShoulderDeg = 12f,
+                    backElbowDeg = 66f,
+                    frontHipDeg = -46f,
+                    frontKneeDeg = -114f,
+                    backHipDeg = -132f,
+                    backKneeDeg = -148f,
+                    swordAngleDeg = -148f
+                )
+                if (boss.y > 40f) {
+                    sealPose.copy(
+                        hipHeight = 86f,
+                        torsoLeanDeg = 14f,
+                        frontHipDeg = -32f,
+                        frontKneeDeg = -128f,
+                        backHipDeg = -84f,
+                        backKneeDeg = -148f
+                    )
+                } else {
+                    lerpPose(idle, sealPose, easeOutCubic((boss.actionTimer / 0.35f).coerceIn(0f, 1f)))
+                }
+            }
+
             BossAction.STAGGERED -> {
                 val t = (boss.actionTimer / boss.actionDuration.coerceAtLeast(0.01f)).coerceIn(0f, 1f)
                 if (t < 0.75f) bossStaggered
@@ -956,6 +984,130 @@ object StickmanRig {
                 val dur = (pattern.recoverySec * speedMul * 0.68f).coerceAtLeast(0.09f)
                 val t = easeInOutCubic((boss.hitSubTimer / dur).coerceIn(0f, 1f))
                 lerpPose(strikePose, idle, t)
+            }
+        }
+    }
+
+    /**
+     * Computes agile kunoichi sword-strike poses for Boss 2's Phase 2 Twin Shadow Clone.
+     * Synced 1:1 with the same windup/active curve as CombatEngine so parries match blade impact.
+     */
+    fun computeTwinClonePose(
+        clone: TwinCloneState,
+        worldTime: Float,
+        preset: AttackSpeedPreset = AttackSpeedPreset.FLUID
+    ): StickPose {
+        val breathe = sin(worldTime * 5.2f + 1.1f)
+        val idle = StickPose(
+            hipHeight = 86f + breathe * 2.8f,
+            torsoLeanDeg = 16f + breathe * 2.2f,
+            frontShoulderDeg = -34f + breathe * 3.5f,
+            frontElbowDeg = 16f,
+            backShoulderDeg = -142f,
+            backElbowDeg = -104f,
+            frontHipDeg = -58f,
+            frontKneeDeg = -100f,
+            backHipDeg = -126f,
+            backKneeDeg = -136f,
+            swordAngleDeg = 32f + breathe * 3f
+        )
+
+        val basePose = if (!clone.attacking || clone.currentHit == null) {
+            idle
+        } else {
+            val hit = clone.currentHit
+            val (windPose, strikePose) = swordStylePoses(clone.currentStyle, idle)
+            when (clone.hitSubPhase) {
+                HitSubPhase.WINDUP -> {
+                    val dur = preset.windupDuration(hit, phase = 2)
+                    val t = easeOutCubic((clone.hitSubTimer / dur).coerceIn(0f, 1f))
+                    lerpPose(idle, windPose, t)
+                }
+                HitSubPhase.ACTIVE -> {
+                    val dur = preset.swingDuration(hit, phase = 2)
+                    val norm = (clone.hitSubTimer / dur).coerceIn(0f, 1f)
+                    val curved = preset.applyCurve(norm)
+                    lerpPose(windPose, strikePose, curved)
+                }
+                HitSubPhase.RECOVERY -> {
+                    val t = easeInOutCubic((clone.hitSubTimer / 0.16f).coerceIn(0f, 1f))
+                    lerpPose(strikePose, idle, t)
+                }
+            }
+        }
+
+        if (clone.parryRecoilTimer > 0f) {
+            val u = (clone.parryRecoilTimer / clone.parryRecoilDuration.coerceAtLeast(0.01f)).coerceIn(0f, 1f)
+            val impulse = u * u
+            val recoilPose = basePose.copy(
+                hipOffsetX = basePose.hipOffsetX - 14f,
+                torsoLeanDeg = basePose.torsoLeanDeg - 18f,
+                frontShoulderDeg = 136f,
+                frontElbowDeg = 160f,
+                swordAngleDeg = 184f
+            )
+            return lerpPose(basePose, recoilPose, impulse)
+        }
+        return basePose
+    }
+
+    /**
+     * Computes dynamic aerial kunoichi flying-kick poses for the Phase 3 100-Clone Storm.
+     */
+    fun computeFlyingKickPose(clone: FlyingKickClone, worldTime: Float): StickPose {
+        val flutter = sin(worldTime * 22f + clone.index * 0.9f) * 3f
+        val coilPose = StickPose(
+            hipHeight = 76f,
+            torsoLeanDeg = 36f,
+            headTiltDeg = -10f,
+            frontShoulderDeg = -146f,
+            frontElbowDeg = -112f,
+            backShoulderDeg = -162f,
+            backElbowDeg = -126f,
+            frontHipDeg = -22f,
+            frontKneeDeg = -132f,
+            backHipDeg = -78f,
+            backKneeDeg = -152f,
+            swordAngleDeg = -155f
+        )
+        // Extended aerodynamic flying kick: lead leg thrust forward-downward, trailing leg tucked!
+        val diveKickPose = StickPose(
+            hipHeight = 78f,
+            torsoLeanDeg = -34f + flutter * 0.4f,
+            headTiltDeg = 18f,
+            frontShoulderDeg = 148f + flutter,
+            frontElbowDeg = 172f,
+            backShoulderDeg = -152f,
+            backElbowDeg = -172f,
+            frontHipDeg = -18f,
+            frontKneeDeg = -14f,
+            backHipDeg = -112f,
+            backKneeDeg = -168f,
+            swordAngleDeg = 172f
+        )
+        val recoverPose = StickPose(
+            hipHeight = 54f,
+            torsoLeanDeg = 42f,
+            frontShoulderDeg = -48f,
+            frontElbowDeg = -18f,
+            backShoulderDeg = -148f,
+            backElbowDeg = -120f,
+            frontHipDeg = -28f,
+            frontKneeDeg = -114f,
+            backHipDeg = -134f,
+            backKneeDeg = -158f,
+            swordAngleDeg = -140f
+        )
+
+        return when (clone.phase) {
+            FlyingKickPhase.TELEGRAPH -> {
+                val p = (clone.timer / clone.telegraphDur.coerceAtLeast(0.05f)).coerceIn(0f, 1f)
+                lerpPose(coilPose, diveKickPose, easeOutCubic((p - 0.65f).coerceAtLeast(0f) / 0.35f))
+            }
+            FlyingKickPhase.DIVING -> diveKickPose
+            FlyingKickPhase.RECOVERY -> {
+                val p = (clone.timer / 0.16f).coerceIn(0f, 1f)
+                lerpPose(diveKickPose, recoverPose, easeOutCubic(p))
             }
         }
     }
