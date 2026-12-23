@@ -718,22 +718,73 @@ object StickmanRig {
 
             BossAction.PHASE_TRANSITION -> {
                 val t = (boss.actionTimer / boss.actionDuration.coerceAtLeast(0.01f)).coerceIn(0f, 1f)
-                val powerSlam = idle.copy(
-                    hipHeight = 70f,
-                    torsoLeanDeg = -12f,
-                    frontShoulderDeg = -66f,
-                    frontElbowDeg = -76f,
-                    backShoulderDeg = 140f,
-                    backElbowDeg = 115f,
-                    frontHipDeg = -46f,
-                    frontKneeDeg = -102f,
-                    backHipDeg = -132f,
-                    backKneeDeg = -144f,
-                    swordAngleDeg = -90f,
-                    swordPlantedInGround = true
-                )
-                if (t < 0.72f) lerpPose(idle, powerSlam, easeOutCubic(t / 0.35f))
-                else lerpPose(powerSlam, idle, easeInOutCubic((t - 0.72f) / 0.28f))
+                if (bossType == BossType.WHITE_KUNOICHI && boss.phase == 2) {
+                    val sealPose = idle.copy(
+                        hipHeight = 76f,
+                        torsoLeanDeg = 14f + sin(worldTime * 34f) * 1.8f,
+                        frontShoulderDeg = 14f,
+                        frontElbowDeg = 74f,
+                        backShoulderDeg = 4f,
+                        backElbowDeg = 64f,
+                        frontHipDeg = -52f,
+                        frontKneeDeg = -116f,
+                        backHipDeg = -128f,
+                        backKneeDeg = -142f,
+                        swordAngleDeg = -152f
+                    )
+                    val splitLeapPose = idle.copy(
+                        hipHeight = 92f,
+                        torsoLeanDeg = 28f,
+                        frontShoulderDeg = -16f,
+                        frontElbowDeg = 24f,
+                        backShoulderDeg = -158f,
+                        backElbowDeg = -132f,
+                        frontHipDeg = -28f,
+                        frontKneeDeg = -132f,
+                        backHipDeg = -146f,
+                        backKneeDeg = -158f,
+                        swordAngleDeg = -166f
+                    )
+                    val lockOnGuard = idle.copy(
+                        hipHeight = 80f,
+                        torsoLeanDeg = 20f,
+                        frontShoulderDeg = 114f,
+                        frontElbowDeg = 138f,
+                        backShoulderDeg = -136f,
+                        backElbowDeg = -96f,
+                        frontHipDeg = -50f,
+                        frontKneeDeg = -112f,
+                        backHipDeg = -132f,
+                        backKneeDeg = -144f,
+                        swordAngleDeg = 128f
+                    )
+                    when {
+                        t < 0.34f -> lerpPose(idle, sealPose, easeOutCubic((t / 0.16f).coerceIn(0f, 1f)))
+                        t < 0.78f -> {
+                            val sp = ((t - 0.34f) / 0.44f).coerceIn(0f, 1f)
+                            if (sp < 0.72f) lerpPose(sealPose, splitLeapPose, easeOutCubic((sp / 0.28f).coerceIn(0f, 1f)))
+                            else lerpPose(splitLeapPose, lockOnGuard, easeInOutCubic(((sp - 0.72f) / 0.28f).coerceIn(0f, 1f)))
+                        }
+                        else -> lerpPose(lockOnGuard, idle, easeInOutCubic(((t - 0.78f) / 0.22f).coerceIn(0f, 1f)))
+                    }
+                } else {
+                    val powerSlam = idle.copy(
+                        hipHeight = 70f,
+                        torsoLeanDeg = -12f,
+                        frontShoulderDeg = -66f,
+                        frontElbowDeg = -76f,
+                        backShoulderDeg = 140f,
+                        backElbowDeg = 115f,
+                        frontHipDeg = -46f,
+                        frontKneeDeg = -102f,
+                        backHipDeg = -132f,
+                        backKneeDeg = -144f,
+                        swordAngleDeg = -90f,
+                        swordPlantedInGround = true
+                    )
+                    if (t < 0.72f) lerpPose(idle, powerSlam, easeOutCubic(t / 0.35f))
+                    else lerpPose(powerSlam, idle, easeInOutCubic((t - 0.72f) / 0.28f))
+                }
             }
 
             BossAction.CLONE_STORM_100 -> {
@@ -1068,7 +1119,9 @@ object StickmanRig {
     fun computeTwinClonePose(
         clone: TwinCloneState,
         worldTime: Float,
-        preset: AttackSpeedPreset = AttackSpeedPreset.FLUID
+        preset: AttackSpeedPreset = AttackSpeedPreset.FLUID,
+        isPhase2Split: Boolean = false,
+        splitProgress: Float = 1f
     ): StickPose {
         val breathe = sin(worldTime * 5.2f + 1.1f)
         val idle = StickPose(
@@ -1084,6 +1137,43 @@ object StickmanRig {
             backKneeDeg = -136f,
             swordAngleDeg = 32f + breathe * 3f
         )
+
+        if (isPhase2Split) {
+            val splitLeapPose = idle.copy(
+                hipHeight = 94f,
+                torsoLeanDeg = 32f,
+                frontShoulderDeg = -18f,
+                frontElbowDeg = 20f,
+                backShoulderDeg = -160f,
+                backElbowDeg = -134f,
+                frontHipDeg = -24f,
+                frontKneeDeg = -136f,
+                backHipDeg = -148f,
+                backKneeDeg = -162f,
+                swordAngleDeg = -168f
+            )
+            val lockOnGuard = idle.copy(
+                hipHeight = 80f,
+                torsoLeanDeg = 20f,
+                frontShoulderDeg = 114f,
+                frontElbowDeg = 138f,
+                backShoulderDeg = -136f,
+                backElbowDeg = -96f,
+                frontHipDeg = -50f,
+                frontKneeDeg = -112f,
+                backHipDeg = -132f,
+                backKneeDeg = -144f,
+                swordAngleDeg = 128f
+            )
+            return when {
+                splitProgress < 0.78f -> {
+                    val sp = ((splitProgress - 0.34f) / 0.44f).coerceIn(0f, 1f)
+                    if (sp < 0.72f) splitLeapPose
+                    else lerpPose(splitLeapPose, lockOnGuard, easeInOutCubic(((sp - 0.72f) / 0.28f).coerceIn(0f, 1f)))
+                }
+                else -> lerpPose(lockOnGuard, idle, easeInOutCubic(((splitProgress - 0.78f) / 0.22f).coerceIn(0f, 1f)))
+            }
+        }
 
         val basePose = if (!clone.attacking || clone.currentHit == null) {
             idle

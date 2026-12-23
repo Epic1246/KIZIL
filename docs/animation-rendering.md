@@ -66,6 +66,12 @@ Her saldırı 3 aşamalı pürüzsüz eğri (cubic/ease-in-out) interpolasyonuyl
     - **`OVERHEAD_DIVE`:** Dikey/çapraz kartal dalış tekmesi, kırmızı yörünge hattı ve zemin hedef halkası (`←/→`).
     - **`SIDE_HIGH_KICK` (Yan-Üst — Eğil):** Gövde yatay havada uzanan klasik **`Tobi Yoko-Geri`** yan uçan tekme pozu, mor-lila yüksek şerit hattı ve genişleyen mor şok halkaları (`↓`).
     - **`SIDE_LOW_SWEEP` (Yan-Alt — Zıpla):** Gövde zemine yapışık geriye yaslı alçak **ejderha kayma süpürmesi** pozu, altın-amber zemin ray hattı ve taş sürtünme kıvılcımları (`↑`).
+- **v1.11 (Sinematik `2.35s` Faz 2 Klonlama Efekti & Estetik 100 Uzak Klon Formasyonu):**
+  - *3 Aşamalı Faz 2 Klonlama Ritüeli (`KunoichiRenderer.drawKunoichiPhase2SplitEffect`, `StickmanRig`):*
+    - **Aşama 1 (`0.00–0.34`):** Yukina iki elini göğsünde birleştiren *kuji-in* ninja mührü pozuna geçer; ay ışığı atmosfer karartması, dönen 8 yapraklı nilüfer mührü ve gövdesinden titreşerek ayrılan klon yankıları belirir (`zoom = 1.12f`).
+    - **Aşama 2 (`0.34–0.78`):** Beyaz-kızıl çift şok dalgası patlar; gerçek Yukina ve İkiz Klon tek noktadan (`splitOriginX`) zıt yönlere kavisli havada süzülüşle ayrılırken aralarında parlak çift sarmallı beyaz/kızıl ipek şeritleri, hareket art izleri ve savrulan taç yaprakları uzanır (`zoom = 0.84f`).
+    - **Aşama 3 (`0.78–1.00`):** İki beden sağ ve sol kanatlara aynalı iniş yapar; senkronize baş üstü kılıç gardı + kılıç ucu parlama yıldızları, zeminde hilal mühürleri ve kahramanın üzerinden gerilen ince kızıl kader ipi belirir.
+  - *Estetik 100 Uzak Klon Dizilimi & Detaylı Silüetler (`CLONE_STORM_SLOTS`, `KunoichiRenderer.drawAestheticPerchedClone`):* Düz satır ızgarası yerine 64 yukarıdan klon 3 zarif **Japon Hilal Gökyüzü Yayına**, 36 yan klon ise sol/sağ çapraz shinobi kademelerine dizildi. Uzaktaki her klon basit çizgiler yerine tamamen katı (`alpha = 1.0f`) şekillendirilmiş beyaz kimono tuniği + yan yırtmaçlı etek, kırmızı V-yaka, rüzgârda kıvrılan siyah yüksek at kuyruğu + kırmızı `obi` kuşağı, beyaz ninja maskesi, parlayan kızıl göz, ince ay halesi ve saldırı tipine özgü hazır dövüş pozuyla çizilir.
 
 
 

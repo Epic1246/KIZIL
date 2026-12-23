@@ -389,12 +389,20 @@ class CombatEngineTest {
             SwordSwingStyle.HEAVY_FINISHER
         )
 
-        // Verify Phase 2 Yukina patterns strictly have overhead-only styles
+        // Verify Phase 2 Yukina patterns strictly have overhead-only styles and reduced strike counts (<= 3 hits per side)
         val phase2Patterns = WhiteShadowKunoichiBoss.patterns.filter { it.weightPhase2 > 0f }
         assertTrue("Yukina must have Phase 2 patterns", phase2Patterns.isNotEmpty())
         assertTrue(
             "Every Phase 2 Yukina pattern must be parryable overhead sword strikes only",
             phase2Patterns.all { pat -> pat.hits.isNotEmpty() && pat.hits.all { it.style in overheadStyles } }
+        )
+        assertTrue(
+            "Yukina Phase 2 patterns should have reduced hit count (<= 3 hits per side)",
+            phase2Patterns.all { pat -> pat.hits.size <= 3 }
+        )
+        assertTrue(
+            "Yukina Phase 2 shadow-split transition should be extended and dramatic (>= 2.0s)",
+            CombatEngine.KUNOICHI_PHASE2_SPLIT_SEC >= 2.0f
         )
 
         // Verify 100-slot storm formation has 64 overhead, 18 side-high, 18 side-low, and a clean 0..99 bijection
@@ -414,6 +422,9 @@ class CombatEngineTest {
         assertEquals(3, startSnap.bossTotalPhases)
         assertEquals(WhiteShadowKunoichiBoss.maxHp, startSnap.boss.maxHp)
 
+        var sawPhase1LeftSide = false
+        var sawPhase1RightSide = false
+        var sawPhase2SplitTransition = false
         var sawPhase2TwinFlank = false
         var sawAutoFaceBothDirections = false
         var facedLeftParry = false
@@ -423,11 +434,26 @@ class CombatEngineTest {
         var sawPostStorm10sStagger = false
         var maxConcurrentActiveKicks = 0
         val observedKickTypes = mutableSetOf<FlyingKickType>()
+        val kickTotalDurations = mutableMapOf<FlyingKickType, MutableList<Float>>()
+        val seenKickIds = mutableSetOf<Long>()
         val seenPhase2ImpactIds = mutableSetOf<Long>()
         val phase2ImpactEvents = mutableListOf<Pair<Float, Boolean>>()
 
-        for (frame in 0 until 22000) {
+        for (frame in 0 until 26000) {
             val snap = engine.getSnapshot()
+
+            if (snap.boss.phase == 1 && snap.boss.action != BossAction.PHASE_TRANSITION) {
+                val rel = snap.boss.x - snap.player.x
+                if (rel < -30f) sawPhase1LeftSide = true
+                if (rel > 30f) sawPhase1RightSide = true
+            }
+            if (snap.boss.phase == 2 && snap.boss.action == BossAction.PHASE_TRANSITION) {
+                sawPhase2SplitTransition = true
+                assertTrue(
+                    "Phase 2 split transition duration must match KUNOICHI_PHASE2_SPLIT_SEC",
+                    snap.boss.actionDuration >= CombatEngine.KUNOICHI_PHASE2_SPLIT_SEC - 0.01f
+                )
+            }
 
             val clone = snap.twinClone
             if (snap.boss.phase == 2 && clone != null && clone.active) {
@@ -466,7 +492,13 @@ class CombatEngineTest {
                 if (activeAttackers > maxConcurrentActiveKicks) {
                     maxConcurrentActiveKicks = activeAttackers
                 }
-                snap.flyingKickClones.forEach { observedKickTypes.add(it.kickType) }
+                snap.flyingKickClones.forEach { cloneKick ->
+                    observedKickTypes.add(cloneKick.kickType)
+                    if (seenKickIds.add(cloneKick.id)) {
+                        kickTotalDurations.getOrPut(cloneKick.kickType) { mutableListOf() }
+                            .add(cloneKick.telegraphDur + cloneKick.diveDur)
+                    }
+                }
             }
 
             if (sawCloneStorm100 &&
@@ -529,6 +561,8 @@ class CombatEngineTest {
             engine.tick(dt)
         }
 
+        assertTrue("Yukina Phase 1 must switch sides and attack from BOTH left and right flanks", sawPhase1LeftSide && sawPhase1RightSide)
+        assertTrue("Yukina must play the extended Phase 2 shadow-split transition", sawPhase2SplitTransition)
         assertTrue("Boss 2 Phase 2 must flank player simultaneously from Left & Right with Twin Clone", sawPhase2TwinFlank)
         assertTrue("Hero must auto-face both Left and Right when parrying Boss 2 + Twin Clone", sawAutoFaceBothDirections)
         assertTrue("Boss 2 Phase 3 must trigger 100-Clone Flying Kick Storm", sawCloneStorm100)
@@ -538,6 +572,17 @@ class CombatEngineTest {
             "100-Clone Storm must use all 3 kick heights (overhead, side-high, side-low)",
             setOf(FlyingKickType.OVERHEAD_DIVE, FlyingKickType.SIDE_HIGH_KICK, FlyingKickType.SIDE_LOW_SWEEP),
             observedKickTypes
+        )
+        val overheadAvg = kickTotalDurations[FlyingKickType.OVERHEAD_DIVE]!!.average()
+        val sideHighAvg = kickTotalDurations[FlyingKickType.SIDE_HIGH_KICK]!!.average()
+        val sideLowAvg = kickTotalDurations[FlyingKickType.SIDE_LOW_SWEEP]!!.average()
+        assertTrue(
+            "SIDE_HIGH_KICK (avg=${sideHighAvg}s) must be noticeably slower than OVERHEAD_DIVE (avg=${overheadAvg}s) for reaction fairness",
+            sideHighAvg > overheadAvg + 0.12
+        )
+        assertTrue(
+            "SIDE_LOW_SWEEP (avg=${sideLowAvg}s) must be noticeably slower than OVERHEAD_DIVE (avg=${overheadAvg}s) for reaction fairness",
+            sideLowAvg > overheadAvg + 0.12
         )
         assertTrue("Boss 2 must stagger for 10 seconds after all 100 flying kicks finish", sawPostStorm10sStagger)
         assertTrue("Phase 2 must record multiple alternating Real/Clone impacts", phase2ImpactEvents.size >= 4)

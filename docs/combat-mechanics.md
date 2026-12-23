@@ -72,6 +72,10 @@ Oyuncu ekranın sol yarısına dokunduğunda blok girişimi tetiklenir. Önden b
   - *100-Tekme Fırtınasında 3 Farklı Karşı Hamle:* `CLONE_STORM_100` sırasında her tekme tipine özel tepki mekaniği eklendi: **Yukarıdan Dalış (`OVERHEAD_DIVE`)** için **Sol/Sağ Kaydır (Kaçın)**, **Yan-Üst Uçan Tekme (`SIDE_HIGH_KICK`, `y = 122f`)** için **Aşağı Kaydır (Hızlı Eğil — `STORM_CROUCH_DURATION_SEC = 0.56f`, havadayken anında yere hızlı iniş destekli)** ve **Yan-Alt Zemin Süpürmesi (`SIDE_LOW_SWEEP`, `y = 24f`)** için **Yukarı Kaydır (Zıpla — eğilmeden anında iptal edilebilir)**.
 - **v1.10 (Yukina Faz 2 Sıralı `8/8` Blok Ritmi):**
   - Faz 2'de gerçek Yukina ve İkiz Klon artık aynı anda veya `80ms` gibi sıkışık aralıklarla vurmaz; her vuruş arasında sabit **`~258ms`** (`8/8` sekizlik nota) ritmik mesafe bulunur (*Sağ → Sol → Sağ → Sol*). Otomatik yön çevirme ve zamanında ardışık blok akıcılığı aynen korunur.
+- **v1.11 (Yukina Faz 1 Sağ↔Sol Takibi, Daha Sakin Faz 2 Aralıkları & Rahat Yan Tekme Tepkisi):**
+  - Faz 1'de Yukina saldırılar arasında ve kombo içlerinde sürekli sağ/sol taraf değiştirir (`performKunoichiPhase1SideSwitch`); kahramanın otomatik yüz çeviren blok mekaniği her iki taraftan gelen darbeleri sorunsuz karşılar.
+  - Faz 2 kombo sonrası dinlenme süresi `0.62s`'ye çıkarıldı ve yalnızca `2+2` (ağırlıklı) ile `3+3` vuruşluk `8/8` dizileri bırakıldı.
+  - Faz 3'te yan-üst (`SIDE_HIGH_KICK`) ve yan-alt (`SIDE_LOW_SWEEP`) tekmeler yavaşlatıldığı için fırtına eğilme süresi `STORM_CROUCH_DURATION_SEC = 0.74f` olarak güncellendi; oyuncu aşağı/yukarı kaydırmayla rahatça tepki verebilir.
 
 
 

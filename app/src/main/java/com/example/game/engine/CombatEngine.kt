@@ -41,7 +41,7 @@ class CombatEngine(
         const val GRAVITY = 3420f
 
         const val CROUCH_DURATION_SEC = 0.92f
-        const val STORM_CROUCH_DURATION_SEC = 0.56f
+        const val STORM_CROUCH_DURATION_SEC = 0.74f
         const val DODGE_DURATION_SEC = 0.29f
         const val DODGE_IFRAMES_SEC = 0.23f
         const val DODGE_SPEED = 780f
@@ -85,7 +85,8 @@ class CombatEngine(
         const val FRENZY_BACKSWING_FRAC = 0.18f
         const val FRENZY_IMPACT_NORM = FRENZY_BACKSWING_FRAC + (1f - FRENZY_BACKSWING_FRAC) * 0.82f
 
-        // Boss 2 Phase 3: 100-clone zoomed-out rapid sequential multi-height flying kick storm
+        // Boss 2 Phase 2 Twin Shadow Split & Phase 3 100-clone flying kick storm
+        const val KUNOICHI_PHASE2_SPLIT_SEC = 2.35f
         const val CLONE_STORM_INTRO_SEC = 1.35f
         const val CLONE_STORM_TOTAL_KICKS = 100
         const val SIDE_HIGH_KICK_Y = 122f
@@ -105,48 +106,67 @@ class CombatEngine(
             5, 11, 17, 22, 28, 34, 39, 45, 50, 56, 61, 67, 72, 78, 83, 89, 94, 98
         )
 
-        /** Deterministic 100-clone amphitheater formation: 64 overhead sky tiers, 18 elevated flanks, 18 floor flanks. */
+        /**
+         * Aesthetic 100-clone Japanese crescent-moon sky amphitheater:
+         * - 64 overhead clones arranged along 3 sweeping moonlit sky arcs (curving up gracefully at the wings)
+         * - 18 elevated side-high clones in staggered diagonal flank echelons (9 left, 9 right)
+         * - 18 ground-edge side-low clones in poised sprinter echelons (9 left, 9 right)
+         */
         val CLONE_STORM_SLOTS: List<CloneStormSlot> = List(CLONE_STORM_TOTAL_KICKS) { slot ->
             when {
                 slot < 22 -> {
-                    val f = slot / 21f
-                    val wx = -690f + f * 1380f
-                    CloneStormSlot(wx, 308f + (slot % 2) * 14f, if (wx < 0f) 1f else -1f, FlyingKickType.OVERHEAD_DIVE)
+                    val f = (slot / 21f) * 2f - 1f // -1..+1
+                    val wx = f * 675f
+                    val arcLift = f * f * 102f
+                    val wy = 266f + arcLift + (slot % 2) * 10f
+                    CloneStormSlot(wx, wy, if (wx < 0f) 1f else -1f, FlyingKickType.OVERHEAD_DIVE)
                 }
                 slot < 44 -> {
                     val idx = slot - 22
-                    val f = idx / 21f
-                    val wx = -710f + f * 1420f
-                    CloneStormSlot(wx, 384f + (idx % 2) * 14f, if (wx < 0f) 1f else -1f, FlyingKickType.OVERHEAD_DIVE)
+                    val f = (idx / 21f) * 2f - 1f
+                    val wx = f * 730f
+                    val arcLift = f * f * 112f
+                    val wy = 352f + arcLift + (idx % 2) * 10f
+                    CloneStormSlot(wx, wy, if (wx < 0f) 1f else -1f, FlyingKickType.OVERHEAD_DIVE)
                 }
                 slot < 64 -> {
                     val idx = slot - 44
-                    val f = idx / 19f
-                    val wx = -665f + f * 1330f
-                    CloneStormSlot(wx, 458f + (idx % 2) * 14f, if (wx < 0f) 1f else -1f, FlyingKickType.OVERHEAD_DIVE)
+                    val f = (idx / 19f) * 2f - 1f
+                    val wx = f * 640f
+                    val arcLift = f * f * 96f
+                    val wy = 442f + arcLift + (idx % 2) * 10f
+                    CloneStormSlot(wx, wy, if (wx < 0f) 1f else -1f, FlyingKickType.OVERHEAD_DIVE)
                 }
                 slot < 73 -> {
                     val k = slot - 64
-                    val wx = -760f + (k % 3) * 48f
-                    val wy = 148f + (k / 3) * 34f
+                    val col = k % 3
+                    val row = k / 3
+                    val wx = -785f + col * 52f + row * 16f
+                    val wy = 136f + row * 38f + col * 8f
                     CloneStormSlot(wx, wy, 1f, FlyingKickType.SIDE_HIGH_KICK)
                 }
                 slot < 82 -> {
                     val k = slot - 73
-                    val wx = 760f - (k % 3) * 48f
-                    val wy = 148f + (k / 3) * 34f
+                    val col = k % 3
+                    val row = k / 3
+                    val wx = 785f - col * 52f - row * 16f
+                    val wy = 136f + row * 38f + col * 8f
                     CloneStormSlot(wx, wy, -1f, FlyingKickType.SIDE_HIGH_KICK)
                 }
                 slot < 91 -> {
                     val k = slot - 82
-                    val wx = -760f + (k % 3) * 48f
-                    val wy = 10f + (k / 3) * 28f
+                    val col = k % 3
+                    val row = k / 3
+                    val wx = -785f + col * 52f + row * 14f
+                    val wy = 8f + row * 30f + col * 4f
                     CloneStormSlot(wx, wy, 1f, FlyingKickType.SIDE_LOW_SWEEP)
                 }
                 else -> {
                     val k = slot - 91
-                    val wx = 760f - (k % 3) * 48f
-                    val wy = 10f + (k / 3) * 28f
+                    val col = k % 3
+                    val row = k / 3
+                    val wx = 785f - col * 52f - row * 14f
+                    val wy = 8f + row * 30f + col * 4f
                     CloneStormSlot(wx, wy, -1f, FlyingKickType.SIDE_LOW_SWEEP)
                 }
             }
@@ -1320,20 +1340,143 @@ class CombatEngine(
 
         when (b.action) {
             BossAction.PHASE_TRANSITION -> {
-                val timer = b.actionTimer + dt
-                if (timer >= b.actionDuration) {
-                    state = state.copy(
-                        boss = b.copy(
-                            action = BossAction.IDLE,
-                            actionTimer = 0f,
-                            attackCooldown = 0.08f,
-                            hurtFlashTimer = nextHurtFlash
+                val prevTimer = b.actionTimer
+                val timer = prevTimer + dt
+                val dur = b.actionDuration.coerceAtLeast(0.01f)
+                val prevT = (prevTimer / dur).coerceIn(0f, 1f)
+                val t = (timer / dur).coerceIn(0f, 1f)
+
+                if (state.bossType == BossType.WHITE_KUNOICHI && b.phase == 2) {
+                    val clone = state.twinClone
+                    val splitOriginX = clone?.splitOriginX ?: b.x
+                    val realSide = if (splitOriginX >= p.x) 1f else -1f
+                    val realTargetX = (p.x + realSide * IDEAL_DUEL_DISTANCE).coerceIn(-ARENA_HALF_WIDTH, ARENA_HALF_WIDTH)
+                    val cloneTargetX = (p.x - realSide * IDEAL_DUEL_DISTANCE).coerceIn(-ARENA_HALF_WIDTH, ARENA_HALF_WIDTH)
+
+                    // Trigger explosive twin-shadow split burst right as hand-seal finishes (t = 0.34)
+                    if (prevT < 0.34f && t >= 0.34f) {
+                        emitSound(CombatSoundEvent.ClonePoof)
+                        emitSound(CombatSoundEvent.SlowMoTrigger)
+                        spawnHitSparks(splitOriginX, 118f, Color.White, 36)
+                        spawnHitSparks(splitOriginX, 108f, SunsetCrimson, 28)
+                        spawnDustBurst(splitOriginX, 8f, 24)
+                        state = state.copy(camera = state.camera.copy(shakeIntensity = max(state.camera.shakeIntensity, 18f)))
+                    }
+                    // Synchronized mirrored blade lock-on glint burst as both land (t = 0.78)
+                    if (prevT < 0.78f && t >= 0.78f) {
+                        emitSound(CombatSoundEvent.ParryClang(2))
+                        spawnHitSparks(realTargetX, 126f, Color.White, 16)
+                        spawnHitSparks(cloneTargetX, 126f, SunsetCrimson, 16)
+                        spawnDustBurst(realTargetX, 4f, 10)
+                        spawnDustBurst(cloneTargetX, 4f, 10)
+                    }
+
+                    val nextBossX: Float
+                    val nextBossY: Float
+                    val nextCloneX: Float
+                    val nextCloneY: Float
+                    val glintAlpha: Float
+                    when {
+                        t < 0.34f -> {
+                            // Stage 1: Mystic shinobi Kuji-in hand-seal gathering white-crimson shadow energy
+                            nextBossX = splitOriginX
+                            nextBossY = 0f
+                            nextCloneX = splitOriginX
+                            nextCloneY = 0f
+                            glintAlpha = 0f
+                            if (rng.nextFloat() < 0.45f) {
+                                spawnHitSparks(
+                                    splitOriginX + (rng.nextFloat() - 0.5f) * 90f,
+                                    40f + rng.nextFloat() * 120f,
+                                    if (rng.nextFloat() < 0.5f) Color.White else SunsetCrimson,
+                                    1
+                                )
+                            }
+                        }
+                        t < 0.78f -> {
+                            // Stage 2: Twin bodies tear apart in opposite curved shinobi dash arcs flanking Left & Right!
+                            val splitP = ((t - 0.34f) / 0.44f).coerceIn(0f, 1f)
+                            val ease = 1f - (1f - splitP) * (1f - splitP) * (1f - splitP)
+                            nextBossX = splitOriginX + (realTargetX - splitOriginX) * ease
+                            nextBossY = sin(splitP * PI.toFloat()) * 42f
+                            nextCloneX = splitOriginX + (cloneTargetX - splitOriginX) * ease
+                            nextCloneY = sin(splitP * PI.toFloat()) * 78f
+                            glintAlpha = 0f
+                            if (rng.nextFloat() < 0.55f) {
+                                spawnHitSparks(nextCloneX, nextCloneY + 84f, SunsetCrimson, 1)
+                                spawnHitSparks(nextBossX, nextBossY + 84f, Color.White, 1)
+                            }
+                        }
+                        else -> {
+                            // Stage 3: Mirrored flanking landing & synchronized crimson-white blade flourish!
+                            val lockP = ((t - 0.78f) / 0.22f).coerceIn(0f, 1f)
+                            nextBossX = realTargetX
+                            nextBossY = 0f
+                            nextCloneX = cloneTargetX
+                            nextCloneY = 0f
+                            glintAlpha = (1f - lockP * 0.65f).coerceIn(0f, 1f)
+                        }
+                    }
+
+                    val nextBossFacing = if (p.x >= nextBossX) 1f else -1f
+                    val nextCloneFacing = if (p.x >= nextCloneX) 1f else -1f
+
+                    if (timer >= dur) {
+                        state = state.copy(
+                            boss = b.copy(
+                                x = realTargetX,
+                                y = 0f,
+                                facing = if (p.x >= realTargetX) 1f else -1f,
+                                action = BossAction.IDLE,
+                                actionTimer = 0f,
+                                attackCooldown = 0.28f,
+                                telegraphGlintAlpha = 0f,
+                                hurtFlashTimer = nextHurtFlash
+                            ),
+                            twinClone = clone?.copy(
+                                x = cloneTargetX,
+                                y = 0f,
+                                facing = if (p.x >= cloneTargetX) 1f else -1f,
+                                attacking = false,
+                                pendingStartDelay = 0f,
+                                telegraphGlintAlpha = 0f
+                            )
                         )
-                    )
+                    } else {
+                        state = state.copy(
+                            boss = b.copy(
+                                x = nextBossX,
+                                y = nextBossY,
+                                facing = nextBossFacing,
+                                actionTimer = timer,
+                                telegraphGlintAlpha = glintAlpha,
+                                hurtFlashTimer = nextHurtFlash
+                            ),
+                            twinClone = clone?.copy(
+                                x = nextCloneX,
+                                y = nextCloneY,
+                                facing = nextCloneFacing,
+                                attacking = false,
+                                pendingStartDelay = 0f,
+                                telegraphGlintAlpha = glintAlpha
+                            )
+                        )
+                    }
                 } else {
-                    state = state.copy(
-                        boss = b.copy(actionTimer = timer, hurtFlashTimer = nextHurtFlash)
-                    )
+                    if (timer >= dur) {
+                        state = state.copy(
+                            boss = b.copy(
+                                action = BossAction.IDLE,
+                                actionTimer = 0f,
+                                attackCooldown = 0.08f,
+                                hurtFlashTimer = nextHurtFlash
+                            )
+                        )
+                    } else {
+                        state = state.copy(
+                            boss = b.copy(actionTimer = timer, hurtFlashTimer = nextHurtFlash)
+                        )
+                    }
                 }
             }
 
@@ -1706,11 +1849,25 @@ class CombatEngine(
             .coerceIn(-ARENA_HALF_WIDTH, ARENA_HALF_WIDTH)
         val nextFacing = if (p.x >= nextX) 1f else -1f
 
-        // Freeze clone attacks while real Yukina is Staggered or in Phase Transition
-        if (b.action == BossAction.STAGGERED || b.action == BossAction.PHASE_TRANSITION) {
+        // During Phase 2 Split Transition, updateBoss choreographs the clone's exact curved split trajectory!
+        if (b.action == BossAction.PHASE_TRANSITION) {
+            state = state.copy(
+                twinClone = clone0.copy(
+                    attacking = false,
+                    pendingStartDelay = 0f,
+                    parryRecoilTimer = nextRecoil,
+                    hurtFlashTimer = nextHurt
+                )
+            )
+            return
+        }
+
+        // Freeze clone attacks while real Yukina is Staggered
+        if (b.action == BossAction.STAGGERED) {
             state = state.copy(
                 twinClone = clone0.copy(
                     x = nextX,
+                    y = 0f,
                     facing = nextFacing,
                     attacking = false,
                     pendingStartDelay = 0f,
@@ -2250,6 +2407,7 @@ class CombatEngine(
 
             FlyingKickType.SIDE_HIGH_KICK -> {
                 // Elevated horizontal flying side-kick streaking past head/chest height (y=122) -> CROUCH!
+                // Slightly gentler timing than overhead dives so player has crisp reaction time to duck!
                 val fromLeft = slot.x < 0f
                 startX = if (fromLeft) min(slot.x, playerX - 420f).coerceAtLeast(-ZOOM_ARENA_HALF_WIDTH - 90f)
                 else max(slot.x, playerX + 420f).coerceAtMost(ZOOM_ARENA_HALF_WIDTH + 90f)
@@ -2257,12 +2415,13 @@ class CombatEngine(
                 targetX = if (fromLeft) (playerX + 360f).coerceAtMost(ZOOM_ARENA_HALF_WIDTH + 120f)
                 else (playerX - 360f).coerceAtLeast(-ZOOM_ARENA_HALF_WIDTH - 120f)
                 targetY = SIDE_HIGH_KICK_Y
-                telegraphDur = (0.27f - progress * 0.05f).coerceAtLeast(0.21f)
-                diveDur = (0.23f - progress * 0.035f).coerceAtLeast(0.185f)
+                telegraphDur = (0.37f - progress * 0.06f).coerceAtLeast(0.30f)
+                diveDur = (0.32f - progress * 0.05f).coerceAtLeast(0.26f)
             }
 
             FlyingKickType.SIDE_LOW_SWEEP -> {
                 // Ground-skimming low sliding sweep kick streaking along the stone floor (y=24) -> JUMP!
+                // Slightly gentler timing than overhead dives so player has crisp reaction time to jump!
                 val fromLeft = slot.x < 0f
                 startX = if (fromLeft) min(slot.x, playerX - 420f).coerceAtLeast(-ZOOM_ARENA_HALF_WIDTH - 90f)
                 else max(slot.x, playerX + 420f).coerceAtMost(ZOOM_ARENA_HALF_WIDTH + 90f)
@@ -2270,8 +2429,8 @@ class CombatEngine(
                 targetX = if (fromLeft) (playerX + 360f).coerceAtMost(ZOOM_ARENA_HALF_WIDTH + 120f)
                 else (playerX - 360f).coerceAtLeast(-ZOOM_ARENA_HALF_WIDTH - 120f)
                 targetY = SIDE_LOW_SWEEP_Y
-                telegraphDur = (0.27f - progress * 0.05f).coerceAtLeast(0.21f)
-                diveDur = (0.23f - progress * 0.035f).coerceAtLeast(0.185f)
+                telegraphDur = (0.37f - progress * 0.06f).coerceAtLeast(0.30f)
+                diveDur = (0.32f - progress * 0.05f).coerceAtLeast(0.26f)
             }
         }
 
@@ -2331,7 +2490,71 @@ class CombatEngine(
         return weighted.first().first
     }
 
+    /**
+     * Boss 2 Phase 1 signature agility: Yukina flashes to the OPPOSITE side of the Hero (Left <-> Right)
+     * in a crisp white-crimson shinobi dash streak right before launching each attack / combo strike!
+     */
+    private fun performKunoichiPhase1SideSwitch(emitPoofSound: Boolean = false) {
+        if (state.bossType != BossType.WHITE_KUNOICHI || state.boss.phase != 1) return
+        val b = state.boss
+        val p = state.player
+        val currentSide = if (b.x >= p.x) 1f else -1f
+        val newSide = -currentSide
+
+        // Keep Hero comfortably off the extreme wall so both Left and Right flanks always have clean duel space
+        var adjustedPlayerX = p.x
+        val desiredBossX = adjustedPlayerX + newSide * IDEAL_DUEL_DISTANCE
+        if (desiredBossX > ARENA_HALF_WIDTH - 18f) {
+            adjustedPlayerX = (ARENA_HALF_WIDTH - 18f) - IDEAL_DUEL_DISTANCE
+        } else if (desiredBossX < -ARENA_HALF_WIDTH + 18f) {
+            adjustedPlayerX = (-ARENA_HALF_WIDTH + 18f) + IDEAL_DUEL_DISTANCE
+        }
+        val newBossX = (adjustedPlayerX + newSide * IDEAL_DUEL_DISTANCE)
+            .coerceIn(-ARENA_HALF_WIDTH + 14f, ARENA_HALF_WIDTH - 14f)
+        val newFacing = -newSide
+
+        // Crisp shinobi shadow-step smoke + white-crimson dash streak spanning old -> new flank
+        spawnDustBurst(b.x, 8f, 9)
+        spawnHitSparks(b.x, 102f, Color.White, 10)
+        spawnDustBurst(newBossX, 8f, 8)
+        spawnHitSparks(newBossX, 102f, SunsetCrimson, 10)
+
+        val dashStreak = List(4) { step ->
+            val f = step / 3f
+            val sx = b.x + (newBossX - b.x) * f
+            SlashTrailPoint(
+                x = sx,
+                y = 118f,
+                baseX = sx,
+                baseY = 78f,
+                life = 0.20f,
+                maxLife = 0.20f,
+                color = if (step % 2 == 0) Color.White else SunsetCrimson
+            )
+        }
+        if (emitPoofSound) {
+            emitSound(CombatSoundEvent.DodgeWhoosh)
+        }
+
+        state = state.copy(
+            player = p.copy(x = adjustedPlayerX),
+            boss = state.boss.copy(
+                x = newBossX,
+                facing = newFacing,
+                cloak = List(b.cloak.size) { idx ->
+                    ScarfNode(newBossX + newSide * idx * 10f, 92f)
+                }
+            ),
+            bossTrail = (state.bossTrail + dashStreak).takeLast(18)
+        )
+    }
+
     private fun startBossPattern(pattern: BossPattern) {
+        // Boss 2 Phase 1: constantly shadow-step across Left <-> Right when initiating attacks!
+        if (state.bossType == BossType.WHITE_KUNOICHI && state.boss.phase == 1) {
+            performKunoichiPhase1SideSwitch(emitPoofSound = true)
+        }
+
         val b = state.boss
         val p = state.player
         val dir = if (p.x >= b.x) 1f else -1f
@@ -2352,7 +2575,7 @@ class CombatEngine(
                         telegraphGlintAlpha = 0f
                     )
                 )
-                // Boss 2 Phase 2 Twin Pincer: coordinate simultaneous/staggered opposite-side clone slash!
+                // Boss 2 Phase 2 Twin Pincer: coordinate exact 8/8 alternating opposite-side clone slash!
                 if (state.bossType == BossType.WHITE_KUNOICHI && state.twinClone?.active == true) {
                     scheduleCoordinatedCloneStrike(pattern)
                 }
@@ -2532,6 +2755,10 @@ class CombatEngine(
                                 hurtFlashTimer = nextHurtFlash
                             )
                         )
+                        // Boss 2 Phase 1: dance back & forth Left <-> Right between combo strikes as well!
+                        if (isYukina && b.phase == 1) {
+                            performKunoichiPhase1SideSwitch(emitPoofSound = true)
+                        }
                     } else {
                         state = state.copy(
                             boss = state.boss.copy(
@@ -2559,7 +2786,13 @@ class CombatEngine(
             HitSubPhase.RECOVERY -> {
                 val recDur = pattern.recoverySec * speedMul * 0.45f
                 if (subTimer >= recDur) {
-                    finishBossPattern(if (b.phase >= 2) 0.05f else 0.10f)
+                    // Yukina Phase 2: same crisp 1.25x strike speed, but calmer breather between exchanges!
+                    val nextCooldown = when {
+                        isYukina && b.phase == 2 -> 0.62f
+                        b.phase >= 2 -> 0.05f
+                        else -> 0.10f
+                    }
+                    finishBossPattern(nextCooldown)
                 } else {
                     state = state.copy(
                         boss = b.copy(hitSubTimer = subTimer, hurtFlashTimer = nextHurtFlash)
@@ -3154,18 +3387,17 @@ class CombatEngine(
 
             val spawnedClone = if (isKunoichi) {
                 val p = state.player
-                val realOnRight = b.x >= p.x
-                val cloneSide = if (realOnRight) -1f else 1f
-                val cx = (p.x + cloneSide * IDEAL_DUEL_DISTANCE).coerceIn(-ARENA_HALF_WIDTH, ARENA_HALF_WIDTH)
-                spawnHitSparks(cx, 120f, SunsetCrimson, 26)
-                spawnDustBurst(cx, 6f, 16)
+                val facingHero = if (p.x >= b.x) 1f else -1f
+                // Start the Twin Clone INSIDE Yukina's exact position (splitOriginX = b.x) so the player watches
+                // her visibly split from ONE silhouette into TWO flanking bodies over 2.35s!
                 TwinCloneState(
                     active = true,
-                    x = cx,
+                    x = b.x,
                     y = 0f,
-                    facing = -cloneSide,
-                    attackCooldown = 0.65f,
-                    sash = List(7) { ScarfNode(cx + cloneSide * it * 10f, 88f) }
+                    facing = facingHero,
+                    attackCooldown = 0f,
+                    splitOriginX = b.x,
+                    sash = List(7) { ScarfNode(b.x - facingHero * it * 10f, 88f) }
                 )
             } else {
                 null
@@ -3175,10 +3407,10 @@ class CombatEngine(
                 pendingImpacts = emptyList(),
                 beam = ArcaneBeamState(),
                 twinClone = spawnedClone,
-                phase2BannerTimer = 2.5f,
+                phase2BannerTimer = if (isKunoichi) 2.85f else 2.5f,
                 phaseBannerTitle = if (isKunoichi) "FAZ II — İKİZ GÖLGE" else "FAZ II — KIZIL ÖFKE",
                 phaseBannerSubtitle = if (isKunoichi) {
-                    "SAĞ VE SOLDAN ÇİFTE SALDIRI — OTOMATİK YÖNLÜ BLOK"
+                    "SAĞ VE SOLDAN SIRALI 8/8 SALDIRI — OTOMATİK YÖNLÜ BLOK"
                 } else {
                     "KILIÇLAR HIZLANDI — DÖRTLÜ FIRTINA AÇILDI"
                 },
@@ -3187,7 +3419,7 @@ class CombatEngine(
                     phase = 2,
                     action = BossAction.PHASE_TRANSITION,
                     actionTimer = 0f,
-                    actionDuration = 1.15f,
+                    actionDuration = if (isKunoichi) KUNOICHI_PHASE2_SPLIT_SEC else 1.15f,
                     activePattern = null,
                     hurtFlashTimer = 0.3f,
                     telegraphGlintAlpha = 0f,
@@ -3257,8 +3489,12 @@ class CombatEngine(
         val inCloneStorm = b.action == BossAction.CLONE_STORM_100
         val hasTwinClone = state.twinClone?.active == true
 
+        val isKunoichiSplit = state.bossType == BossType.WHITE_KUNOICHI && b.action == BossAction.PHASE_TRANSITION
+        val splitT = if (isKunoichiSplit) (b.actionTimer / b.actionDuration.coerceAtLeast(0.01f)).coerceIn(0f, 1f) else 0f
+
         val midX = when {
             inCloneStorm -> (p.x * 0.35f).coerceIn(-160f, 160f)
+            isKunoichiSplit && splitT < 0.36f -> ((p.x * 0.35f + b.x * 0.65f)).coerceIn(-210f, 210f)
             hasTwinClone -> p.x.coerceIn(-190f, 190f)
             else -> ((p.x + b.x) * 0.5f).coerceIn(-210f, 210f)
         }
@@ -3269,6 +3505,8 @@ class CombatEngine(
             p.action == PlayerAction.SLOWMO_COUNTER -> 1.30f
             b.action == BossAction.FRENZY_99 -> 1.12f
             b.action == BossAction.SKY_LEAP_SLAM && b.y > 60f -> 0.84f
+            isKunoichiSplit && splitT < 0.36f -> 1.12f // Dramatic zoom-in on Yukina's Kuji-in hand-seal!
+            isKunoichiSplit -> 0.84f // Smooth pull-back to frame both flanking bodies!
             b.action == BossAction.PHASE_TRANSITION -> 1.05f
             hasTwinClone -> 0.82f // Slightly wider frame so both Left & Right flanking clones are super readable!
             dist > 360f -> 0.86f

@@ -50,6 +50,21 @@ object ArenaRenderer {
             }
         }
 
+        // 5c. Boss 2 Phase 2 — Dramatic 2.35s Twin Shadow Split Ritual VFX
+        val isKunoichiPhase2Split = snapshot.bossType == BossType.WHITE_KUNOICHI &&
+            snapshot.boss.action == BossAction.PHASE_TRANSITION &&
+            snapshot.boss.phase == 2
+        val phase2SplitT = if (isKunoichiPhase2Split) {
+            (snapshot.boss.actionTimer / snapshot.boss.actionDuration.coerceAtLeast(0.01f)).coerceIn(0f, 1f)
+        } else {
+            1f
+        }
+        if (isKunoichiPhase2Split) {
+            with(KunoichiRenderer) {
+                drawKunoichiPhase2SplitEffect(snapshot, tr)
+            }
+        }
+
         // 6. Slash Ribbon Trails (Boss + Twin Clone + Player)
         drawSlashRibbon(snapshot.bossTrail, tr, opacityScale = 0.36f, edgeAlphaScale = 0.45f)
         if (snapshot.twinCloneTrail.isNotEmpty()) {
@@ -57,13 +72,16 @@ object ArenaRenderer {
         }
         drawSlashRibbon(snapshot.playerTrail, tr, opacityScale = 0.85f, edgeAlphaScale = 0.90f)
 
-        // 7a. Boss 2 Phase 2 Flanking Twin Shadow Clone (if active)
+        // 7a. Boss 2 Phase 2 Flanking Twin Shadow Clone (appears visibly right as the body splits at t >= 0.34)
         snapshot.twinClone?.let { clone ->
-            if (clone.active) {
+            val showClone = clone.active && (!isKunoichiPhase2Split || phase2SplitT >= 0.34f)
+            if (showClone) {
                 val clonePose = StickmanRig.computeTwinClonePose(
                     clone = clone,
                     worldTime = snapshot.worldTime,
-                    preset = snapshot.attackSpeedPreset
+                    preset = snapshot.attackSpeedPreset,
+                    isPhase2Split = isKunoichiPhase2Split,
+                    splitProgress = phase2SplitT
                 )
                 val cloneJoints = StickmanRig.buildSkeleton(
                     rootX = clone.x,

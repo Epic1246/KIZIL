@@ -226,6 +226,226 @@ internal object KunoichiRenderer {
     }
 
     /**
+     * Dramatic 2.35s cinematic Phase 2 Twin-Shadow Split VFX for Yukina:
+     * - Stage 1 (0.00..0.34): Spinning white-crimson lotus shinobi seal, converging energy streams,
+     *   and peeling shadow-echo silhouettes vibrating off her body.
+     * - Stage 2 (0.34..0.78): Dual shockwave rings erupting at split origin, luminous swirling white &
+     *   crimson double-helix silk ribbons connecting the two separating bodies, and fluttering sakura petals.
+     * - Stage 3 (0.78..1.00): Mirrored crescent ground halos beneath both flanking bodies and a taut
+     *   crimson shinobi fate thread snapping cleanly across the Hero.
+     */
+    fun DrawScope.drawKunoichiPhase2SplitEffect(
+        snapshot: CombatSnapshot,
+        tr: WorldTransform
+    ) {
+        val boss = snapshot.boss
+        val clone = snapshot.twinClone ?: return
+        val dur = boss.actionDuration.coerceAtLeast(0.01f)
+        val t = (boss.actionTimer / dur).coerceIn(0f, 1f)
+        val worldTime = snapshot.worldTime
+
+        val originPt = tr.toScreen(clone.splitOriginX, 98f)
+        val bossPt = tr.toScreen(boss.x, boss.y + 92f)
+        val clonePt = tr.toScreen(clone.x, clone.y + 92f)
+
+        // Subtle moonlight-crimson cinema dimming veil for extra visual drama
+        val dimAlpha = when {
+            t < 0.14f -> (t / 0.14f) * 0.28f
+            t < 0.84f -> 0.28f
+            else -> ((1f - t) / 0.16f).coerceIn(0f, 1f) * 0.28f
+        }
+        if (dimAlpha > 0.01f) {
+            drawRect(color = Color(0xFF0A0614).copy(alpha = dimAlpha))
+        }
+
+        if (t < 0.38f) {
+            // STAGE 1: Spinning Lotus Shinobi Seal Ring + Peeling Shadow Echoes
+            val sealP = (t / 0.34f).coerceIn(0f, 1f)
+            val sealFade = if (t < 0.34f) 1f else ((0.38f - t) / 0.04f).coerceIn(0f, 1f)
+            val ringR = tr.len(62f + sealP * 54f)
+
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.42f * sealP * sealFade),
+                        ObiCrimsonBright.copy(alpha = 0.26f * sealP * sealFade),
+                        Color.Transparent
+                    ),
+                    center = originPt,
+                    radius = ringR * 1.45f
+                ),
+                radius = ringR * 1.45f,
+                center = originPt
+            )
+            // Outer & inner spinning lotus-seal rings
+            drawCircle(
+                color = Color.White.copy(alpha = 0.85f * sealP * sealFade),
+                radius = ringR,
+                center = originPt,
+                style = Stroke(width = max(2.2f, tr.len(3.2f)))
+            )
+            drawCircle(
+                color = ObiCrimsonBright.copy(alpha = 0.82f * sealP * sealFade),
+                radius = ringR * 0.72f,
+                center = originPt,
+                style = Stroke(width = max(1.8f, tr.len(2.4f)))
+            )
+            // 6 rotating shinobi lotus petals / spokes
+            for (i in 0 until 6) {
+                val ang = worldTime * 3.8f + i * (PI.toFloat() / 3f)
+                val inner = Offset(originPt.x + cos(ang) * ringR * 0.38f, originPt.y + sin(ang) * ringR * 0.38f)
+                val outer = Offset(originPt.x + cos(ang) * ringR * 1.12f, originPt.y + sin(ang) * ringR * 1.12f)
+                drawLine(
+                    color = if (i % 2 == 0) ObiCrimsonBright.copy(alpha = 0.82f * sealP * sealFade)
+                    else Color.White.copy(alpha = 0.85f * sealP * sealFade),
+                    start = inner,
+                    end = outer,
+                    strokeWidth = max(2f, tr.len(3.4f)),
+                    cap = StrokeCap.Round
+                )
+            }
+            // Vibrating peeling shadow-clone echo silhouettes tearing away left & right from Yukina
+            val peelDist = 14f + sealP * 44f + sin(worldTime * 46f) * 6f
+            val basePose = StickmanRig.computeBossPose(boss, worldTime, snapshot.attackSpeedPreset, BossType.WHITE_KUNOICHI)
+            for (side in listOf(-1f, 1f)) {
+                val echoJoints = StickmanRig.buildSkeleton(
+                    rootX = boss.x + side * peelDist,
+                    rootY = boss.y,
+                    facing = boss.facing,
+                    scale = 1.02f,
+                    pose = basePose,
+                    swordLength = 110f
+                )
+                with(CharacterRenderer) {
+                    drawGhostSilhouette(
+                        joints = echoJoints,
+                        tr = tr,
+                        color = (if (side < 0f) ObiCrimsonBright else Color.White).copy(alpha = 0.38f * sealP * sealFade),
+                        scale = 1.02f
+                    )
+                }
+            }
+        }
+
+        if (t >= 0.34f && t < 0.86f) {
+            // STAGE 2: Explosive Split Shockwaves + Swirling Double-Helix Twin Silk Ribbons + Fluttering Petals
+            val splitP = ((t - 0.34f) / 0.44f).coerceIn(0f, 1f)
+            val burstAlpha = (1f - ((t - 0.34f) / 0.36f).coerceIn(0f, 1f))
+            if (burstAlpha > 0.02f) {
+                val waveR1 = tr.len(34f + (1f - burstAlpha) * 290f)
+                val waveR2 = tr.len(22f + (1f - burstAlpha) * 210f)
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.82f * burstAlpha),
+                    radius = waveR1,
+                    center = originPt,
+                    style = Stroke(width = max(3f, tr.len(6.5f * burstAlpha)))
+                )
+                drawCircle(
+                    color = ObiCrimsonBright.copy(alpha = 0.78f * burstAlpha),
+                    radius = waveR2,
+                    center = originPt,
+                    style = Stroke(width = max(2.4f, tr.len(5.0f * burstAlpha)))
+                )
+            }
+
+            // Double-helix luminous silk ribbons binding Real Yukina & Twin Clone as they tear apart!
+            val ribbonAlpha = if (t < 0.76f) 0.90f else ((0.86f - t) / 0.10f).coerceIn(0f, 1f) * 0.90f
+            val midPt = Offset((bossPt.x + clonePt.x) * 0.5f, (bossPt.y + clonePt.y) * 0.5f)
+            val archLift = tr.len(58f * (1f - splitP * 0.4f))
+            val whiteRibbon = Path().apply {
+                moveTo(bossPt.x, bossPt.y)
+                quadraticTo(midPt.x, midPt.y - archLift, clonePt.x, clonePt.y)
+            }
+            val crimsonRibbon = Path().apply {
+                moveTo(bossPt.x, bossPt.y)
+                quadraticTo(midPt.x, midPt.y + archLift * 0.65f, clonePt.x, clonePt.y)
+            }
+            drawPath(
+                path = whiteRibbon,
+                color = Color.White.copy(alpha = 0.78f * ribbonAlpha),
+                style = Stroke(width = max(2.8f, tr.len(5.6f * (1f - splitP * 0.35f))), cap = StrokeCap.Round)
+            )
+            drawPath(
+                path = crimsonRibbon,
+                color = ObiCrimsonBright.copy(alpha = 0.84f * ribbonAlpha),
+                style = Stroke(width = max(2.6f, tr.len(5.0f * (1f - splitP * 0.35f))), cap = StrokeCap.Round)
+            )
+
+            // Trailing motion afterimages behind the leaping Twin Clone
+            if (t < 0.78f) {
+                val clonePose = StickmanRig.computeTwinClonePose(clone, worldTime, snapshot.attackSpeedPreset, true, t)
+                val dx = clone.x - clone.splitOriginX
+                for (g in 1..2) {
+                    val gJoints = StickmanRig.buildSkeleton(
+                        rootX = clone.x - dx * 0.12f * g,
+                        rootY = max(0f, clone.y - 10f * g),
+                        facing = clone.facing,
+                        scale = 1.0f,
+                        pose = clonePose,
+                        swordLength = 110f
+                    )
+                    with(CharacterRenderer) {
+                        drawGhostSilhouette(
+                            joints = gJoints,
+                            tr = tr,
+                            color = (if (g == 1) ObiCrimsonBright else Color.White).copy(alpha = 0.32f / g),
+                            scale = 1.0f
+                        )
+                    }
+                }
+            }
+
+            // Swirling crimson & white sakura/silk petals drifting around the split arc
+            for (pIdx in 0 until 14) {
+                val ang = pIdx * 0.92f + worldTime * 4.2f
+                val rad = tr.len(42f + splitP * 220f + (pIdx % 4) * 34f)
+                val px = originPt.x + cos(ang) * rad * 1.45f
+                val py = originPt.y + sin(ang) * rad * 0.55f - tr.len(20f)
+                val pColor = if (pIdx % 2 == 0) ObiCrimsonBright else Color.White
+                drawOval(
+                    color = pColor.copy(alpha = 0.85f * ribbonAlpha),
+                    topLeft = Offset(px - tr.len(5.5f), py - tr.len(3f)),
+                    size = Size(tr.len(11f), tr.len(6f))
+                )
+            }
+        }
+
+        if (t >= 0.74f) {
+            // STAGE 3: Mirrored Crescent Ground Halos + Taut Crimson Fate Thread across the Hero
+            val lockP = ((t - 0.74f) / 0.26f).coerceIn(0f, 1f)
+            val threadAlpha = sin(lockP * PI.toFloat()).coerceIn(0f, 1f)
+            val bossFoot = tr.toScreen(boss.x, 2f)
+            val cloneFoot = tr.toScreen(clone.x, 2f)
+            val haloRx = tr.len(48f + lockP * 22f)
+            val haloRy = tr.len(11f)
+            drawOval(
+                color = Color.White.copy(alpha = 0.76f * threadAlpha),
+                topLeft = Offset(bossFoot.x - haloRx, bossFoot.y - haloRy * 0.5f),
+                size = Size(haloRx * 2f, haloRy),
+                style = Stroke(width = max(2.2f, tr.len(3.4f)))
+            )
+            drawOval(
+                color = ObiCrimsonBright.copy(alpha = 0.80f * threadAlpha),
+                topLeft = Offset(cloneFoot.x - haloRx, cloneFoot.y - haloRy * 0.5f),
+                size = Size(haloRx * 2f, haloRy),
+                style = Stroke(width = max(2.2f, tr.len(3.4f)))
+            )
+            // Taut gleaming crimson-white pincer fate thread linking both swords across the arena
+            drawLine(
+                brush = Brush.linearGradient(
+                    colors = listOf(Color.White.copy(alpha = 0.90f * threadAlpha), ObiCrimsonBright.copy(alpha = 0.92f * threadAlpha), Color.White.copy(alpha = 0.90f * threadAlpha)),
+                    start = bossPt,
+                    end = clonePt
+                ),
+                start = bossPt,
+                end = clonePt,
+                strokeWidth = max(2.0f, tr.len(3.4f)),
+                cap = StrokeCap.Round
+            )
+        }
+    }
+
+    /**
      * Renders Boss 2's Phase 3 100-Clone Zoomed-Out Rapid Sequential Flying Kick Storm:
      * 1. ALL remaining perched clones out of 100 rendered SOLID (100% opaque, crisp dark outline,
      *    white tunic & vivid crimson waist sash — zero fading!) around the zoomed-out amphitheater.
@@ -244,84 +464,20 @@ internal object KunoichiRenderer {
         val slots = com.example.game.engine.CombatEngine.CLONE_STORM_SLOTS
         val ranks = com.example.game.engine.CombatEngine.CLONE_STORM_LAUNCH_RANK
 
-        // 1. ALL remaining unlaunched clones out of 100 — SOLID, crisp, non-faded white-and-crimson kunoichi!
+        // 1. ALL remaining unlaunched clones out of 100 — SOLID, aesthetic sculpted miniature kunoichi!
         for (slotIdx in slots.indices) {
             if (ranks[slotIdx] < spawnedCount) continue
             val slot = slots[slotIdx]
-            val bob = sin(worldTime * 4.4f + slotIdx * 0.73f) * 3.5f
+            val bob = sin(worldTime * 3.8f + slotIdx * 0.67f) * 4.2f
             val pos = tr.toScreen(slot.x, slot.y + bob)
-            val s = tr.len(
-                when (slot.kickType) {
-                    FlyingKickType.OVERHEAD_DIVE -> 15.5f
-                    FlyingKickType.SIDE_HIGH_KICK -> 17.5f
-                    FlyingKickType.SIDE_LOW_SWEEP -> 17.5f
-                }
-            )
             val facing = if (slot.x < snapshot.player.x) 1f else -1f
-
-            // Crisp dark ink outline behind white kunoichi body so every single one of the 100 bodies pops SOLIDLY!
-            drawLine(
-                color = DarkWrapSlate,
-                start = Offset(pos.x, pos.y - s * 0.88f),
-                end = Offset(pos.x - facing * s * 0.14f, pos.y + s * 0.62f),
-                strokeWidth = s * 0.56f,
-                cap = StrokeCap.Round
-            )
-            // Solid legs (dark thigh + crisp white lower shin)
-            drawLine(
-                color = DarkWrapSlate,
-                start = Offset(pos.x - facing * s * 0.08f, pos.y + s * 0.34f),
-                end = Offset(pos.x + facing * s * 0.30f, pos.y + s * 0.92f),
-                strokeWidth = s * 0.24f,
-                cap = StrokeCap.Round
-            )
-            drawLine(
-                color = WhiteSilkBright,
-                start = Offset(pos.x - facing * s * 0.16f, pos.y + s * 0.36f),
-                end = Offset(pos.x - facing * s * 0.42f, pos.y + s * 0.90f),
-                strokeWidth = s * 0.22f,
-                cap = StrokeCap.Round
-            )
-            // Solid pure-white shinobi tunic torso
-            drawLine(
-                color = WhiteSilkBright,
-                start = Offset(pos.x, pos.y - s * 0.82f),
-                end = Offset(pos.x - facing * s * 0.12f, pos.y + s * 0.44f),
-                strokeWidth = s * 0.40f,
-                cap = StrokeCap.Round
-            )
-            // Solid obsidian hair ponytail flick + head
-            drawLine(
-                color = HairObsidian,
-                start = Offset(pos.x - facing * s * 0.16f, pos.y - s * 1.12f),
-                end = Offset(pos.x - facing * s * 0.88f, pos.y - s * 0.86f + sin(worldTime * 8f + slotIdx) * s * 0.14f),
-                strokeWidth = s * 0.22f,
-                cap = StrokeCap.Round
-            )
-            drawCircle(
-                color = HairObsidian,
-                radius = s * 0.34f,
-                center = Offset(pos.x, pos.y - s * 1.06f)
-            )
-            drawCircle(
-                color = WhiteSilkBright,
-                radius = s * 0.22f,
-                center = Offset(pos.x + facing * s * 0.08f, pos.y - s * 1.00f)
-            )
-            // Vivid solid crimson waist obi belt & trailing sash streamer
-            drawLine(
-                color = ObiCrimson,
-                start = Offset(pos.x - facing * s * 0.28f, pos.y + s * 0.04f),
-                end = Offset(pos.x + facing * s * 0.24f, pos.y + s * 0.04f),
-                strokeWidth = s * 0.28f,
-                cap = StrokeCap.Round
-            )
-            drawLine(
-                color = ObiCrimsonBright,
-                start = Offset(pos.x - facing * s * 0.22f, pos.y + s * 0.06f),
-                end = Offset(pos.x - facing * s * 1.05f, pos.y - s * 0.04f + sin(worldTime * 9.5f + slotIdx) * s * 0.24f),
-                strokeWidth = s * 0.20f,
-                cap = StrokeCap.Round
+            drawAestheticPerchedClone(
+                pos = pos,
+                facing = facing,
+                kickType = slot.kickType,
+                slotIdx = slotIdx,
+                tr = tr,
+                worldTime = worldTime
             )
         }
 
@@ -612,6 +768,222 @@ internal object KunoichiRenderer {
                 }
             }
         }
+    }
+
+    /**
+     * Draws an aesthetic, sculptural, 100% SOLID miniature kunoichi silhouette for each perched
+     * member of Yukina's 100-clone amphitheater: distinct poised stance per attack height,
+     * hourglass white kimono tunic + side-slit skirt hem, curved flowing obsidian ponytail,
+     * white shinobi face mask, crimson obi belt, and waving crimson silk sash streamer.
+     */
+    private fun DrawScope.drawAestheticPerchedClone(
+        pos: Offset,
+        facing: Float,
+        kickType: FlyingKickType,
+        slotIdx: Int,
+        tr: WorldTransform,
+        worldTime: Float
+    ) {
+        val s = tr.len(
+            when (kickType) {
+                FlyingKickType.OVERHEAD_DIVE -> 17.5f
+                FlyingKickType.SIDE_HIGH_KICK -> 20.0f
+                FlyingKickType.SIDE_LOW_SWEEP -> 19.5f
+            }
+        )
+        val wave = sin(worldTime * 7.4f + slotIdx * 0.85f)
+        val accentTint = when (kickType) {
+            FlyingKickType.OVERHEAD_DIVE -> ObiCrimsonBright
+            FlyingKickType.SIDE_HIGH_KICK -> ArcaneViolet
+            FlyingKickType.SIDE_LOW_SWEEP -> SunsetGold
+        }
+
+        // Subtle ethereal rim-halo behind each clone so the crescent-moon formation glows artfully
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.22f),
+                    accentTint.copy(alpha = 0.10f),
+                    Color.Transparent
+                ),
+                center = Offset(pos.x, pos.y - s * 0.15f),
+                radius = s * 1.45f
+            ),
+            radius = s * 1.45f,
+            center = Offset(pos.x, pos.y - s * 0.15f)
+        )
+
+        // 1. Gracefully waving crimson silk waist-sash streamer (S-curve quadraticTo behind waist)
+        val waistY = pos.y + s * 0.08f
+        val sashPath = Path().apply {
+            moveTo(pos.x - facing * s * 0.18f, waistY)
+            quadraticTo(
+                pos.x - facing * s * 0.78f,
+                waistY - s * 0.22f + wave * s * 0.18f,
+                pos.x - facing * s * 1.38f,
+                waistY + s * 0.10f - wave * s * 0.22f
+            )
+        }
+        drawPath(
+            path = sashPath,
+            color = ObiCrimsonDeep,
+            style = Stroke(width = s * 0.26f, cap = StrokeCap.Round)
+        )
+        drawPath(
+            path = sashPath,
+            color = ObiCrimsonBright,
+            style = Stroke(width = s * 0.16f, cap = StrokeCap.Round)
+        )
+
+        // 2. Sculpted martial-arts legs (distinct silhouette per kick height!)
+        when (kickType) {
+            FlyingKickType.OVERHEAD_DIVE -> {
+                // Poised falcon-perch mid-air crouch (lead knee tucked, rear foot trailing gracefully)
+                val hip = Offset(pos.x - facing * s * 0.06f, pos.y + s * 0.34f)
+                val fKnee = Offset(pos.x + facing * s * 0.36f, pos.y + s * 0.62f)
+                val fFoot = Offset(pos.x + facing * s * 0.16f, pos.y + s * 1.06f)
+                val bKnee = Offset(pos.x - facing * s * 0.34f, pos.y + s * 0.68f)
+                val bFoot = Offset(pos.x - facing * s * 0.56f, pos.y + s * 1.02f)
+                drawLine(DarkWrapSlate, hip, bKnee, strokeWidth = s * 0.24f, cap = StrokeCap.Round)
+                drawLine(WhiteSilkShade, bKnee, bFoot, strokeWidth = s * 0.17f, cap = StrokeCap.Round)
+                drawLine(DarkWrapSlate, hip, fKnee, strokeWidth = s * 0.26f, cap = StrokeCap.Round)
+                drawLine(WhiteSilkBright, fKnee, fFoot, strokeWidth = s * 0.19f, cap = StrokeCap.Round)
+            }
+            FlyingKickType.SIDE_HIGH_KICK -> {
+                // Elevated chambered side-kick stance (one knee raised high, poised to launch horizontally!)
+                val hip = Offset(pos.x - facing * s * 0.05f, pos.y + s * 0.30f)
+                val chamberKnee = Offset(pos.x + facing * s * 0.46f, pos.y + s * 0.18f)
+                val chamberFoot = Offset(pos.x + facing * s * 0.24f, pos.y + s * 0.54f)
+                val standKnee = Offset(pos.x - facing * s * 0.20f, pos.y + s * 0.70f)
+                val standFoot = Offset(pos.x - facing * s * 0.30f, pos.y + s * 1.12f)
+                drawLine(DarkWrapSlate, hip, standKnee, strokeWidth = s * 0.24f, cap = StrokeCap.Round)
+                drawLine(WhiteSilkShade, standKnee, standFoot, strokeWidth = s * 0.18f, cap = StrokeCap.Round)
+                drawLine(DarkWrapSlate, hip, chamberKnee, strokeWidth = s * 0.26f, cap = StrokeCap.Round)
+                drawLine(WhiteSilkBright, chamberKnee, chamberFoot, strokeWidth = s * 0.20f, cap = StrokeCap.Round)
+                drawCircle(color = ArcaneViolet, radius = s * 0.11f, center = chamberFoot)
+            }
+            FlyingKickType.SIDE_LOW_SWEEP -> {
+                // Low coiled sprinter-dragon crouch hugging the stone edge!
+                val hip = Offset(pos.x - facing * s * 0.16f, pos.y + s * 0.36f)
+                val fKnee = Offset(pos.x + facing * s * 0.38f, pos.y + s * 0.48f)
+                val fFoot = Offset(pos.x + facing * s * 0.50f, pos.y + s * 0.88f)
+                val bKnee = Offset(pos.x - facing * s * 0.48f, pos.y + s * 0.64f)
+                val bFoot = Offset(pos.x - facing * s * 0.78f, pos.y + s * 0.88f)
+                drawLine(DarkWrapSlate, hip, bKnee, strokeWidth = s * 0.24f, cap = StrokeCap.Round)
+                drawLine(WhiteSilkShade, bKnee, bFoot, strokeWidth = s * 0.17f, cap = StrokeCap.Round)
+                drawLine(DarkWrapSlate, hip, fKnee, strokeWidth = s * 0.26f, cap = StrokeCap.Round)
+                drawLine(WhiteSilkBright, fKnee, fFoot, strokeWidth = s * 0.19f, cap = StrokeCap.Round)
+                drawCircle(color = SunsetGold, radius = s * 0.10f, center = fFoot)
+            }
+        }
+
+        // 3. Flowing obsidian high-ponytail curving gracefully behind head
+        val headCenter = Offset(pos.x + facing * s * 0.06f, pos.y - s * 0.92f)
+        val ponyRoot = Offset(headCenter.x - facing * s * 0.26f, headCenter.y - s * 0.14f)
+        val ponyPath = Path().apply {
+            moveTo(ponyRoot.x, ponyRoot.y - s * 0.10f)
+            quadraticTo(
+                ponyRoot.x - facing * s * 0.68f,
+                ponyRoot.y - s * 0.18f + wave * s * 0.12f,
+                ponyRoot.x - facing * s * 1.12f,
+                ponyRoot.y + s * 0.42f + wave * s * 0.16f
+            )
+            quadraticTo(
+                ponyRoot.x - facing * s * 0.54f,
+                ponyRoot.y + s * 0.16f,
+                ponyRoot.x,
+                ponyRoot.y + s * 0.10f
+            )
+            close()
+        }
+        drawPath(ponyPath, color = HairObsidian)
+        drawCircle(color = ObiCrimsonBright, radius = s * 0.11f, center = ponyRoot)
+
+        // 4. Sculpted hourglass white kunoichi kimono tunic + flared side-slit skirt hem
+        val shoulderTop = pos.y - s * 0.62f
+        val hipBot = pos.y + s * 0.42f
+        val tunicPath = Path().apply {
+            moveTo(pos.x - facing * s * 0.28f, shoulderTop)
+            lineTo(pos.x + facing * s * 0.30f, shoulderTop + s * 0.04f)
+            quadraticTo(pos.x + facing * s * 0.14f, waistY, pos.x + facing * s * 0.36f, hipBot + s * 0.22f)
+            lineTo(pos.x + facing * s * 0.06f, hipBot + s * 0.10f)
+            lineTo(pos.x - facing * s * 0.42f, hipBot + s * 0.26f)
+            quadraticTo(pos.x - facing * s * 0.18f, waistY, pos.x - facing * s * 0.28f, shoulderTop)
+            close()
+        }
+        drawPath(
+            path = tunicPath,
+            brush = Brush.linearGradient(
+                colors = listOf(WhiteSilkBright, WhiteSilkMid, WhiteSilkShade),
+                start = Offset(pos.x + facing * s * 0.3f, shoulderTop),
+                end = Offset(pos.x - facing * s * 0.3f, hipBot + s * 0.2f)
+            )
+        )
+        drawPath(tunicPath, color = DarkWrapSlate, style = Stroke(width = max(1.1f, s * 0.075f)))
+        // Crisp crimson V-collar accent
+        drawLine(
+            color = ObiCrimson,
+            start = Offset(pos.x + facing * s * 0.14f, shoulderTop + s * 0.06f),
+            end = Offset(pos.x + facing * s * 0.04f, waistY - s * 0.12f),
+            strokeWidth = max(1.1f, s * 0.09f),
+            cap = StrokeCap.Round
+        )
+
+        // 5. Sleek poised kunoichi arms (swept ninja balance stance)
+        drawLine(
+            color = WhiteSilkBright,
+            start = Offset(pos.x + facing * s * 0.12f, shoulderTop + s * 0.12f),
+            end = Offset(pos.x - facing * s * 0.42f, waistY + s * 0.06f),
+            strokeWidth = s * 0.16f,
+            cap = StrokeCap.Round
+        )
+        drawLine(
+            color = DarkWrapSlate,
+            start = Offset(pos.x - facing * s * 0.34f, waistY + s * 0.02f),
+            end = Offset(pos.x - facing * s * 0.62f, waistY + s * 0.16f),
+            strokeWidth = s * 0.13f,
+            cap = StrokeCap.Round
+        )
+
+        // 6. Signature vivid crimson waist Obi belt with sculpted side knot
+        drawLine(
+            color = ObiCrimsonDeep,
+            start = Offset(pos.x - facing * s * 0.26f, waistY),
+            end = Offset(pos.x + facing * s * 0.24f, waistY),
+            strokeWidth = s * 0.26f,
+            cap = StrokeCap.Round
+        )
+        drawLine(
+            color = ObiCrimsonBright,
+            start = Offset(pos.x - facing * s * 0.22f, waistY - s * 0.02f),
+            end = Offset(pos.x + facing * s * 0.22f, waistY - s * 0.02f),
+            strokeWidth = s * 0.14f,
+            cap = StrokeCap.Round
+        )
+
+        // 7. Sculpted kunoichi head: obsidian crown, porcelain brow, white silk mask, glowing crimson eye
+        val headR = s * 0.31f
+        drawCircle(color = SkinPorcelain, radius = headR, center = headCenter)
+        drawCircle(color = HairObsidian, radius = headR * 1.04f, center = Offset(headCenter.x - facing * headR * 0.12f, headCenter.y - headR * 0.16f))
+        // White shinobi face mask covering lower face
+        drawOval(
+            color = WhiteSilkBright,
+            topLeft = Offset(headCenter.x - headR * 0.65f, headCenter.y - headR * 0.05f),
+            size = Size(headR * 1.45f, headR * 1.05f)
+        )
+        // Crimson forehead band & piercing eye dot
+        drawLine(
+            color = ObiCrimsonBright,
+            start = Offset(headCenter.x - facing * headR * 0.65f, headCenter.y - headR * 0.38f),
+            end = Offset(headCenter.x + facing * headR * 0.78f, headCenter.y - headR * 0.32f),
+            strokeWidth = max(1.0f, s * 0.085f),
+            cap = StrokeCap.Round
+        )
+        drawCircle(
+            color = ObiCrimsonBright,
+            radius = max(1.1f, s * 0.075f),
+            center = Offset(headCenter.x + facing * headR * 0.50f, headCenter.y - headR * 0.10f)
+        )
     }
 
     private fun DrawScope.drawFlyingKickCloneFigure(

@@ -205,6 +205,7 @@ data class TwinCloneState(
     val parryRecoilTimer: Float = 0f,
     val parryRecoilDuration: Float = 0.12f,
     val hurtFlashTimer: Float = 0f,
+    val splitOriginX: Float = 0f,
     val sash: List<ScarfNode> = List(7) { ScarfNode(-180f - it * 11f, 88f) }
 )
 
