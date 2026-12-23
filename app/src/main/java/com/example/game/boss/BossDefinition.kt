@@ -45,7 +45,7 @@ object CrimsonRoninBoss : BossDefinition {
                     lungeDistance = 42f
                 )
             ),
-            recoverySec = 0.50f,
+            recoverySec = 0.30f,
             minPhase = 1,
             weightPhase1 = 1.9f,
             weightPhase2 = 1.1f
@@ -70,10 +70,10 @@ object CrimsonRoninBoss : BossDefinition {
                     lungeDistance = 36f
                 )
             ),
-            recoverySec = 0.56f,
+            recoverySec = 0.34f,
             minPhase = 1,
-            weightPhase1 = 2.6f,
-            weightPhase2 = 2.1f
+            weightPhase1 = 2.4f,
+            weightPhase2 = 2.0f
         ),
         BossPattern(
             id = ID_OVERHEAD_THRUST,
@@ -95,10 +95,10 @@ object CrimsonRoninBoss : BossDefinition {
                     lungeDistance = 42f
                 )
             ),
-            recoverySec = 0.56f,
+            recoverySec = 0.34f,
             minPhase = 1,
-            weightPhase1 = 1.8f,
-            weightPhase2 = 1.7f
+            weightPhase1 = 1.7f,
+            weightPhase2 = 1.6f
         ),
         BossPattern(
             id = ID_TRIPLE_FLURRY,
@@ -128,10 +128,10 @@ object CrimsonRoninBoss : BossDefinition {
                     glintLeadSec = 0.24f
                 )
             ),
-            recoverySec = 0.62f,
+            recoverySec = 0.38f,
             minPhase = 1,
-            weightPhase1 = 2.4f,
-            weightPhase2 = 2.3f
+            weightPhase1 = 2.2f,
+            weightPhase2 = 2.2f
         ),
         BossPattern(
             id = ID_LOW_MIXUP_TRIPLE,
@@ -160,7 +160,7 @@ object CrimsonRoninBoss : BossDefinition {
                     lungeDistance = 40f
                 )
             ),
-            recoverySec = 0.60f,
+            recoverySec = 0.36f,
             minPhase = 1,
             weightPhase1 = 0.85f,
             weightPhase2 = 0.85f
@@ -200,37 +200,37 @@ object CrimsonRoninBoss : BossDefinition {
                     glintLeadSec = 0.24f
                 )
             ),
-            recoverySec = 0.64f,
+            recoverySec = 0.38f,
             minPhase = 2,
             weightPhase1 = 0f,
-            weightPhase2 = 2.8f
+            weightPhase2 = 2.7f
         ),
         BossPattern(
             id = ID_UNBLOCKABLE_THRUST,
-            displayName = "Kızıl Deliş",
+            displayName = "Kızıl İnfaz",
             category = AttackCategory.UNBLOCKABLE,
-            recoverySec = 0.80f,
+            recoverySec = 0.62f,
             minPhase = 1,
-            weightPhase1 = 1.20f,
-            weightPhase2 = 1.55f
+            weightPhase1 = 1.45f,
+            weightPhase2 = 1.80f
         ),
         BossPattern(
             id = ID_SKY_LEAP_SLAM,
             displayName = "Gökyüzü Çöküşü",
             category = AttackCategory.JUMP_SHOCKWAVE,
-            recoverySec = 0.62f,
+            recoverySec = 0.34f,
             minPhase = 1,
-            weightPhase1 = 2.45f,
-            weightPhase2 = 2.95f
+            weightPhase1 = 3.45f,
+            weightPhase2 = 4.05f
         ),
         BossPattern(
             id = ID_ARCANE_BEAM,
             displayName = "Kızıl Işın",
             category = AttackCategory.CROUCH_BEAM,
-            recoverySec = 0.62f,
+            recoverySec = 0.34f,
             minPhase = 1,
-            weightPhase1 = 2.45f,
-            weightPhase2 = 2.95f
+            weightPhase1 = 3.45f,
+            weightPhase2 = 4.05f
         )
     )
 }

@@ -678,12 +678,13 @@ internal object CharacterRenderer {
             )
         }
 
-        // UNBLOCKABLE DANGER SIGIL (!) above Boss
-        if (boss.dangerWarningAlpha > 0.05f) {
-            drawUnblockableSigil(
-                center = Offset(pHead.x, pHead.y - tr.len(60f)),
-                radius = tr.len(22f),
-                alpha = boss.dangerWarningAlpha
+        // SPECIAL CALLIGRAPHIC PERIL KANJI (危) above Boss for Unblockable Overhead Smash!
+        if (boss.dangerWarningAlpha > 0.05f && boss.action == BossAction.UNBLOCKABLE_THRUST) {
+            drawKanjiPerilSigil(
+                center = Offset(pHead.x, pHead.y - tr.len(76f)),
+                size = tr.len(38f),
+                alpha = boss.dangerWarningAlpha,
+                worldTime = worldTime
             )
         }
     }
@@ -1511,28 +1512,119 @@ internal object CharacterRenderer {
         drawLine(color.copy(alpha = alpha * 0.85f), Offset(center.x + shortArm, center.y - shortArm), Offset(center.x - shortArm, center.y + shortArm), strokeWidth = 2.5f)
     }
 
-    private fun DrawScope.drawUnblockableSigil(center: Offset, radius: Float, alpha: Float) {
-        val diamond = Path().apply {
-            moveTo(center.x, center.y - radius * 1.25f)
-            lineTo(center.x + radius, center.y)
-            lineTo(center.x, center.y + radius * 1.25f)
-            lineTo(center.x - radius, center.y)
-            close()
-        }
-        drawPath(diamond, color = UnblockableRed.copy(alpha = 0.25f * alpha))
-        drawPath(diamond, color = UnblockableRed.copy(alpha = alpha), style = Stroke(width = 4f))
+    /**
+     * Draws a bold, ominous Sekiro-inspired Japanese Peril Kanji「危」(Mortal Danger)
+     * using calligraphic brush strokes above the Boss's head, paired with minimal
+     * left/right dodge chevrons so the player instantly reads "Swipe Left/Right!".
+     */
+    private fun DrawScope.drawKanjiPerilSigil(
+        center: Offset,
+        size: Float,
+        alpha: Float,
+        worldTime: Float
+    ) {
+        val a = alpha.coerceIn(0f, 1f)
+        val shiverX = sin(worldTime * 46f) * size * 0.032f * a
+        val shiverY = cos(worldTime * 58f) * size * 0.022f * a
+        val cx = center.x + shiverX
+        val cy = center.y + shiverY
+        val half = size * 0.5f
 
-        drawLine(
-            color = Color.White.copy(alpha = alpha),
-            start = Offset(center.x, center.y - radius * 0.58f),
-            end = Offset(center.x, center.y + radius * 0.16f),
-            strokeWidth = radius * 0.28f,
-            cap = StrokeCap.Round
-        )
+        // 1. Dark blood-ink atmospheric smudge halo behind the Kanji for razor daytime contrast
         drawCircle(
-            color = Color.White.copy(alpha = alpha),
-            radius = radius * 0.16f,
-            center = Offset(center.x, center.y + radius * 0.52f)
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    Color(0xFF140105).copy(alpha = 0.84f * a),
+                    Color(0xFF4F020E).copy(alpha = 0.56f * a),
+                    Color(0xFFD60824).copy(alpha = 0.22f * a),
+                    Color.Transparent
+                ),
+                center = Offset(cx, cy),
+                radius = size * 1.18f
+            ),
+            radius = size * 1.18f,
+            center = Offset(cx, cy)
         )
+
+        // Subtle crimson ink-ring pulse
+        val ringPulse = 1f + 0.08f * sin(worldTime * 22f)
+        drawCircle(
+            color = UnblockableRed.copy(alpha = 0.45f * a),
+            radius = size * 0.78f * ringPulse,
+            center = Offset(cx, cy),
+            style = Stroke(width = max(1.6f, size * 0.045f))
+        )
+
+        // Helper mapping normalized [-1, 1] Kanji box coords into screen space
+        fun pt(nx: Float, ny: Float): Offset = Offset(cx + nx * half, cy + ny * half)
+
+        // Calligraphic 6-stroke Kanji「危」constructed cleanly with expressive brush curves
+        val kanjiPath = Path().apply {
+            // Stroke 1: Top-left slanted brush flick (ノ)
+            moveTo(pt(-0.08f, -0.94f).x, pt(-0.08f, -0.94f).y)
+            quadraticTo(pt(-0.26f, -0.62f).x, pt(-0.26f, -0.62f).y, pt(-0.62f, -0.34f).x, pt(-0.34f, -0.34f).y)
+
+            // Stroke 2: Top horizontal bar sweeping right + sharp inward brush hook (乛)
+            moveTo(pt(-0.18f, -0.76f).x, pt(-0.18f, -0.76f).y)
+            lineTo(pt(0.42f, -0.78f).x, pt(0.42f, -0.78f).y)
+            quadraticTo(pt(0.32f, -0.58f).x, pt(0.32f, -0.58f).y, pt(0.10f, -0.40f).x, pt(0.10f, -0.40f).y)
+
+            // Stroke 3: Cliff roof horizontal bar + long sweeping left tail (厂)
+            moveTo(pt(-0.52f, -0.34f).x, pt(-0.52f, -0.34f).y)
+            lineTo(pt(0.76f, -0.38f).x, pt(0.76f, -0.38f).y)
+            moveTo(pt(-0.48f, -0.34f).x, pt(-0.48f, -0.34f).y)
+            quadraticTo(pt(-0.52f, 0.34f).x, pt(-0.52f, 0.34f).y, pt(-0.84f, 0.90f).x, pt(-0.84f, 0.90f).y)
+
+            // Stroke 4: Inner enclosure roof + descending right leg with hook (㔾 upper-right)
+            moveTo(pt(-0.18f, -0.02f).x, pt(-0.18f, -0.02f).y)
+            lineTo(pt(0.56f, -0.06f).x, pt(0.56f, -0.06f).y)
+            quadraticTo(pt(0.54f, 0.24f).x, pt(0.54f, 0.24f).y, pt(0.44f, 0.44f).x, pt(0.44f, 0.44f).y)
+            lineTo(pt(0.24f, 0.34f).x, pt(0.24f, 0.34f).y)
+
+            // Stroke 5: Inner left spine sweeping cleanly across base and flicking up (乚)
+            moveTo(pt(-0.16f, -0.02f).x, pt(-0.16f, -0.02f).y)
+            lineTo(pt(-0.16f, 0.66f).x, pt(-0.16f, 0.66f).y)
+            quadraticTo(pt(-0.16f, 0.88f).x, pt(-0.16f, 0.88f).y, pt(0.12f, 0.88f).x, pt(0.12f, 0.88f).y)
+            lineTo(pt(0.68f, 0.86f).x, pt(0.68f, 0.86f).y)
+            quadraticTo(pt(0.84f, 0.84f).x, pt(0.84f, 0.84f).y, pt(0.84f, 0.56f).x, pt(0.84f, 0.56f).y)
+        }
+
+        // Layer A: Thick black-crimson shadow brush silhouette
+        drawPath(
+            path = kanjiPath,
+            color = Color(0xFF1A0005).copy(alpha = 0.92f * a),
+            style = Stroke(width = size * 0.21f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        )
+        // Layer B: Blazing blood-crimson calligraphy body
+        drawPath(
+            path = kanjiPath,
+            color = Color(0xFFFF1634).copy(alpha = a),
+            style = Stroke(width = size * 0.145f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        )
+        // Layer C: Pale ember-white incandescent brush core
+        drawPath(
+            path = kanjiPath,
+            color = Color(0xFFFFE0E6).copy(alpha = 0.90f * a),
+            style = Stroke(width = size * 0.055f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        )
+
+        // Minimal Left / Right swipe-dodge chevrons beneath the Kanji (←   →)
+        val chevY = cy + half * 1.38f
+        val chevSpread = half * (0.72f + 0.14f * sin(worldTime * 16f))
+        val chevSize = size * 0.14f
+        val leftChev = Path().apply {
+            moveTo(cx - chevSpread + chevSize, chevY - chevSize * 0.72f)
+            lineTo(cx - chevSpread, chevY)
+            lineTo(cx - chevSpread + chevSize, chevY + chevSize * 0.72f)
+        }
+        val rightChev = Path().apply {
+            moveTo(cx + chevSpread - chevSize, chevY - chevSize * 0.72f)
+            lineTo(cx + chevSpread, chevY)
+            lineTo(cx + chevSpread - chevSize, chevY + chevSize * 0.72f)
+        }
+        drawPath(leftChev, color = Color(0xFF1A0005).copy(alpha = 0.85f * a), style = Stroke(width = size * 0.10f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawPath(rightChev, color = Color(0xFF1A0005).copy(alpha = 0.85f * a), style = Stroke(width = size * 0.10f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawPath(leftChev, color = SunsetPaleGold.copy(alpha = 0.95f * a), style = Stroke(width = size * 0.055f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawPath(rightChev, color = SunsetPaleGold.copy(alpha = 0.95f * a), style = Stroke(width = size * 0.055f, cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 }

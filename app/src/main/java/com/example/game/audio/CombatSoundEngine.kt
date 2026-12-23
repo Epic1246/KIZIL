@@ -20,85 +20,133 @@ import kotlin.random.Random
  */
 class CombatSoundEngine {
 
+    private class SoundBank(
+        val swingBuf: ShortArray,
+        val bossSwingBuf: ShortArray,
+        val hitBuf: ShortArray,
+        val parry1Buf: ShortArray,
+        val parry2Buf: ShortArray,
+        val parry3Buf: ShortArray,
+        val parry4Buf: ShortArray,
+        val frenzyPings: List<ShortArray>,
+        val frenzyStartBuf: ShortArray,
+        val whiffBuf: ShortArray,
+        val slowMoTriggerBuf: ShortArray,
+        val slowMoFinisherBuf: ShortArray,
+        val dangerBellBuf: ShortArray,
+        val slamBuf: ShortArray,
+        val beamChargeBuf: ShortArray,
+        val beamFireBuf: ShortArray,
+        val beamFireLongBuf: ShortArray,
+        val hurtBuf: ShortArray,
+        val dodgeBuf: ShortArray,
+        val jumpBuf: ShortArray,
+        val phase2Buf: ShortArray
+    )
+
     private val sampleRate = 44100
     private val executor = Executors.newFixedThreadPool(8)
     private val activeTracks = AtomicInteger(0)
-    private val rng = Random(42)
+    @Volatile
+    private var released = false
+    @Volatile
+    private var bank: SoundBank? = null
 
-    private val swingBuf = synthesizeMetallicSwing(
-        durationSec = 0.095f,
-        whooshStart = 1800f,
-        whooshEnd = 520f,
-        ringFreqs = floatArrayOf(3180f, 4960f, 7240f),
-        vol = 0.42f
-    )
-    private val bossSwingBuf = synthesizeMetallicSwing(
-        durationSec = 0.135f,
-        whooshStart = 1280f,
-        whooshEnd = 340f,
-        ringFreqs = floatArrayOf(2160f, 3520f, 5480f),
-        vol = 0.48f
-    )
-    private val hitBuf = synthesizeSteelHit(0.135f, 0.62f)
-    private val parry1Buf = synthesizeParryClang(1.000f, 0.34f, isRapid = false)
-    private val parry2Buf = synthesizeParryClang(1.122f, 0.34f, isRapid = false)
-    private val parry3Buf = synthesizeParryClang(1.260f, 0.36f, isRapid = false)
-    private val parry4Buf = synthesizeParryClang(1.498f, 0.40f, isRapid = false)
-    private val frenzyPings: List<ShortArray> = List(12) { idx ->
-        synthesizeParryClang(1.02f + idx * 0.068f, 0.125f, isRapid = true)
+    init {
+        // Synthesize all 44.1 kHz PCM buffers off the UI thread so MainActivity renders its first frame immediately
+        executor.execute {
+            if (released) return@execute
+            val rng = Random(42)
+            val built = SoundBank(
+                swingBuf = synthesizeRealisticSteelSwing(
+                    rng = rng,
+                    durationSec = 0.105f,
+                    whooshStart = 2150f,
+                    whooshEnd = 680f,
+                    edgeBaseFreq = 3850f,
+                    vol = 0.52f
+                ),
+                bossSwingBuf = synthesizeRealisticSteelSwing(
+                    rng = rng,
+                    durationSec = 0.145f,
+                    whooshStart = 1520f,
+                    whooshEnd = 420f,
+                    edgeBaseFreq = 2780f,
+                    vol = 0.58f
+                ),
+                hitBuf = synthesizeRealisticSteelHit(rng, 0.145f, 0.72f),
+                parry1Buf = synthesizeHardSteelClang(rng, 1.000f, 0.36f, isRapid = false),
+                parry2Buf = synthesizeHardSteelClang(rng, 1.105f, 0.36f, isRapid = false),
+                parry3Buf = synthesizeHardSteelClang(rng, 1.225f, 0.38f, isRapid = false),
+                parry4Buf = synthesizeHardSteelClang(rng, 1.410f, 0.42f, isRapid = false),
+                frenzyPings = List(12) { idx ->
+                    synthesizeHardSteelClang(rng, 1.00f + idx * 0.058f, 0.130f, isRapid = true)
+                },
+                frenzyStartBuf = synthesizeFrenzyStart(rng),
+                whiffBuf = synthesizeTone(0.085f, 175f, 108f, 0.24f),
+                slowMoTriggerBuf = synthesizeSlowMoTrigger(),
+                slowMoFinisherBuf = synthesizeSlowMoFinisher(rng),
+                dangerBellBuf = synthesizeDangerBell(rng),
+                slamBuf = synthesizeShockwaveSlam(rng),
+                beamChargeBuf = synthesizeBeamCharge(),
+                beamFireBuf = synthesizeBeamFire(rng, 0.62f),
+                beamFireLongBuf = synthesizeBeamFire(rng, 1.18f),
+                hurtBuf = synthesizeHurt(rng),
+                dodgeBuf = synthesizeWhoosh(rng, 0.12f, 1450f, 440f, 0.28f),
+                jumpBuf = synthesizeTone(0.11f, 290f, 620f, 0.22f),
+                phase2Buf = synthesizePhase2Roar(rng)
+            )
+            if (!released) {
+                bank = built
+            }
+        }
     }
-    private val frenzyStartBuf = synthesizeFrenzyStart()
-    private val whiffBuf = synthesizeTone(0.085f, 175f, 108f, 0.24f)
-    private val slowMoTriggerBuf = synthesizeSlowMoTrigger()
-    private val slowMoFinisherBuf = synthesizeSlowMoFinisher()
-    private val dangerBellBuf = synthesizeDangerBell()
-    private val slamBuf = synthesizeShockwaveSlam()
-    private val beamChargeBuf = synthesizeBeamCharge()
-    private val beamFireBuf = synthesizeBeamFire(0.62f)
-    private val beamFireLongBuf = synthesizeBeamFire(1.18f)
-    private val hurtBuf = synthesizeHurt()
-    private val dodgeBuf = synthesizeWhoosh(0.12f, 1450f, 440f, 0.28f)
-    private val jumpBuf = synthesizeTone(0.11f, 290f, 620f, 0.22f)
-    private val phase2Buf = synthesizePhase2Roar()
 
     fun play(event: CombatSoundEvent) {
+        if (released) return
+        val soundBank = bank ?: return
         if (activeTracks.get() >= 6 && event is CombatSoundEvent.FrenzyClash) return
 
         val pcm = when (event) {
-            CombatSoundEvent.PlayerSwing -> swingBuf
-            CombatSoundEvent.BossSwing -> bossSwingBuf
-            CombatSoundEvent.PlayerHit -> hitBuf
+            CombatSoundEvent.PlayerSwing -> soundBank.swingBuf
+            CombatSoundEvent.BossSwing -> soundBank.bossSwingBuf
+            CombatSoundEvent.PlayerHit -> soundBank.hitBuf
             is CombatSoundEvent.ParryClang -> when {
-                event.chainIndex <= 1 -> parry1Buf
-                event.chainIndex == 2 -> parry2Buf
-                event.chainIndex == 3 -> parry3Buf
-                else -> parry4Buf
+                event.chainIndex <= 1 -> soundBank.parry1Buf
+                event.chainIndex == 2 -> soundBank.parry2Buf
+                event.chainIndex == 3 -> soundBank.parry3Buf
+                else -> soundBank.parry4Buf
             }
             is CombatSoundEvent.FrenzyClash -> {
-                val bucket = ((event.hitNumber * 11) / 99).coerceIn(0, frenzyPings.lastIndex)
-                frenzyPings[bucket]
+                val bucket = ((event.hitNumber * 11) / 99).coerceIn(0, soundBank.frenzyPings.lastIndex)
+                soundBank.frenzyPings[bucket]
             }
-            CombatSoundEvent.FrenzyStart -> frenzyStartBuf
-            CombatSoundEvent.ParryWhiff -> whiffBuf
-            CombatSoundEvent.SlowMoTrigger -> slowMoTriggerBuf
-            CombatSoundEvent.SlowMoFinisher -> slowMoFinisherBuf
-            CombatSoundEvent.UnblockableWarning -> dangerBellBuf
-            CombatSoundEvent.ShockwaveSlam -> slamBuf
-            CombatSoundEvent.BeamCharge -> beamChargeBuf
-            CombatSoundEvent.BeamFire -> beamFireBuf
-            CombatSoundEvent.BeamFireLong -> beamFireLongBuf
-            CombatSoundEvent.PlayerHurt -> hurtBuf
-            CombatSoundEvent.DodgeWhoosh -> dodgeBuf
-            CombatSoundEvent.JumpWhoosh -> jumpBuf
-            CombatSoundEvent.Phase2Roar -> phase2Buf
+            CombatSoundEvent.FrenzyStart -> soundBank.frenzyStartBuf
+            CombatSoundEvent.ParryWhiff -> soundBank.whiffBuf
+            CombatSoundEvent.SlowMoTrigger -> soundBank.slowMoTriggerBuf
+            CombatSoundEvent.SlowMoFinisher -> soundBank.slowMoFinisherBuf
+            CombatSoundEvent.UnblockableWarning -> soundBank.dangerBellBuf
+            CombatSoundEvent.ShockwaveSlam -> soundBank.slamBuf
+            CombatSoundEvent.BeamCharge -> soundBank.beamChargeBuf
+            CombatSoundEvent.BeamFire -> soundBank.beamFireBuf
+            CombatSoundEvent.BeamFireLong -> soundBank.beamFireLongBuf
+            CombatSoundEvent.PlayerHurt -> soundBank.hurtBuf
+            CombatSoundEvent.DodgeWhoosh -> soundBank.dodgeBuf
+            CombatSoundEvent.JumpWhoosh -> soundBank.jumpBuf
+            CombatSoundEvent.Phase2Roar -> soundBank.phase2Buf
         }
 
-        executor.execute {
-            playPcmBuffer(pcm)
+        try {
+            executor.execute {
+                playPcmBuffer(pcm)
+            }
+        } catch (_: Throwable) {
+            // Ignore rejected execution during shutdown
         }
     }
 
     private fun playPcmBuffer(samples: ShortArray) {
+        if (released) return
         activeTracks.incrementAndGet()
         var track: AudioTrack? = null
         try {
@@ -138,105 +186,147 @@ class CombatSoundEngine {
     }
 
     fun release() {
+        released = true
         executor.shutdownNow()
     }
 
     /**
-     * Fast, sharp metallic katana swing combining a snappy air-cut with bright ringing steel harmonics.
+     * Realistic forged katana air-cut ("tachikaze") + cold steel edge sheen:
+     * Uses resonant 2-pole bandpass air shear (no synth whistle) paired with brief cold-steel friction rasp.
      */
-    private fun synthesizeMetallicSwing(
+    private fun synthesizeRealisticSteelSwing(
+        rng: Random,
         durationSec: Float,
         whooshStart: Float,
         whooshEnd: Float,
-        ringFreqs: FloatArray,
+        edgeBaseFreq: Float,
         vol: Float
     ): ShortArray {
         val count = (sampleRate * durationSec).toInt()
         val out = ShortArray(count)
-        var lp = 0f
-        var prevNoise = 0f
+        var bpLow = 0.0
+        var bpBand = 0.0
+        var prevNoise = 0.0
         for (i in 0 until count) {
             val t = i.toFloat() / sampleRate
             val p = i.toFloat() / count
-            val airEnv = sin(p * PI).toFloat()
-            val ringEnv = exp(-t * 28.0) * (1.0 - exp(-t * 520.0))
+            // Sharp whip acceleration envelope matching Keskin İvme swing
+            val airEnv = (sin(p * PI) * (0.45 + 0.55 * p)).coerceIn(0.0, 1.0)
+            val edgeEnv = exp(-t * 36.0) * (1.0 - exp(-t * 850.0))
 
-            // High-passed crisp blade air whistle
-            val rawNoise = rng.nextFloat() * 2f - 1f
-            val hp = rawNoise - prevNoise * 0.68f
+            // Resonant state-variable bandpass aerodynamic blade shear (hi / fuller whistle)
+            val rawNoise = (rng.nextFloat() * 2f - 1f).toDouble()
+            val hp = rawNoise - prevNoise * 0.78
             prevNoise = rawNoise
-            val freq = whooshStart + (whooshEnd - whooshStart) * p
-            val alpha = (freq / sampleRate).coerceIn(0.03f, 0.75f)
-            lp += alpha * (hp - lp)
+            val centerFreq = whooshStart + (whooshEnd - whooshStart) * (p * p)
+            val fCoeff = (2.0 * sin(PI * centerFreq / sampleRate)).coerceIn(0.02, 0.92)
+            val qDamp = 0.42
+            val high = hp - bpLow - qDamp * bpBand
+            bpBand += fCoeff * high
+            bpLow += fCoeff * bpBand
 
-            // Fast metallic sheen & sword-edge zing
-            var steel = 0.0
-            for (k in ringFreqs.indices) {
-                val f = ringFreqs[k] * (1.0 - 0.09 * p)
-                steel += sin(2.0 * PI * f * t) * (1.0 / (k * 0.85 + 1.0))
-            }
-            val s = (lp * airEnv * 0.55 + steel * ringEnv * 0.34) * vol
-            out[i] = (s.coerceIn(-1.0, 1.0) * Short.MAX_VALUE).toInt().toShort()
+            // Hard cold-steel edge shimmer (inharmonic FM micro-rasp, brief & realistic)
+            val fmMod = sin(2.0 * PI * (edgeBaseFreq * 1.73) * t) * (1.6 * exp(-t * 48.0))
+            val steelEdge = (
+                sin(2.0 * PI * edgeBaseFreq * t + fmMod) * 0.45 +
+                    sin(2.0 * PI * (edgeBaseFreq * 1.63) * t) * 0.30
+                ) * edgeEnv
+
+            val raw = (bpBand * airEnv * 1.15 + hp * airEnv * 0.28 + steelEdge * 0.26) * vol
+            val shaped = (raw / (1.0 + kotlin.math.abs(raw) * 0.35)).coerceIn(-1.0, 1.0)
+            out[i] = (shaped * Short.MAX_VALUE).toInt().toShort()
         }
         return out
     }
 
     /**
-     * Deeply satisfying multi-layered steel-on-steel parry clang:
-     * 1. Weighty low-end impact punch (0..22ms)
-     * 2. Sharp metallic edge-clack spark transient (0..10ms)
-     * 3. Singing inharmonic tempered-katana bell partials with natural beating resonance
+     * Realistic, hard, heavy forged-steel katana parry clash:
+     * 1. Ultra-sharp steel-on-steel collision crack (0..9ms broadband impulse + hard saturation)
+     * 2. Tempered blade-edge metallic scrape / grind (6..55ms band-passed friction rasp)
+     * 3. FM-impact-excited Euler-Bernoulli inharmonic steel-bar eigenmodes (raw forged steel, not a soft bell)
+     * 4. Solid physical handle/tsuba shock punch for tactile impact weight
      */
-    private fun synthesizeParryClang(
+    private fun synthesizeHardSteelClang(
+        rng: Random,
         pitchMul: Float,
         durationSec: Float,
         isRapid: Boolean
     ): ShortArray {
         val count = (sampleRate * durationSec).toInt()
         val out = ShortArray(count)
-        val modalFreqs = floatArrayOf(1120f, 2145f, 3190f, 4460f, 6120f, 8040f, 10200f)
-        val modalAmps = floatArrayOf(0.46f, 0.42f, 0.34f, 0.28f, 0.22f, 0.16f, 0.11f)
-        val baseDecay = if (isRapid) 22.0 else 9.8
+        // Stretched non-integer forged-steel blade eigenmodes
+        val modalFreqs = floatArrayOf(1385f, 2190f, 3210f, 4430f, 5940f, 7790f, 9950f)
+        val modalAmps = floatArrayOf(0.42f, 0.46f, 0.38f, 0.32f, 0.26f, 0.20f, 0.14f)
+        val baseDecay = if (isRapid) 24.0 else 11.2
+        val dt = 1.0 / sampleRate
+        val modeCount = modalFreqs.size
+        val modeEnvs = DoubleArray(modeCount) { 1.0 }
+        val modeDecays = DoubleArray(modeCount) { k -> exp(-dt * baseDecay * (1.0 + k * 0.34)) }
+        val modeOmegas = DoubleArray(modeCount) { k -> 2.0 * PI * modalFreqs[k] * pitchMul }
+        val modeDetuneOmegas = DoubleArray(modeCount) { k ->
+            val detune = if (k % 2 == 0) 9.5 else -8.0
+            2.0 * PI * (modalFreqs[k] * pitchMul + detune)
+        }
+
         var punchPhase = 0.0
-        var prevNoise = 0f
+        var prevNoise = 0.0
+        var scrapeBand = 0.0
+        var scrapeLow = 0.0
+        var fmEnv = if (isRapid) 2.1 else 3.1
+        val fmDecay = exp(-dt * 95.0)
+        val fmOmega = 2.0 * PI * (2860.0 * pitchMul)
 
         for (i in 0 until count) {
-            val t = i.toFloat() / sampleRate
-            // Weighty chest-thump punch so every block feels solid & decisive
-            val punchFreq = 178.0 * exp(-t * 55.0) + 68.0
-            punchPhase += 2.0 * PI * punchFreq / sampleRate
-            val punch = sin(punchPhase) * exp(-t * 62.0) * (if (isRapid) 0.34 else 0.54)
+            val t = i * dt
 
-            // Razor-sharp metallic edge clack transient
-            val rawNoise = rng.nextFloat() * 2f - 1f
-            val hpNoise = rawNoise - prevNoise * 0.85f
+            // 1. Tight mechanical steel-collision shock thud
+            val punchFreq = 225.0 * exp(-t * 75.0) + 78.0
+            punchPhase += 2.0 * PI * punchFreq * dt
+            val punch = sin(punchPhase) * exp(-t * 78.0) * (if (isRapid) 0.36 else 0.56)
+
+            // 2. Razor-hard broadband steel-edge impact crack + sliding blade scrape
+            val rawNoise = (rng.nextFloat() * 2f - 1f).toDouble()
+            val hpNoise = rawNoise - prevNoise * 0.88
             prevNoise = rawNoise
-            val clack = if (t < 0.014f) {
-                hpNoise * exp(-t * 210.0) * 0.85
+
+            val crack = if (t < 0.011) {
+                val burst = hpNoise * exp(-t * 280.0)
+                // Hard steel transient crunch via asymmetric clipping
+                (burst * 2.4).coerceIn(-1.0, 1.0) * 0.72
             } else {
                 0.0
             }
 
-            // Resonant tempered-steel katana shimmer with beating pairs
+            // Band-passed blade-on-blade scraping rasp (3.4 kHz -> 5.2 kHz)
+            val scrapeFreq = (3400.0 + 1800.0 * (1.0 - exp(-t * 35.0))) * pitchMul.coerceAtMost(1.35f)
+            val sf = (2.0 * sin(PI * (scrapeFreq / sampleRate).coerceAtMost(0.42))).coerceIn(0.05, 0.92)
+            val sh = hpNoise - scrapeLow - 0.32 * scrapeBand
+            scrapeBand += sf * sh
+            scrapeLow += sf * scrapeBand
+            val scrapeEnv = exp(-t * (if (isRapid) 45.0 else 28.0)) * (1.0 - exp(-t * 600.0))
+            val scrape = scrapeBand * scrapeEnv * (if (isRapid) 0.30 else 0.42)
+
+            // 3. FM-excited forged-steel inharmonic ring (gives authentic hard metallic bite!)
+            val fmOsc = sin(fmOmega * t) * fmEnv
+            fmEnv *= fmDecay
             var ring = 0.0
-            for (k in modalFreqs.indices) {
-                val f = modalFreqs[k] * pitchMul
-                val modeDecay = baseDecay * (1.0 + k * 0.36)
-                val env = exp(-t * modeDecay)
-                val detune = if (k % 2 == 0) 6.5 else -5.5
-                val osc = sin(2.0 * PI * f * t) * 0.68 + sin(2.0 * PI * (f + detune) * t) * 0.32
+            for (k in 0 until modeCount) {
+                val env = modeEnvs[k]
+                modeEnvs[k] = env * modeDecays[k]
+                val phase = modeOmegas[k] * t + (if (k <= 3) fmOsc else 0.0)
+                val osc = sin(phase) * 0.64 + sin(modeDetuneOmegas[k] * t) * 0.36
                 ring += osc * modalAmps[k] * env
             }
 
-            // Slight harmonic saturation for crisp cinema-grade steel bite
-            val raw = (punch + clack + ring * 0.56) * 0.95
-            val shaped = (raw / (1.0 + kotlin.math.abs(raw) * 0.28)).coerceIn(-1.0, 1.0)
-            out[i] = (shaped * Short.MAX_VALUE * 0.92).toInt().toShort()
+            val raw = (punch + crack + scrape + ring * 0.60) * 1.05
+            // Hard metallic limiter for crisp, weighty forged-steel snap
+            val shaped = (raw / (1.0 + kotlin.math.abs(raw) * 0.36)).coerceIn(-1.0, 1.0)
+            out[i] = (shaped * Short.MAX_VALUE * 0.94).toInt().toShort()
         }
         return out
     }
 
-    private fun synthesizeFrenzyStart(): ShortArray {
+    private fun synthesizeFrenzyStart(rng: Random): ShortArray {
         val count = (sampleRate * 0.78f).toInt()
         val out = ShortArray(count)
         var phase = 0.0
@@ -255,7 +345,7 @@ class CombatSoundEngine {
         return out
     }
 
-    private fun synthesizeWhoosh(durationSec: Float, startFreq: Float, endFreq: Float, vol: Float): ShortArray {
+    private fun synthesizeWhoosh(rng: Random, durationSec: Float, startFreq: Float, endFreq: Float, vol: Float): ShortArray {
         val count = (sampleRate * durationSec).toInt()
         val out = ShortArray(count)
         var lp = 0f
@@ -271,25 +361,37 @@ class CombatSoundEngine {
         return out
     }
 
-    private fun synthesizeSteelHit(durationSec: Float, vol: Float): ShortArray {
+    private fun synthesizeRealisticSteelHit(rng: Random, durationSec: Float, vol: Float): ShortArray {
         val count = (sampleRate * durationSec).toInt()
         val out = ShortArray(count)
-        var prevNoise = 0f
+        var prevNoise = 0.0
+        var bodyPhase = 0.0
         for (i in 0 until count) {
             val t = i.toFloat() / sampleRate
-            val cutEnv = exp(-t * 26.0)
-            val ringEnv = exp(-t * 20.0)
-            val body = sin(2.0 * PI * (260.0 - t * 820.0).coerceAtLeast(65.0) * t) * 0.45 * cutEnv
-            val steelRing = (
-                sin(2.0 * PI * 2640.0 * t) * 0.34 +
-                    sin(2.0 * PI * 4380.0 * t) * 0.26 +
-                    sin(2.0 * PI * 6820.0 * t) * 0.18
+            val cutEnv = exp(-t * 30.0)
+            val ringEnv = exp(-t * 24.0)
+
+            // Crisp heavy impact punch into armor/flesh
+            val bFreq = 210.0 * exp(-t * 48.0) + 58.0
+            bodyPhase += 2.0 * PI * bFreq / sampleRate
+            val body = sin(bodyPhase) * 0.54 * cutEnv
+
+            // Sharp FM steel-cleave edge bite (cold forged iron slicing through)
+            val fm = sin(2.0 * PI * 3140.0 * t) * (2.2 * exp(-t * 110.0))
+            val steelSlice = (
+                sin(2.0 * PI * 2480.0 * t + fm) * 0.34 +
+                    sin(2.0 * PI * 4760.0 * t) * 0.24 +
+                    sin(2.0 * PI * 7420.0 * t) * 0.16
                 ) * ringEnv
-            val rawNoise = rng.nextFloat() * 2f - 1f
-            val slice = (rawNoise - prevNoise * 0.6f) * 0.48 * cutEnv
+
+            // Visceral broadband blade-rip crunch
+            val rawNoise = (rng.nextFloat() * 2f - 1f).toDouble()
+            val sliceNoise = (rawNoise - prevNoise * 0.72) * 0.62 * exp(-t * 38.0)
             prevNoise = rawNoise
-            val s = (body + steelRing + slice) * vol
-            out[i] = (s.coerceIn(-1.0, 1.0) * Short.MAX_VALUE).toInt().toShort()
+
+            val raw = (body + steelSlice + sliceNoise) * vol * 1.1
+            val shaped = (raw / (1.0 + kotlin.math.abs(raw) * 0.34)).coerceIn(-1.0, 1.0)
+            out[i] = (shaped * Short.MAX_VALUE).toInt().toShort()
         }
         return out
     }
@@ -325,7 +427,7 @@ class CombatSoundEngine {
         return out
     }
 
-    private fun synthesizeSlowMoFinisher(): ShortArray {
+    private fun synthesizeSlowMoFinisher(rng: Random): ShortArray {
         val count = (sampleRate * 0.50f).toInt()
         val out = ShortArray(count)
         var phase = 0.0
@@ -346,25 +448,43 @@ class CombatSoundEngine {
     }
 
     /**
-     * Eerie, weighty ominous bronze-steel dread chime for heavy Unblockable thrusts.
+     * Sekiro-inspired chilling Peril Kanji「危」sound:
+     * Deep ominous taiko/iron sub-boom + harsh metallic blade draw rasp + eerie tritone dread chime.
      */
-    private fun synthesizeDangerBell(): ShortArray {
-        val count = (sampleRate * 0.58f).toInt()
+    private fun synthesizeDangerBell(rng: Random): ShortArray {
+        val count = (sampleRate * 0.64f).toInt()
         val out = ShortArray(count)
+        var subPhase = 0.0
+        var prevNoise = 0.0
         for (i in 0 until count) {
             val t = i.toFloat() / sampleRate
-            val env = exp(-t * 4.0)
-            val sub = sin(2.0 * PI * 146.0 * t) * 0.42
-            val dissonant = sin(2.0 * PI * 587.0 * t) * 0.36 +
-                sin(2.0 * PI * 622.0 * t) * 0.34 + // eerie minor-second horror tension
-                sin(2.0 * PI * 1760.0 * t) * exp(-t * 7.5) * 0.22
-            val s = (sub + dissonant) * env * 0.74
-            out[i] = (s.coerceIn(-1.0, 1.0) * Short.MAX_VALUE).toInt().toShort()
+            val env = exp(-t * 3.8)
+            val subFreq = 128.0 * exp(-t * 6.0) + 64.0
+            subPhase += 2.0 * PI * subFreq / sampleRate
+            val sub = sin(subPhase) * exp(-t * 5.2) * 0.52
+
+            // Harsh dark metallic draw scrape
+            val rawNoise = (rng.nextFloat() * 2f - 1f).toDouble()
+            val rasp = (rawNoise - prevNoise * 0.85) * exp(-t * 14.0) * 0.32
+            prevNoise = rawNoise
+
+            // Chilling iron peril gong (dissonant tritone + minor second shimmer)
+            val fm = sin(2.0 * PI * 1490.0 * t) * (1.8 * exp(-t * 45.0))
+            val dissonant = (
+                sin(2.0 * PI * 524.0 * t + fm) * 0.36 +
+                    sin(2.0 * PI * 555.0 * t) * 0.32 +
+                    sin(2.0 * PI * 742.0 * t) * 0.24 +
+                    sin(2.0 * PI * 2210.0 * t) * exp(-t * 9.0) * 0.20
+                ) * env
+
+            val raw = (sub + rasp + dissonant) * 0.86
+            val shaped = (raw / (1.0 + kotlin.math.abs(raw) * 0.30)).coerceIn(-1.0, 1.0)
+            out[i] = (shaped * Short.MAX_VALUE).toInt().toShort()
         }
         return out
     }
 
-    private fun synthesizeShockwaveSlam(): ShortArray {
+    private fun synthesizeShockwaveSlam(rng: Random): ShortArray {
         val count = (sampleRate * 0.44f).toInt()
         val out = ShortArray(count)
         var phase = 0.0
@@ -394,7 +514,7 @@ class CombatSoundEngine {
         return out
     }
 
-    private fun synthesizeBeamFire(durationSec: Float): ShortArray {
+    private fun synthesizeBeamFire(rng: Random, durationSec: Float): ShortArray {
         val count = (sampleRate * durationSec).toInt()
         val out = ShortArray(count)
         for (i in 0 until count) {
@@ -412,7 +532,7 @@ class CombatSoundEngine {
         return out
     }
 
-    private fun synthesizeHurt(): ShortArray {
+    private fun synthesizeHurt(rng: Random): ShortArray {
         val count = (sampleRate * 0.24f).toInt()
         val out = ShortArray(count)
         for (i in 0 until count) {
@@ -426,7 +546,7 @@ class CombatSoundEngine {
         return out
     }
 
-    private fun synthesizePhase2Roar(): ShortArray {
+    private fun synthesizePhase2Roar(rng: Random): ShortArray {
         val count = (sampleRate * 0.62f).toInt()
         val out = ShortArray(count)
         var phase = 0.0

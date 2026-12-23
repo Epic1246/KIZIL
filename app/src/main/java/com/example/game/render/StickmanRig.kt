@@ -291,37 +291,44 @@ object StickmanRig {
             }
             PlayerAction.ATTACK_1, PlayerAction.AIR_SLASH -> {
                 val wind = idle.copy(
-                    torsoLeanDeg = -6f,
-                    frontShoulderDeg = 135f,
+                    torsoLeanDeg = -10f,
+                    frontShoulderDeg = 136f,
                     frontElbowDeg = 160f,
-                    swordAngleDeg = 172f
+                    swordAngleDeg = 174f,
+                    swordHeldByTwoHands = true
                 )
                 val strike = idle.copy(
-                    hipOffsetX = 14f,
+                    hipOffsetX = 16f,
                     hipHeight = 76f,
                     torsoLeanDeg = 28f,
-                    frontShoulderDeg = -18f,
-                    frontElbowDeg = -12f,
+                    frontShoulderDeg = -20f,
+                    frontElbowDeg = -14f,
                     backShoulderDeg = -150f,
                     backElbowDeg = -120f,
                     frontHipDeg = -46f,
                     frontKneeDeg = -96f,
                     backHipDeg = -136f,
                     backKneeDeg = -142f,
-                    swordAngleDeg = -32f
+                    swordAngleDeg = -34f
                 )
+                val windFrac = CombatEngine.HERO_WINDUP_FRAC
+                val endFrac = CombatEngine.HERO_SWING_END_FRAC
                 when {
-                    t < 0.30f -> lerpPose(idle, wind, easeOutCubic(t / 0.30f))
-                    t < 0.65f -> lerpPose(wind, strike, easeOutCubic((t - 0.30f) / 0.35f))
-                    else -> lerpPose(strike, idle, easeInOutCubic((t - 0.65f) / 0.35f))
+                    t < windFrac -> lerpPose(idle, wind, easeOutCubic(t / windFrac))
+                    t < endFrac -> {
+                        val s = CombatEngine.heroSwingNorm(t)
+                        val curved = s * s * s // Exact same Keskin İvme whip as Boss!
+                        lerpPose(wind, strike, curved)
+                    }
+                    else -> lerpPose(strike, idle, easeInOutCubic((t - endFrac) / (1f - endFrac)))
                 }
             }
             PlayerAction.ATTACK_2 -> {
                 val wind = idle.copy(
                     torsoLeanDeg = 18f,
-                    frontShoulderDeg = -55f,
-                    frontElbowDeg = -70f,
-                    swordAngleDeg = -110f
+                    frontShoulderDeg = -58f,
+                    frontElbowDeg = -72f,
+                    swordAngleDeg = -114f
                 )
                 val strike = idle.copy(
                     hipOffsetX = 16f,
@@ -335,19 +342,25 @@ object StickmanRig {
                     backKneeDeg = -140f,
                     swordAngleDeg = 76f
                 )
+                val windFrac = CombatEngine.HERO_WINDUP_FRAC
+                val endFrac = CombatEngine.HERO_SWING_END_FRAC
                 when {
-                    t < 0.28f -> lerpPose(idle, wind, easeOutCubic(t / 0.28f))
-                    t < 0.66f -> lerpPose(wind, strike, easeOutCubic((t - 0.28f) / 0.38f))
-                    else -> lerpPose(strike, idle, easeInOutCubic((t - 0.66f) / 0.34f))
+                    t < windFrac -> lerpPose(idle, wind, easeOutCubic(t / windFrac))
+                    t < endFrac -> {
+                        val s = CombatEngine.heroSwingNorm(t)
+                        val curved = s * s * s
+                        lerpPose(wind, strike, curved)
+                    }
+                    else -> lerpPose(strike, idle, easeInOutCubic((t - endFrac) / (1f - endFrac)))
                 }
             }
             PlayerAction.ATTACK_3 -> {
                 val wind = idle.copy(
                     hipHeight = 74f,
-                    torsoLeanDeg = -14f,
-                    frontShoulderDeg = 118f,
-                    frontElbowDeg = 148f,
-                    swordAngleDeg = 168f,
+                    torsoLeanDeg = -16f,
+                    frontShoulderDeg = 122f,
+                    frontElbowDeg = 152f,
+                    swordAngleDeg = 170f,
                     swordHeldByTwoHands = true
                 )
                 val strike = idle.copy(
@@ -360,13 +373,19 @@ object StickmanRig {
                     frontKneeDeg = -98f,
                     backHipDeg = -144f,
                     backKneeDeg = -152f,
-                    swordAngleDeg = -40f,
+                    swordAngleDeg = -42f,
                     swordHeldByTwoHands = true
                 )
+                val windFrac = CombatEngine.HERO_WINDUP_FRAC
+                val endFrac = CombatEngine.HERO_SWING_END_FRAC
                 when {
-                    t < 0.32f -> lerpPose(idle, wind, easeOutCubic(t / 0.32f))
-                    t < 0.64f -> lerpPose(wind, strike, easeOutCubic((t - 0.32f) / 0.32f))
-                    else -> lerpPose(strike, idle, easeInOutCubic((t - 0.64f) / 0.36f))
+                    t < windFrac -> lerpPose(idle, wind, easeOutCubic(t / windFrac))
+                    t < endFrac -> {
+                        val s = CombatEngine.heroSwingNorm(t)
+                        val curved = s * s * s
+                        lerpPose(wind, strike, curved)
+                    }
+                    else -> lerpPose(strike, idle, easeInOutCubic((t - endFrac) / (1f - endFrac)))
                 }
             }
             PlayerAction.SLOWMO_COUNTER -> {
@@ -487,42 +506,54 @@ object StickmanRig {
             BossAction.FRENZY_99 -> computeBossFrenzyPose(boss, idle, worldTime, preset)
 
             BossAction.UNBLOCKABLE_THRUST -> {
+                // Straight two-handed overhead guillotine execution cleave (must dodge Left/Right!)
                 val windup = CombatEngine.unblockableWindupSec(boss.phase)
-                val lungeEnd = windup + CombatEngine.UNBLOCKABLE_LUNGE_DUR_SEC
+                val smashEnd = windup + CombatEngine.UNBLOCKABLE_LUNGE_DUR_SEC
                 val t = boss.actionTimer
-                val tension = if (t < windup && t > windup * 0.45f) sin(worldTime * 54f) * 2.2f else 0f
-                val coil = idle.copy(
-                    hipOffsetX = -24f + tension * 0.4f,
-                    hipHeight = 74f,
-                    torsoLeanDeg = 32f + tension * 0.5f,
-                    frontShoulderDeg = -142f + tension,
-                    frontElbowDeg = -128f,
-                    backShoulderDeg = -32f,
-                    backElbowDeg = 18f,
-                    frontHipDeg = -44f,
-                    frontKneeDeg = -106f,
-                    backHipDeg = -140f,
-                    backKneeDeg = -150f,
-                    swordAngleDeg = -174f + tension * 0.7f
+                val tension = if (t < windup && t > windup * 0.42f) sin(worldTime * 56f) * 2.4f else 0f
+                val overheadRaise = idle.copy(
+                    hipOffsetX = -10f + tension * 0.35f,
+                    hipHeight = 96f,
+                    torsoLeanDeg = -18f + tension * 0.45f,
+                    headTiltDeg = 6f,
+                    frontShoulderDeg = 130f + tension,
+                    frontElbowDeg = 122f,
+                    backShoulderDeg = 124f,
+                    backElbowDeg = 114f,
+                    frontHipDeg = -58f,
+                    frontKneeDeg = -94f,
+                    backHipDeg = -124f,
+                    backKneeDeg = -134f,
+                    swordAngleDeg = 116f + tension * 0.6f,
+                    swordHeldByTwoHands = true
                 )
-                val thrust = idle.copy(
-                    hipOffsetX = 30f,
-                    hipHeight = 78f,
-                    torsoLeanDeg = 44f,
-                    frontShoulderDeg = 6f,
-                    frontElbowDeg = 2f,
-                    backShoulderDeg = -155f,
-                    backElbowDeg = -165f,
-                    frontHipDeg = -32f,
-                    frontKneeDeg = -96f,
-                    backHipDeg = -152f,
-                    backKneeDeg = -158f,
-                    swordAngleDeg = 0f
+                val verticalSmash = idle.copy(
+                    hipOffsetX = 24f,
+                    hipHeight = 64f,
+                    torsoLeanDeg = 42f,
+                    headTiltDeg = -12f,
+                    frontShoulderDeg = -54f,
+                    frontElbowDeg = -64f,
+                    backShoulderDeg = -62f,
+                    backElbowDeg = -70f,
+                    frontHipDeg = -34f,
+                    frontKneeDeg = -106f,
+                    backHipDeg = -146f,
+                    backKneeDeg = -154f,
+                    swordAngleDeg = -58f,
+                    swordHeldByTwoHands = true
                 )
                 when {
-                    t < windup -> lerpPose(idle, coil, easeOutCubic((t / (windup * 0.78f)).coerceIn(0f, 1f)))
-                    t < lungeEnd -> lerpPose(coil, thrust, easeOutCubic(((t - windup) / 0.16f).coerceIn(0f, 1f)))
-                    else -> lerpPose(thrust, idle, easeInOutCubic(((t - lungeEnd) / 0.48f).coerceIn(0f, 1f)))
+                    t < windup -> lerpPose(idle, overheadRaise, easeOutCubic((t / (windup * 0.72f)).coerceIn(0f, 1f)))
+                    t < smashEnd -> {
+                        val s = ((t - windup) / CombatEngine.UNBLOCKABLE_LUNGE_DUR_SEC).coerceIn(0f, 1f)
+                        val curved = preset.applyCurve(s)
+                        lerpPose(overheadRaise, verticalSmash, curved)
+                    }
+                    else -> {
+                        val recT = ((t - smashEnd - 0.14f) / 0.28f).coerceIn(0f, 1f)
+                        lerpPose(verticalSmash, idle, easeInOutCubic(recT))
+                    }
                 }
             }
 

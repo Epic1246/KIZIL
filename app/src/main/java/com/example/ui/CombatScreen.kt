@@ -49,6 +49,8 @@ import com.example.game.model.CombatSnapshot
 import com.example.game.model.ScreenMode
 import com.example.game.render.ArenaRenderer.renderArena
 import com.example.ui.theme.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -61,11 +63,13 @@ fun CombatScreen(
     val snapshot by viewModel.snapshot.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
-    val backdropBitmap: ImageBitmap? = remember(context) {
-        runCatching {
-            BitmapFactory.decodeResource(context.resources, R.drawable.img_sunset_arena_bg_1798035507454)
-                ?.asImageBitmap()
-        }.getOrNull()
+    val backdropBitmap: ImageBitmap? by produceState<ImageBitmap?>(initialValue = null, key1 = context) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                BitmapFactory.decodeResource(context.resources, R.drawable.img_sunset_arena_bg_1798035507454)
+                    ?.asImageBitmap()
+            }.getOrNull()
+        }
     }
 
     // 60+ FPS frame-synced combat loop
@@ -459,27 +463,13 @@ private fun CombatHudOverlay(
             }
         }
 
-        // EERIE UNBLOCKABLE THRUST WARNING TYPOGRAPHY (positioned high, clear of fighters)
-        if (snapshot.boss.action == BossAction.UNBLOCKABLE_THRUST &&
-            snapshot.boss.dangerWarningAlpha > 0.05f &&
-            snapshot.screenMode == ScreenMode.PLAYING
-        ) {
-            UnblockableDreadBanner(
-                worldTime = snapshot.worldTime,
-                dangerAlpha = snapshot.boss.dangerWarningAlpha,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = 6.dp)
-            )
-        }
-
-        // TERRIFYING 99-HIT FRENZY TYPOGRAPHY OVERLAY (Near-Death Phase II Climax — elevated clear of characters)
+        // TERRIFYING 99-HIT FRENZY TYPOGRAPHY OVERLAY — BIGGER & ON THE RIGHT SIDE so center sword swings stay 100% clear!
         if (snapshot.boss.action == BossAction.FRENZY_99 && snapshot.screenMode == ScreenMode.PLAYING) {
             Frenzy99TerrorOverlay(
                 snapshot = snapshot,
                 modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = 0.dp)
+                    .align(Alignment.CenterEnd)
+                    .padding(end = 6.dp, top = 28.dp)
             )
         }
 
@@ -567,78 +557,6 @@ private fun Phase2Banner() {
 }
 
 @Composable
-private fun UnblockableDreadBanner(
-    worldTime: Float,
-    dangerAlpha: Float,
-    modifier: Modifier = Modifier
-) {
-    val alpha = dangerAlpha.coerceIn(0f, 1f)
-    val shiverX = (sin(worldTime * 44f) * 2.2f * alpha).roundToInt()
-    val shiverY = (cos(worldTime * 53f) * 1.1f * alpha).roundToInt()
-    val ghostDrift = (sin(worldTime * 29f) * 3.0f).roundToInt()
-    val title = stringResource(R.string.unblockable_dread_title)
-
-    Column(
-        modifier = modifier
-            .testTag("unblockable_dread_banner")
-            .alpha(alpha)
-            .offset { IntOffset(shiverX, shiverY) }
-            .background(
-                Brush.horizontalGradient(
-                    listOf(
-                        Color.Transparent,
-                        Color(0xFF170206).copy(alpha = 0.78f),
-                        Color(0xFF33030B).copy(alpha = 0.88f),
-                        Color(0xFF170206).copy(alpha = 0.78f),
-                        Color.Transparent
-                    )
-                )
-            )
-            .padding(horizontal = 28.dp, vertical = 5.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            // Subtle ghostly crimson chromatic echo behind title
-            Text(
-                text = title,
-                style = MaterialTheme.typography.headlineSmall.copy(
-                    fontFamily = CinzelFontFamily,
-                    fontSize = 23.sp,
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = 6.5.sp
-                ),
-                color = Color(0xFF8A0016).copy(alpha = 0.72f),
-                modifier = Modifier.offset { IntOffset(ghostDrift, 2) }
-            )
-            Text(
-                text = title,
-                style = MaterialTheme.typography.headlineSmall.copy(
-                    fontFamily = CinzelFontFamily,
-                    fontSize = 23.sp,
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = 6.5.sp,
-                    shadow = Shadow(
-                        color = Color(0xFFFF1434),
-                        offset = Offset(0f, 0f),
-                        blurRadius = 14f
-                    )
-                ),
-                color = Color(0xFFFFD6DC)
-            )
-        }
-        Text(
-            text = stringResource(R.string.unblockable_dread_subtitle),
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontFamily = CinzelFontFamily,
-                letterSpacing = 3.2.sp,
-                fontWeight = FontWeight.Bold
-            ),
-            color = UnblockableRed.copy(alpha = 0.94f)
-        )
-    }
-}
-
-@Composable
 private fun Frenzy99TerrorOverlay(
     snapshot: CombatSnapshot,
     modifier: Modifier = Modifier
@@ -646,93 +564,116 @@ private fun Frenzy99TerrorOverlay(
     val boss = snapshot.boss
     val t = snapshot.worldTime
     val progress = if (boss.frenzyIntroActive) 0f else (boss.frenzyHitIndex.toFloat() / boss.frenzyTotalHits.toFloat()).coerceIn(0f, 1f)
-    val shakeAmp = if (boss.frenzyIntroActive) 5.5f else (2.2f + progress * 6.5f)
+    val shakeAmp = if (boss.frenzyIntroActive) 6.5f else (2.8f + progress * 7.5f)
     val shakeX = (sin(t * 92f) * shakeAmp).roundToInt()
-    val shakeY = (cos(t * 118f) * shakeAmp * 0.45f).roundToInt()
-    val ghostShiftX = (sin(t * 67f) * (3.5f + progress * 4.5f)).roundToInt()
+    val shakeY = (cos(t * 118f) * shakeAmp * 0.60f).roundToInt()
+    val ghostShiftX = (sin(t * 67f) * (4.0f + progress * 5.0f)).roundToInt()
 
-    val countText = if (boss.frenzyIntroActive) {
-        "99 VURUŞ"
+    val primaryNum = if (boss.frenzyIntroActive) {
+        "99"
     } else {
-        "${min(boss.frenzyHitIndex + 1, boss.frenzyTotalHits)} / ${boss.frenzyTotalHits}"
+        "${min(boss.frenzyHitIndex + 1, boss.frenzyTotalHits)}"
     }
+    val secondaryTag = if (boss.frenzyIntroActive) "VURUŞ" else "/ ${boss.frenzyTotalHits}"
 
     val urgencyText = when {
-        boss.frenzyIntroActive -> stringResource(R.string.frenzy_99_subtitle_intro)
-        boss.frenzyCurrentStrikeDur < 0.16f -> "DURMA!! PARMAĞINLA SPAMLA!!"
-        boss.frenzyCurrentStrikeDur < 0.28f -> "HIZLANIYOR — BLOĞU BIRAKMA!"
+        boss.frenzyIntroActive -> "HAZIRLAN!!"
+        boss.frenzyCurrentStrikeDur < 0.16f -> "DURMA!! SPAMLA!!"
+        boss.frenzyCurrentStrikeDur < 0.28f -> "HIZLANIYOR!"
         else -> "RİTMİ YAKALA..."
     }
 
     Column(
         modifier = modifier
             .testTag("frenzy_99_terror_overlay")
-            .offset { IntOffset(shakeX, shakeY - 6) }
+            .offset { IntOffset(shakeX, shakeY) }
             .background(
                 Brush.horizontalGradient(
                     listOf(
                         Color.Transparent,
-                        Color(0xFF1A0206).copy(alpha = 0.80f),
-                        Color(0xFF3A030B).copy(alpha = 0.88f),
-                        Color(0xFF1A0206).copy(alpha = 0.80f),
-                        Color.Transparent
+                        Color(0xFF1D0206).copy(alpha = 0.72f),
+                        Color(0xFF3E030C).copy(alpha = 0.88f)
                     )
-                )
+                ),
+                RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp)
             )
-            .padding(horizontal = 32.dp, vertical = 2.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .padding(start = 24.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+        horizontalAlignment = Alignment.End
     ) {
         Text(
             text = stringResource(R.string.frenzy_99_title),
             style = MaterialTheme.typography.labelLarge.copy(
                 fontFamily = CinzelFontFamily,
-                letterSpacing = 5.5.sp,
-                fontWeight = FontWeight.Black,
-                lineHeight = 16.sp
+                fontSize = 14.sp,
+                letterSpacing = 4.5.sp,
+                fontWeight = FontWeight.Black
             ),
             color = UnblockableRed
         )
 
-        // Layered horror chromatic-aberration / double-offset typography (full size preserved, elevated above characters)
-        Box(contentAlignment = Alignment.Center) {
+        // GIANT layered horror chromatic-aberration numerals on the RIGHT side (zero obstruction of center duel!)
+        Row(
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Box(contentAlignment = Alignment.CenterEnd) {
+                Text(
+                    text = primaryNum,
+                    style = MaterialTheme.typography.displayLarge.copy(
+                        fontFamily = CinzelFontFamily,
+                        fontSize = 84.sp,
+                        lineHeight = 80.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 2.sp
+                    ),
+                    color = UnblockableRed.copy(alpha = 0.62f),
+                    modifier = Modifier.offset { IntOffset(ghostShiftX, 3) }
+                )
+                Text(
+                    text = primaryNum,
+                    style = MaterialTheme.typography.displayLarge.copy(
+                        fontFamily = CinzelFontFamily,
+                        fontSize = 84.sp,
+                        lineHeight = 80.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 2.sp,
+                        shadow = Shadow(
+                            color = Color(0xFFFF0024),
+                            offset = Offset(0f, 0f),
+                            blurRadius = 22f
+                        )
+                    ),
+                    color = Color(0xFFFFEAED)
+                )
+            }
             Text(
-                text = countText,
-                style = MaterialTheme.typography.displayLarge.copy(
+                text = secondaryTag,
+                style = MaterialTheme.typography.headlineSmall.copy(
                     fontFamily = CinzelFontFamily,
-                    fontSize = if (boss.frenzyIntroActive) 50.sp else 56.sp,
-                    lineHeight = if (boss.frenzyIntroActive) 50.sp else 54.sp,
+                    fontSize = if (boss.frenzyIntroActive) 22.sp else 28.sp,
                     fontWeight = FontWeight.Black,
-                    letterSpacing = 5.sp
-                ),
-                color = UnblockableRed.copy(alpha = 0.58f),
-                modifier = Modifier.offset { IntOffset(ghostShiftX, 2) }
-            )
-            Text(
-                text = countText,
-                style = MaterialTheme.typography.displayLarge.copy(
-                    fontFamily = CinzelFontFamily,
-                    fontSize = if (boss.frenzyIntroActive) 50.sp else 56.sp,
-                    lineHeight = if (boss.frenzyIntroActive) 50.sp else 54.sp,
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = 5.sp,
+                    letterSpacing = 2.sp,
                     shadow = Shadow(
-                        color = Color(0xFFFF0024),
+                        color = Color(0xFF990016),
                         offset = Offset(0f, 0f),
-                        blurRadius = 18f
+                        blurRadius = 10f
                     )
                 ),
-                color = Color(0xFFFFE9EC)
+                color = Color(0xFFFFB8C2),
+                modifier = Modifier.padding(bottom = 10.dp)
             )
         }
 
-        // Tempo Acceleration Bar
+        Spacer(modifier = Modifier.height(4.dp))
+
+        // Right-aligned Tempo Acceleration Bar
         Box(
             modifier = Modifier
-                .width(230.dp)
-                .height(5.dp)
+                .width(188.dp)
+                .height(6.dp)
                 .clip(RoundedCornerShape(3.dp))
-                .background(Color.Black.copy(alpha = 0.8f))
-                .border(1.dp, UnblockableRed.copy(alpha = 0.75f), RoundedCornerShape(3.dp))
+                .background(Color.Black.copy(alpha = 0.82f))
+                .border(1.dp, UnblockableRed.copy(alpha = 0.78f), RoundedCornerShape(3.dp))
         ) {
             Box(
                 modifier = Modifier
@@ -746,11 +687,12 @@ private fun Frenzy99TerrorOverlay(
             )
         }
 
-        Spacer(modifier = Modifier.height(2.dp))
+        Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = urgencyText,
-            style = MaterialTheme.typography.labelSmall.copy(
-                letterSpacing = 2.2.sp,
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontFamily = CinzelFontFamily,
+                letterSpacing = 2.5.sp,
                 fontWeight = FontWeight.ExtraBold
             ),
             color = if (boss.frenzyCurrentStrikeDur < 0.20f) ParryFlashGold else Color(0xFFFFB5C0)

@@ -420,17 +420,45 @@ object ArenaRenderer {
             )
         }
 
-        // Unblockable thrust crimson surge under boss
+        // Unblockable straight overhead execution vertical crimson pillar & floor cleave zone
         if (b.action == BossAction.UNBLOCKABLE_THRUST && b.dangerWarningAlpha > 0.05f) {
-            val floor = tr.toScreen(b.x, 20f)
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(UnblockableRed.copy(alpha = 0.42f * b.dangerWarningAlpha), Color.Transparent),
-                    center = floor,
-                    radius = tr.len(95f)
+            val a = b.dangerWarningAlpha
+            val zoneCenterX = b.x + b.facing * 128f
+            val zoneFloor = tr.toScreen(zoneCenterX, 0f)
+            val zoneTop = tr.toScreen(zoneCenterX, 270f)
+            val halfW = tr.len(64f)
+
+            // Vertical crimson guillotine column showing overhead strike cannot be jumped or ducked
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        Color(0xFF9E061E).copy(alpha = 0.18f * a),
+                        UnblockableRed.copy(alpha = 0.34f * a)
+                    ),
+                    startY = zoneTop.y,
+                    endY = zoneFloor.y
                 ),
-                radius = tr.len(95f),
-                center = floor
+                topLeft = Offset(zoneFloor.x - halfW, zoneTop.y),
+                size = Size(halfW * 2f, max(0f, zoneFloor.y - zoneTop.y))
+            )
+            // Razor vertical cleave centerline
+            drawLine(
+                brush = Brush.verticalGradient(
+                    colors = listOf(Color.Transparent, UnblockableRed.copy(alpha = 0.78f * a), Color(0xFFFFD8DE).copy(alpha = 0.88f * a)),
+                    startY = zoneTop.y,
+                    endY = zoneFloor.y
+                ),
+                start = zoneTop,
+                end = zoneFloor,
+                strokeWidth = tr.len(4.5f)
+            )
+            // Glowing crimson impact zone oval on the stone floor
+            drawOval(
+                color = UnblockableRed.copy(alpha = 0.55f * a),
+                topLeft = Offset(zoneFloor.x - halfW, zoneFloor.y - tr.len(8f)),
+                size = Size(halfW * 2f, tr.len(16f)),
+                style = Stroke(width = 3.2f)
             )
         }
     }

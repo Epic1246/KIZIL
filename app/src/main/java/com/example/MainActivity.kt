@@ -14,13 +14,13 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        hideSystemBars()
 
         setContent {
             KizilKilicTheme {
                 CombatScreen()
             }
         }
+        window.decorView.post { hideSystemBars() }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

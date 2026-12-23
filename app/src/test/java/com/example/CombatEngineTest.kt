@@ -276,18 +276,19 @@ class CombatEngineTest {
         engine.onAttackInput()
         val attackSnap = engine.getSnapshot()
         assertEquals(PlayerAction.ATTACK_1, attackSnap.player.action)
-        // Base ATTACK_1 is 0.22f, scaled by 1.25x => 0.176f
-        assertEquals(0.22f / 1.25f, attackSnap.player.actionDuration, 0.002f)
+        // Deliberate Keskin İvme ATTACK_1 matches Boss 1.25x pace (0.66f / 1.25f = 0.528f)
+        val expectedDuration = CombatEngine.heroAttackBaseDuration(PlayerAction.ATTACK_1) / 1.25f
+        assertEquals(expectedDuration, attackSnap.player.actionDuration, 0.002f)
 
-        // Advance slightly (still before 40% contact point), then press Block
-        advance(engine, 0.03f)
+        // Advance well into the deliberate windup/early swing (0.25s < 0.80 * 0.528s = 0.422s), then press Block
+        advance(engine, 0.25f)
         engine.onParryInput()
         val afterBlock = engine.getSnapshot()
         assertEquals("Block must immediately cancel hero attack", PlayerAction.PARRY_STANCE, afterBlock.player.action)
         assertEquals("Cancelled pre-contact attack must not deal damage", initialBossHp, afterBlock.boss.hp)
 
         // Advance past when the attack would have connected — boss still must not take damage
-        advance(engine, 0.08f)
+        advance(engine, 0.25f)
         assertEquals("Boss must remain undamaged after cancelled attack", initialBossHp, engine.getSnapshot().boss.hp)
     }
 
@@ -327,13 +328,13 @@ class CombatEngineTest {
             0.0001f
         )
         assertTrue(
-            "Unblockable thrust Phase 1 windup should feel heavy (>= 0.85s)",
+            "Unblockable overhead execution Phase 1 windup should feel heavy (>= 0.85s)",
             CombatEngine.unblockableWindupSec(1) >= 0.85f
         )
         assertTrue(
-            "Sky Leap Slam and Arcane Beam should have elevated Phase 1 selection weights",
-            CrimsonRoninBoss.patterns.first { it.id == CrimsonRoninBoss.ID_SKY_LEAP_SLAM }.weightPhase1 >= 2.4f &&
-                CrimsonRoninBoss.patterns.first { it.id == CrimsonRoninBoss.ID_ARCANE_BEAM }.weightPhase1 >= 2.4f
+            "Sky Leap Slam and Arcane Beam should have heavily elevated Phase 1 selection weights",
+            CrimsonRoninBoss.patterns.first { it.id == CrimsonRoninBoss.ID_SKY_LEAP_SLAM }.weightPhase1 >= 3.4f &&
+                CrimsonRoninBoss.patterns.first { it.id == CrimsonRoninBoss.ID_ARCANE_BEAM }.weightPhase1 >= 3.4f
         )
     }
 }
