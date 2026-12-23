@@ -1216,159 +1216,121 @@ object StickmanRig {
     }
 
     /**
-     * Computes 3 unmistakably distinct martial-arts poses for Boss 2 Phase 3's 100-Clone Storm:
-     * - OVERHEAD_DIVE: steep sky-plunging meteor axe-drop kick (Dodge Left/Right)
-     * - SIDE_HIGH_KICK: horizontal airborne Tobi Yoko-Geri flying side kick at head height (Crouch!)
-     * - SIDE_LOW_SWEEP: floor-skimming dragon slide kick with trailing hand brushing stone (Jump!)
+     * Computes real full-body shinobi poses for Boss 2 Phase 3's 100-Body Storm:
+     * - OVERHEAD_DIVE: Yukina's real body leaping athletically downward from above (Dodge Left/Right)
+     * - SIDE_LOW_SWEEP: Yukina's real body sprinting rapidly along the ground from the edges (Jump!)
      */
     fun computeFlyingKickPose(clone: FlyingKickClone, worldTime: Float): StickPose {
-        val flutter = sin(worldTime * 26f + clone.index * 0.9f) * 3f
+        val flutter = sin(worldTime * 22f + clone.index * 0.9f) * 2.5f
         val (coilPose, attackPose, recoverPose) = when (clone.kickType) {
             FlyingKickType.OVERHEAD_DIVE -> Triple(
+                // Coiled shinobi jump takeoff crouch on her sky perch, ninjato drawn ready
                 StickPose(
                     hipHeight = 76f,
-                    torsoLeanDeg = 36f,
+                    torsoLeanDeg = 30f,
                     headTiltDeg = -10f,
-                    frontShoulderDeg = -146f,
-                    frontElbowDeg = -112f,
-                    backShoulderDeg = -162f,
-                    backElbowDeg = -126f,
-                    frontHipDeg = -22f,
-                    frontKneeDeg = -132f,
-                    backHipDeg = -78f,
-                    backKneeDeg = -152f,
-                    swordAngleDeg = -155f
+                    frontShoulderDeg = 104f,
+                    frontElbowDeg = 132f,
+                    backShoulderDeg = -146f,
+                    backElbowDeg = -114f,
+                    frontHipDeg = -34f,
+                    frontKneeDeg = -124f,
+                    backHipDeg = -118f,
+                    backKneeDeg = -146f,
+                    swordAngleDeg = 148f
                 ),
+                // Trackable upright-athletic downward shinobi leap / plunging pounce with drawn ninjato!
                 StickPose(
-                    hipHeight = 78f,
-                    torsoLeanDeg = -34f + flutter * 0.4f,
-                    headTiltDeg = 18f,
-                    frontShoulderDeg = 148f + flutter,
-                    frontElbowDeg = 172f,
+                    hipHeight = 84f,
+                    torsoLeanDeg = 26f + flutter * 0.4f,
+                    headTiltDeg = -8f,
+                    frontShoulderDeg = -28f + flutter,
+                    frontElbowDeg = -10f,
                     backShoulderDeg = -152f,
-                    backElbowDeg = -172f,
-                    frontHipDeg = -22f,
-                    frontKneeDeg = -18f,
-                    backHipDeg = -112f,
-                    backKneeDeg = -168f,
-                    swordAngleDeg = 172f
+                    backElbowDeg = -126f,
+                    frontHipDeg = -46f,
+                    frontKneeDeg = -84f,
+                    backHipDeg = -132f,
+                    backKneeDeg = -152f,
+                    swordAngleDeg = -54f
                 ),
-                StickPose(
-                    hipHeight = 54f,
-                    torsoLeanDeg = 42f,
-                    frontShoulderDeg = -48f,
-                    frontElbowDeg = -18f,
-                    backShoulderDeg = -148f,
-                    backElbowDeg = -120f,
-                    frontHipDeg = -28f,
-                    frontKneeDeg = -114f,
-                    backHipDeg = -134f,
-                    backKneeDeg = -158f,
-                    swordAngleDeg = -140f
-                )
-            )
-
-            FlyingKickType.SIDE_HIGH_KICK -> Triple(
-                // Airborne chambered mid-air knee tuck before snapping straight horizontal!
-                StickPose(
-                    hipHeight = 62f,
-                    torsoLeanDeg = -28f,
-                    headTiltDeg = 14f,
-                    frontShoulderDeg = 145f,
-                    frontElbowDeg = 110f,
-                    backShoulderDeg = -145f,
-                    backElbowDeg = -125f,
-                    frontHipDeg = 28f,
-                    frontKneeDeg = -120f,
-                    backHipDeg = -96f,
-                    backKneeDeg = -166f,
-                    swordAngleDeg = 170f
-                ),
-                // Full horizontal airborne Tobi Yoko-Geri (body stretched parallel to horizon, front leg spear-straight!)
+                // Crisp 3-point ninja landing crouch on the stone terrace
                 StickPose(
                     hipHeight = 56f,
-                    torsoLeanDeg = -78f + flutter * 0.35f,
-                    headTiltDeg = 28f,
-                    frontShoulderDeg = 168f + flutter,
-                    frontElbowDeg = 176f,
-                    backShoulderDeg = -174f,
-                    backElbowDeg = 172f,
-                    frontHipDeg = 4f,
-                    frontKneeDeg = 2f,
-                    backHipDeg = -76f,
-                    backKneeDeg = -170f,
-                    swordAngleDeg = 180f
-                ),
-                StickPose(
-                    hipHeight = 64f,
-                    torsoLeanDeg = -18f,
-                    frontShoulderDeg = 132f,
-                    frontElbowDeg = 152f,
-                    backShoulderDeg = -144f,
-                    backElbowDeg = -162f,
-                    frontHipDeg = -34f,
-                    frontKneeDeg = -110f,
-                    backHipDeg = -120f,
+                    torsoLeanDeg = 40f,
+                    frontShoulderDeg = -44f,
+                    frontElbowDeg = -16f,
+                    backShoulderDeg = -148f,
+                    backElbowDeg = -120f,
+                    frontHipDeg = -32f,
+                    frontKneeDeg = -114f,
+                    backHipDeg = -134f,
                     backKneeDeg = -156f,
-                    swordAngleDeg = 160f
+                    swordAngleDeg = -142f
                 )
             )
 
-            FlyingKickType.SIDE_LOW_SWEEP -> Triple(
-                // Deep crouched sprinter start ready to whip into a floor-scraping slide!
-                StickPose(
-                    hipHeight = 42f,
-                    torsoLeanDeg = 48f,
-                    headTiltDeg = -16f,
-                    frontShoulderDeg = -54f,
-                    frontElbowDeg = -28f,
-                    backShoulderDeg = -154f,
-                    backElbowDeg = -132f,
-                    frontHipDeg = -18f,
-                    frontKneeDeg = -124f,
-                    backHipDeg = -146f,
-                    backKneeDeg = -164f,
-                    swordAngleDeg = -140f
-                ),
-                // Low dragon slide sweep: pelvis hugs stone floor, back hand glides on ground, lead leg flat forward!
-                StickPose(
-                    hipHeight = 22f,
-                    torsoLeanDeg = -48f + flutter * 0.25f,
-                    headTiltDeg = 24f,
-                    frontShoulderDeg = 132f,
-                    frontElbowDeg = 158f,
-                    backShoulderDeg = -118f,
-                    backElbowDeg = -100f,
-                    frontHipDeg = -6f,
-                    frontKneeDeg = 0f,
-                    backHipDeg = -144f,
-                    backKneeDeg = -46f,
-                    swordAngleDeg = -160f
-                ),
-                StickPose(
-                    hipHeight = 46f,
-                    torsoLeanDeg = 24f,
-                    frontShoulderDeg = -34f,
-                    frontElbowDeg = -12f,
-                    backShoulderDeg = -146f,
-                    backElbowDeg = -124f,
-                    frontHipDeg = -36f,
-                    frontKneeDeg = -108f,
-                    backHipDeg = -136f,
-                    backKneeDeg = -152f,
-                    swordAngleDeg = -130f
+            FlyingKickType.SIDE_LOW_SWEEP, FlyingKickType.SIDE_HIGH_KICK -> {
+                // Animated 60 FPS high-speed shinobi sprint across the stone floor!
+                val stride = sin(worldTime * 36f + clone.index * 1.9f)
+                val hipBob = kotlin.math.abs(stride) * 7f
+                Triple(
+                    // Explosive low shinobi sprinter start at ground level (y = 0)
+                    StickPose(
+                        hipHeight = 68f,
+                        torsoLeanDeg = 46f,
+                        headTiltDeg = -14f,
+                        frontShoulderDeg = -136f,
+                        frontElbowDeg = -118f,
+                        backShoulderDeg = -158f,
+                        backElbowDeg = -138f,
+                        frontHipDeg = -28f,
+                        frontKneeDeg = -116f,
+                        backHipDeg = -142f,
+                        backKneeDeg = -154f,
+                        swordAngleDeg = -164f
+                    ),
+                    // Blazing full-body ninja sprint: pumping legs, forward lean, ninjato swept sleekly behind!
+                    StickPose(
+                        hipHeight = 78f + hipBob,
+                        torsoLeanDeg = 42f + stride * 4f,
+                        headTiltDeg = -12f,
+                        frontShoulderDeg = -142f + stride * 12f,
+                        frontElbowDeg = -124f,
+                        backShoulderDeg = -156f - stride * 14f,
+                        backElbowDeg = -136f,
+                        frontHipDeg = -64f + stride * 44f,
+                        frontKneeDeg = -112f + stride * 28f,
+                        backHipDeg = -64f - stride * 44f,
+                        backKneeDeg = -112f - stride * 28f,
+                        swordAngleDeg = -168f
+                    ),
+                    // Crisp skidding ninja braking stance
+                    StickPose(
+                        hipHeight = 66f,
+                        torsoLeanDeg = 22f,
+                        frontShoulderDeg = -38f,
+                        frontElbowDeg = -12f,
+                        backShoulderDeg = -146f,
+                        backElbowDeg = -124f,
+                        frontHipDeg = -40f,
+                        frontKneeDeg = -106f,
+                        backHipDeg = -136f,
+                        backKneeDeg = -152f,
+                        swordAngleDeg = -145f
+                    )
                 )
-            )
+            }
         }
 
         return when (clone.phase) {
             FlyingKickPhase.TELEGRAPH -> {
                 val p = (clone.timer / clone.telegraphDur.coerceAtLeast(0.05f)).coerceIn(0f, 1f)
-                lerpPose(coilPose, attackPose, easeOutCubic((p - 0.58f).coerceAtLeast(0f) / 0.42f))
+                lerpPose(coilPose, attackPose, easeOutCubic((p - 0.55f).coerceAtLeast(0f) / 0.45f))
             }
             FlyingKickPhase.DIVING -> attackPose
             FlyingKickPhase.RECOVERY -> {
-                val p = (clone.timer / 0.12f).coerceIn(0f, 1f)
+                val p = (clone.timer / 0.08f).coerceIn(0f, 1f)
                 lerpPose(attackPose, recoverPose, easeOutCubic(p))
             }
         }

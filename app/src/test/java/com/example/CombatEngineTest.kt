@@ -381,7 +381,7 @@ class CombatEngineTest {
     }
 
     @Test
-    fun `boss 2 kunoichi uses fixed 1_25x speed, phase 2 overhead-only strikes, and 100 sequential multi-height kicks then 10s stagger`() {
+    fun `boss 2 kunoichi uses fixed 1_25x speed, phase 2 sync and async overhead combos, and blazing 100-body leaps plus ground sprints then 10s stagger`() {
         val overheadStyles = setOf(
             SwordSwingStyle.OVERHEAD_CHOP,
             SwordSwingStyle.DIAGONAL_DOWN,
@@ -389,7 +389,13 @@ class CombatEngineTest {
             SwordSwingStyle.HEAVY_FINISHER
         )
 
-        // Verify Phase 2 Yukina patterns strictly have overhead-only styles and reduced strike counts (<= 3 hits per side)
+        // Verify ALL Yukina normal sword hits deal exactly 10 damage
+        assertTrue(
+            "All Boss 2 Yukina normal sword attacks must deal exactly 10 damage",
+            WhiteShadowKunoichiBoss.patterns.flatMap { it.hits }.all { it.damage == 10 }
+        )
+
+        // Verify Phase 2 Yukina patterns strictly have overhead-only styles and lively 2/3/4-hit variety
         val phase2Patterns = WhiteShadowKunoichiBoss.patterns.filter { it.weightPhase2 > 0f }
         assertTrue("Yukina must have Phase 2 patterns", phase2Patterns.isNotEmpty())
         assertTrue(
@@ -397,20 +403,20 @@ class CombatEngineTest {
             phase2Patterns.all { pat -> pat.hits.isNotEmpty() && pat.hits.all { it.style in overheadStyles } }
         )
         assertTrue(
-            "Yukina Phase 2 patterns should have reduced hit count (<= 3 hits per side)",
-            phase2Patterns.all { pat -> pat.hits.size <= 3 }
+            "Yukina Phase 2 should include lively 2, 3, and 4-hit overhead combos",
+            phase2Patterns.any { it.hits.size >= 4 } && phase2Patterns.any { it.hits.size == 3 }
         )
         assertTrue(
             "Yukina Phase 2 shadow-split transition should be extended and dramatic (>= 2.0s)",
             CombatEngine.KUNOICHI_PHASE2_SPLIT_SEC >= 2.0f
         )
 
-        // Verify 100-slot storm formation has 64 overhead, 18 side-high, 18 side-low, and a clean 0..99 bijection
+        // Verify 100-slot storm formation has 64 overhead leaps + 36 ground sprints + 0 crouch attacks!
         assertEquals(100, CombatEngine.CLONE_STORM_SLOTS.size)
         assertEquals(100, CombatEngine.CLONE_STORM_LAUNCH_ORDER.toSet().size)
         assertEquals(64, CombatEngine.CLONE_STORM_SLOTS.count { it.kickType == FlyingKickType.OVERHEAD_DIVE })
-        assertEquals(18, CombatEngine.CLONE_STORM_SLOTS.count { it.kickType == FlyingKickType.SIDE_HIGH_KICK })
-        assertEquals(18, CombatEngine.CLONE_STORM_SLOTS.count { it.kickType == FlyingKickType.SIDE_LOW_SWEEP })
+        assertEquals(36, CombatEngine.CLONE_STORM_SLOTS.count { it.kickType == FlyingKickType.SIDE_LOW_SWEEP })
+        assertEquals(0, CombatEngine.CLONE_STORM_SLOTS.count { it.kickType == FlyingKickType.SIDE_HIGH_KICK })
 
         val engine = CombatEngine()
         // Even if global preset is set to LIGHTNING, Yukina must stay strictly locked to fixed 1.25x!
@@ -476,6 +482,7 @@ class CombatEngineTest {
                 }
                 for (imp in snap.pendingImpacts) {
                     if (seenPhase2ImpactIds.add(imp.sourceId)) {
+                        assertEquals("Phase 2 normal sword impact must deal 10 damage", 10, imp.damage)
                         phase2ImpactEvents.add(snap.stats.elapsedSec to imp.fromClone)
                     }
                 }
@@ -494,6 +501,10 @@ class CombatEngineTest {
                 }
                 snap.flyingKickClones.forEach { cloneKick ->
                     observedKickTypes.add(cloneKick.kickType)
+                    if (cloneKick.kickType == FlyingKickType.SIDE_LOW_SWEEP) {
+                        assertEquals("Ground side sprinter must run strictly on floor (y = 0)", 0f, cloneKick.startY, 0.01f)
+                        assertEquals("Ground side sprinter must stay on floor (targetY = 0)", 0f, cloneKick.targetY, 0.01f)
+                    }
                     if (seenKickIds.add(cloneKick.id)) {
                         kickTotalDurations.getOrPut(cloneKick.kickType) { mutableListOf() }
                             .add(cloneKick.telegraphDur + cloneKick.diveDur)
@@ -511,7 +522,7 @@ class CombatEngineTest {
                 break
             }
 
-            // Smart defensive/offensive AI driver to test all 3 phases + multi-height storm reactions
+            // Smart defensive/offensive AI driver (Left/Right dodge + Jump ONLY in Phase 3 — NO crouch!)
             when {
                 snap.pendingImpacts.isNotEmpty() -> {
                     val beforeParries = snap.stats.perfectParries
@@ -529,13 +540,8 @@ class CombatEngineTest {
                     }
                     if (active != null) {
                         when (active.kickType) {
-                            FlyingKickType.SIDE_HIGH_KICK -> {
-                                if (snap.player.action != PlayerAction.CROUCH || snap.player.actionTimer > 0.20f) {
-                                    engine.onCrouchSwipe()
-                                }
-                            }
-                            FlyingKickType.SIDE_LOW_SWEEP -> {
-                                if (active.phase == FlyingKickPhase.DIVING && abs(active.x - snap.player.x) < 340f && snap.player.y <= 24f) {
+                            FlyingKickType.SIDE_LOW_SWEEP, FlyingKickType.SIDE_HIGH_KICK -> {
+                                if (active.phase == FlyingKickPhase.DIVING && abs(active.x - snap.player.x) < 420f && snap.player.y <= 24f) {
                                     engine.onJumpSwipe()
                                 }
                             }
@@ -565,44 +571,111 @@ class CombatEngineTest {
         assertTrue("Yukina must play the extended Phase 2 shadow-split transition", sawPhase2SplitTransition)
         assertTrue("Boss 2 Phase 2 must flank player simultaneously from Left & Right with Twin Clone", sawPhase2TwinFlank)
         assertTrue("Hero must auto-face both Left and Right when parrying Boss 2 + Twin Clone", sawAutoFaceBothDirections)
-        assertTrue("Boss 2 Phase 3 must trigger 100-Clone Flying Kick Storm", sawCloneStorm100)
-        assertTrue("100-Clone Storm must dramatically zoom out camera (< 0.65x)", sawZoomedOutCamera)
-        assertEquals("100-Clone Storm must attack strictly ONE-BY-ONE (tek tek)", 1, maxConcurrentActiveKicks)
+        assertTrue("Boss 2 Phase 3 must trigger 100-Body Storm", sawCloneStorm100)
+        assertTrue("100-Body Storm must dramatically zoom out camera (< 0.65x)", sawZoomedOutCamera)
+        assertEquals("100-Body Storm must attack strictly ONE-BY-ONE (tek tek)", 1, maxConcurrentActiveKicks)
         assertEquals(
-            "100-Clone Storm must use all 3 kick heights (overhead, side-high, side-low)",
-            setOf(FlyingKickType.OVERHEAD_DIVE, FlyingKickType.SIDE_HIGH_KICK, FlyingKickType.SIDE_LOW_SWEEP),
+            "100-Body Storm must ONLY use overhead leaps & ground side sprints (NO crouch high-kick)",
+            setOf(FlyingKickType.OVERHEAD_DIVE, FlyingKickType.SIDE_LOW_SWEEP),
             observedKickTypes
         )
         val overheadAvg = kickTotalDurations[FlyingKickType.OVERHEAD_DIVE]!!.average()
-        val sideHighAvg = kickTotalDurations[FlyingKickType.SIDE_HIGH_KICK]!!.average()
-        val sideLowAvg = kickTotalDurations[FlyingKickType.SIDE_LOW_SWEEP]!!.average()
+        val sideSprintAvg = kickTotalDurations[FlyingKickType.SIDE_LOW_SWEEP]!!.average()
         assertTrue(
-            "SIDE_HIGH_KICK (avg=${sideHighAvg}s) must be noticeably slower than OVERHEAD_DIVE (avg=${overheadAvg}s) for reaction fairness",
-            sideHighAvg > overheadAvg + 0.12
+            "100-Body Storm overhead leaps (avg=${overheadAvg}s) must be blazingly fast (<= 0.34s)",
+            overheadAvg <= 0.34
         )
         assertTrue(
-            "SIDE_LOW_SWEEP (avg=${sideLowAvg}s) must be noticeably slower than OVERHEAD_DIVE (avg=${overheadAvg}s) for reaction fairness",
-            sideLowAvg > overheadAvg + 0.12
+            "100-Body Storm ground sprints (avg=${sideSprintAvg}s) must be blazingly fast (<= 0.35s)",
+            sideSprintAvg <= 0.35
         )
-        assertTrue("Boss 2 must stagger for 10 seconds after all 100 flying kicks finish", sawPostStorm10sStagger)
-        assertTrue("Phase 2 must record multiple alternating Real/Clone impacts", phase2ImpactEvents.size >= 4)
-        var alternatingPairs = 0
+        assertTrue("Boss 2 must stagger for 10 seconds after all 100 bodies finish", sawPostStorm10sStagger)
+        assertTrue("Phase 2 must record multiple Real & Clone impacts", phase2ImpactEvents.size >= 4)
+        val crossGaps = mutableListOf<Float>()
         for (i in 1 until phase2ImpactEvents.size) {
             val (prevTime, prevFromClone) = phase2ImpactEvents[i - 1]
             val (curTime, curFromClone) = phase2ImpactEvents[i]
-            val gap = curTime - prevTime
-            assertTrue(
-                "Yukina Phase 2 Real & Clone strikes must NEVER overlap or bunch too close (gap=${gap}s)",
-                gap >= 0.21f
-            )
-            if (prevFromClone != curFromClone && gap < 0.40f) {
-                alternatingPairs++
+            if (prevFromClone != curFromClone) {
+                crossGaps.add(curTime - prevTime)
             }
         }
-        assertTrue(
-            "Yukina Phase 2 must interleave Real & Clone hits on an alternating 8/8 rhythm (events=$phase2ImpactEvents, alternatingPairs=$alternatingPairs)",
-            alternatingPairs >= 2
-        )
+        assertTrue("Phase 2 must have multiple Real <-> Clone alternating/async exchanges", crossGaps.size >= 2)
+    }
+
+    @Test
+    fun `boss 2 phase 3 ground side sprint reliably deals 10 damage when not jumped and boss 1 frenzy deals 15 damage`() {
+        // 1. Verify Boss 2 ground side sprints NEVER tunnel past a standing player and deal exact 10 damage!
+        val engine2 = CombatEngine()
+        engine2.startBattleForBoss(BossType.WHITE_KUNOICHI)
+        var verifiedSideSprintDamage = false
+
+        for (frame in 0 until 20000) {
+            val snap = engine2.getSnapshot()
+            if (snap.boss.action == BossAction.CLONE_STORM_100) {
+                val active = snap.flyingKickClones.firstOrNull {
+                    it.phase == FlyingKickPhase.TELEGRAPH || it.phase == FlyingKickPhase.DIVING
+                }
+                if (active != null && active.kickType == FlyingKickType.SIDE_LOW_SWEEP) {
+                    // Stand completely still on the ground during a ground side sprint!
+                    val hpBefore = snap.player.hp
+                    for (sub in 0 until 60) {
+                        engine2.tick(1f / 60f)
+                        val after = engine2.getSnapshot()
+                        if (after.player.hp < hpBefore) {
+                            assertEquals(
+                                "Boss 2 Phase 3 ground side sprint must deal exact 10 damage",
+                                10,
+                                hpBefore - after.player.hp
+                            )
+                            verifiedSideSprintDamage = true
+                            break
+                        }
+                    }
+                    if (verifiedSideSprintDamage) break
+                } else if (active != null && active.kickType == FlyingKickType.OVERHEAD_DIVE) {
+                    if (active.phase == FlyingKickPhase.DIVING && abs(active.targetX - snap.player.x) < 140f && snap.player.iFramesTimer <= 0.04f) {
+                        engine2.onDodgeSwipe(if (snap.player.x > 0f) -1f else 1f)
+                    }
+                }
+            } else {
+                when {
+                    snap.pendingImpacts.isNotEmpty() -> engine2.onParryInput()
+                    snap.boss.action == BossAction.UNBLOCKABLE_THRUST && snap.boss.dangerWarningAlpha > 0.2f -> engine2.onDodgeSwipe(-1f)
+                    snap.shockwaves.isNotEmpty() && snap.player.y == 0f -> engine2.onJumpSwipe()
+                    snap.player.action == PlayerAction.IDLE && (snap.boss.action == BossAction.STAGGERED || snap.boss.action == BossAction.IDLE || snap.boss.action == BossAction.APPROACH) ->
+                        engine2.onAttackInput()
+                }
+            }
+            engine2.tick(1f / 60f)
+        }
+        assertTrue("Ground side sprint MUST reliably deal 10 damage to a non-jumping player (no tunneling!)", verifiedSideSprintDamage)
+
+        // 2. Verify Boss 1 99-strike frenzy deals exact 15 damage per unblocked hit!
+        val engine1 = CombatEngine()
+        engine1.startBattleForBoss(BossType.CRIMSON_RONIN)
+        var verifiedFrenzy15Damage = false
+        for (frame in 0 until 22000) {
+            val snap = engine1.getSnapshot()
+            if (snap.boss.action == BossAction.FRENZY_99 && !snap.boss.frenzyIntroActive) {
+                val frenzyPending = snap.pendingImpacts.firstOrNull { it.isFrenzyHit }
+                if (frenzyPending != null) {
+                    assertEquals("Boss 1 99-strike frenzy must deal exact 15 damage per hit", 15, frenzyPending.damage)
+                    verifiedFrenzy15Damage = true
+                    break
+                }
+            } else {
+                when {
+                    snap.pendingImpacts.isNotEmpty() -> engine1.onParryInput()
+                    snap.boss.action == BossAction.UNBLOCKABLE_THRUST && snap.boss.dangerWarningAlpha > 0.2f -> engine1.onDodgeSwipe(-1f)
+                    snap.shockwaves.isNotEmpty() && snap.player.y == 0f -> engine1.onJumpSwipe()
+                    (snap.beam.charging || snap.beam.active) && snap.player.action != PlayerAction.CROUCH -> engine1.onCrouchSwipe()
+                    snap.player.action == PlayerAction.IDLE && (snap.boss.action == BossAction.STAGGERED || snap.boss.action == BossAction.IDLE || snap.boss.action == BossAction.APPROACH) ->
+                        engine1.onAttackInput()
+                }
+            }
+            engine1.tick(1f / 60f)
+        }
+        assertTrue("Boss 1 99-strike frenzy must trigger and queue 15-damage strikes", verifiedFrenzy15Damage)
     }
 }
 

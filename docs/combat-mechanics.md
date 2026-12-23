@@ -76,6 +76,10 @@ Oyuncu ekranın sol yarısına dokunduğunda blok girişimi tetiklenir. Önden b
   - Faz 1'de Yukina saldırılar arasında ve kombo içlerinde sürekli sağ/sol taraf değiştirir (`performKunoichiPhase1SideSwitch`); kahramanın otomatik yüz çeviren blok mekaniği her iki taraftan gelen darbeleri sorunsuz karşılar.
   - Faz 2 kombo sonrası dinlenme süresi `0.62s`'ye çıkarıldı ve yalnızca `2+2` (ağırlıklı) ile `3+3` vuruşluk `8/8` dizileri bırakıldı.
   - Faz 3'te yan-üst (`SIDE_HIGH_KICK`) ve yan-alt (`SIDE_LOW_SWEEP`) tekmeler yavaşlatıldığı için fırtına eğilme süresi `STORM_CROUCH_DURATION_SEC = 0.74f` olarak güncellendi; oyuncu aşağı/yukarı kaydırmayla rahatça tepki verebilir.
+- **v1.12 (Bug Fix — Yandan Gelen Saldırıların Tünel Geçip Hasar Vermemesi, Faz 2 Asenkron Blok & Kesin Hasar Dengesi):**
+  - *Yandan Gelen Saldırı Hasar Bug Fix (`updateBossCloneStorm100`):* Yüksek yatay hızda (`> 4400 u/s`) tek karedeki `curX` adımı `abs(curX - p.x) < 52f` nokta kontrolünün üzerinden atlayarak (tünel geçme) oyuncuya hasar vermeyebiliyordu. Hem yan zemin koşuları (`SIDE_LOW_SWEEP`, `hitHalfW = 54f`) hem yukarıdan zıplamalar (`OVERHEAD_DIVE`, `hitHalfW = 48f`) **sürekli taramalı X-segment kesişimine** (`min(prevX, curX)..max(prevX, curX)`) geçirildi; böylece zıplamayan/kaçınmayan oyuncuya her hızda ve her FPS'te kesin **`10` hasar** uygulanır.
+  - *Eğilmesiz Çok Hızlı Faz 3 Savunması:* 100-beden fırtınasında eğilme tamamen kaldırıldı; yalnızca **Sol/Sağ Kaydır** (yukarıdan zıplayan bedenler) ve **Yukarı Kaydır / Zıpla** (kenarlardan zeminde koşan bedenler, `p.y >= 46f`) gerekir.
+  - *Hasar Güncellemeleri:* Boss 1 **99-Vuruş** her isabet **`15` HP** (`evaluateFrenzyImpact`), Boss 2 **Yukina** normal `10` / ağır `25` / 100-beden `10` HP olarak ayarlandı.
 
 
 
