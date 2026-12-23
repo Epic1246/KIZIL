@@ -32,3 +32,7 @@ Yeni bir boss eklerken `BossDefinition` yapısını kullanarak saldırı listesi
 ## Ayrıntılı Değişiklik ve Hata Kayıtları
 
 - **v1.0**: Boss 1 (**Kızıl Ronin Karan**) 2 fazlı saldırı tablosu, özel büyü ışını ve sıçrama şok dalgası akışıyla oluşturuldu.
+- **v1.3 (Yüksek Saldırı Sıklığı, Numara Sayacı `1/3` & Faz 2 Ölüme Yakın 99 Vuruş Kıyameti):**
+  - *Artırılmış Saldırı Sıklığı:* Saldırılar arası bekleme süresi ciddi biçimde kısaltıldı (Faz 1: `0.28s–0.42s`, Faz 2: `0.16s–0.28s`) ve kombo toparlanma süreleri `%32` hızlandırıldı; Boss artık sürekli baskı kurar.
+  - *Sayısal Kombo Göstergesi (`1/3`, `2/3`, `3/3`):* Boss kılıç kombosuna girdiğinde hem Boss can barı altında hem üst-ortada mevcut vuruş / toplam vuruş numarası net biçimde gösterilir.
+  - *Ölüme Yakın 99 Vuruş Fırtınası (`BossAction.FRENZY_99`):* Faz 2'de Boss canı `%22` (`<= 352 HP`) altına indiğinde tek seferlik dramatik kıyamet başlar (`1.35s` titreyen giriş + korkunç tipografiyle `99 VURUŞ` ilanı). Vuruşlar `0.46s` yavaş ritimle başlayıp `0.105s` parmak spam hızına kadar kademeli hızlanır (`CombatEngine.frenzyStrikeDuration`). 99 vuruş tamamlandığında kahraman otomatik ağır çekim infaz darbesiyle (`460 HP`) savaşı bitirir; ayrıca ses motoru çoklu iş parçacığı havuzuna (6 thread) yükseltilerek saniyede 9-10 çınlama sesinin kesintisiz çalması sağlandı.

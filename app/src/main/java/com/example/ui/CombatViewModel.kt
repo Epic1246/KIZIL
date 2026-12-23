@@ -3,8 +3,8 @@ package com.example.ui
 import androidx.lifecycle.ViewModel
 import com.example.game.audio.CombatSoundEngine
 import com.example.game.engine.CombatEngine
+import com.example.game.model.AttackSpeedPreset
 import com.example.game.model.CombatSnapshot
-import com.example.game.model.StrikeTimingPreset
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -24,8 +24,8 @@ class CombatViewModel : ViewModel() {
         _snapshot.value = engine.getSnapshot()
     }
 
-    fun selectStrikeTimingPreset(preset: StrikeTimingPreset) {
-        engine.selectStrikeTimingPreset(preset)
+    fun selectAttackSpeedPreset(preset: AttackSpeedPreset) {
+        engine.selectAttackSpeedPreset(preset)
         _snapshot.value = engine.getSnapshot()
     }
 

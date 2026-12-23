@@ -41,13 +41,18 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.R
 import com.example.game.input.combatControls
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Shadow
+import com.example.game.model.AttackSpeedPreset
 import com.example.game.model.BossAction
 import com.example.game.model.CombatSnapshot
 import com.example.game.model.ScreenMode
-import com.example.game.model.StrikeTimingPreset
 import com.example.game.render.ArenaRenderer.renderArena
 import com.example.ui.theme.*
+import kotlin.math.cos
+import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 @Composable
 fun CombatScreen(
@@ -142,8 +147,8 @@ fun CombatScreen(
         ) {
             TitleScreenOverlay(
                 soundEnabled = snapshot.soundEnabled,
-                selectedPreset = snapshot.strikeTimingPreset,
-                onSelectPreset = { viewModel.selectStrikeTimingPreset(it) },
+                selectedPreset = snapshot.attackSpeedPreset,
+                onSelectPreset = { viewModel.selectAttackSpeedPreset(it) },
                 onStartBattle = { viewModel.startBattle() },
                 onToggleSound = { viewModel.toggleSound() }
             )
@@ -156,8 +161,8 @@ fun CombatScreen(
             exit = fadeOut()
         ) {
             PauseOverlay(
-                selectedPreset = snapshot.strikeTimingPreset,
-                onSelectPreset = { viewModel.selectStrikeTimingPreset(it) },
+                selectedPreset = snapshot.attackSpeedPreset,
+                onSelectPreset = { viewModel.selectAttackSpeedPreset(it) },
                 onResume = { viewModel.togglePause() },
                 onRestart = { viewModel.startBattle() },
                 onMainMenu = { viewModel.returnToTitle() }
@@ -269,21 +274,34 @@ private fun CombatHudOverlay(
 
                 Spacer(modifier = Modifier.width(4.dp))
 
-                Column(modifier = Modifier.width(178.dp)) {
+                Column(modifier = Modifier.width(184.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             text = "SAVAŞÇI",
                             style = MaterialTheme.typography.labelSmall,
                             color = SunsetPaleGold
                         )
-                        Text(
-                            text = "${snapshot.player.hp}/${snapshot.player.maxHp}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = SunsetCreamText
-                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (snapshot.player.healFlashTimer > 0.02f) {
+                                Text(
+                                    text = "+5",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                    color = Color(0xFF5CF2A0)
+                                )
+                            }
+                            Text(
+                                text = "${snapshot.player.hp}/${snapshot.player.maxHp}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = SunsetCreamText
+                            )
+                        }
                     }
                     Spacer(modifier = Modifier.height(4.dp))
                     Box(
@@ -292,7 +310,11 @@ private fun CombatHudOverlay(
                             .height(10.dp)
                             .clip(RoundedCornerShape(3.dp))
                             .background(DuskDeepVoid.copy(alpha = 0.85f))
-                            .border(1.dp, SunsetGold.copy(alpha = 0.55f), RoundedCornerShape(3.dp))
+                            .border(
+                                1.dp,
+                                if (snapshot.player.healFlashTimer > 0.05f) Color(0xFF5CF2A0) else SunsetGold.copy(alpha = 0.55f),
+                                RoundedCornerShape(3.dp)
+                            )
                     ) {
                         val ratio = (snapshot.player.hp.toFloat() / snapshot.player.maxHp).coerceIn(0f, 1f)
                         Box(
@@ -301,7 +323,11 @@ private fun CombatHudOverlay(
                                 .fillMaxWidth(ratio)
                                 .background(
                                     Brush.horizontalGradient(
-                                        listOf(SunsetCrimsonDark, PlayerHpCrimson, SunsetEmberOrange)
+                                        if (snapshot.player.healFlashTimer > 0.05f) {
+                                            listOf(Color(0xFF1F9D63), Color(0xFF5CF2A0), SunsetPaleGold)
+                                        } else {
+                                            listOf(SunsetCrimsonDark, PlayerHpCrimson, SunsetEmberOrange)
+                                        }
                                     )
                                 )
                         )
@@ -376,38 +402,100 @@ private fun CombatHudOverlay(
                     )
                 }
 
-                // Multi-hit Combo Parry Chain Indicator (shows progress to Slow-Mo Counter!)
+                // Multi-hit Combo Numeric Counter (e.g. 1/3, 2/3, 3/3) + Parry Chain Pips
                 val activePattern = snapshot.boss.activePattern
-                if (snapshot.boss.action == BossAction.SWORD_COMBO && activePattern != null && activePattern.hits.size >= 2) {
+                if (snapshot.boss.action == BossAction.SWORD_COMBO && activePattern != null && activePattern.hits.isNotEmpty()) {
+                    val total = activePattern.hits.size
+                    val currentHitNum = min(snapshot.boss.currentHitIndex + 1, total)
                     Spacer(modifier = Modifier.height(6.dp))
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .background(DuskDeepVoid.copy(alpha = 0.78f), RoundedCornerShape(8.dp))
+                            .border(1.dp, SunsetGold.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
                     ) {
                         Text(
-                            text = "KOMBO BLOĞU",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = SunsetGold.copy(alpha = 0.9f)
+                            text = "$currentHitNum/$total",
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontSize = 19.sp,
+                                fontWeight = FontWeight.Black,
+                                letterSpacing = 1.sp
+                            ),
+                            color = SunsetPaleGold,
+                            modifier = Modifier.testTag("boss_combo_counter")
                         )
-                        repeat(activePattern.hits.size) { index ->
-                            val parried = index < snapshot.boss.comboParriedCount
-                            Box(
-                                modifier = Modifier
-                                    .size(12.dp)
-                                    .background(
-                                        color = if (parried) ParryFlashGold else DuskDeepVoid.copy(alpha = 0.7f),
-                                        shape = RoundedCornerShape(3.dp)
-                                    )
-                                    .border(
-                                        width = 1.5.dp,
-                                        color = if (parried) Color.White else SunsetGold.copy(alpha = 0.5f),
-                                        shape = RoundedCornerShape(3.dp)
-                                    )
-                            )
+                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            repeat(total) { index ->
+                                val parried = index < snapshot.boss.comboParriedCount
+                                val isCurrent = index == snapshot.boss.currentHitIndex
+                                Box(
+                                    modifier = Modifier
+                                        .size(if (isCurrent) 13.dp else 10.dp)
+                                        .background(
+                                            color = when {
+                                                parried -> ParryFlashGold
+                                                isCurrent -> SunsetEmberOrange
+                                                else -> DuskDeepVoid.copy(alpha = 0.75f)
+                                            },
+                                            shape = RoundedCornerShape(3.dp)
+                                        )
+                                        .border(
+                                            width = 1.5.dp,
+                                            color = if (parried || isCurrent) Color.White else SunsetGold.copy(alpha = 0.5f),
+                                            shape = RoundedCornerShape(3.dp)
+                                        )
+                                )
+                            }
                         }
                     }
                 }
             }
+        }
+
+        // CENTER-TOP PROMINENT NUMERIC COMBO CALLOUT (1/3, 2/3, 3/3) during Boss Sword Combos
+        val comboPattern = snapshot.boss.activePattern
+        if (snapshot.boss.action == BossAction.SWORD_COMBO && comboPattern != null && comboPattern.hits.isNotEmpty()) {
+            val total = comboPattern.hits.size
+            val currentNum = min(snapshot.boss.currentHitIndex + 1, total)
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 56.dp)
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(Color.Transparent, DuskDeepVoid.copy(alpha = 0.76f), Color.Transparent)
+                        ),
+                        RoundedCornerShape(10.dp)
+                    )
+                    .padding(horizontal = 24.dp, vertical = 3.dp)
+            ) {
+                Text(
+                    text = "$currentNum / $total",
+                    style = MaterialTheme.typography.headlineSmall.copy(
+                        fontSize = 26.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 3.sp,
+                        shadow = Shadow(
+                            color = Color.Black.copy(alpha = 0.85f),
+                            offset = Offset(0f, 3f),
+                            blurRadius = 6f
+                        )
+                    ),
+                    color = if (snapshot.boss.comboParriedCount >= currentNum) ParryFlashGold else SunsetPaleGold
+                )
+            }
+        }
+
+        // TERRIFYING 99-HIT FRENZY TYPOGRAPHY OVERLAY (Near-Death Phase II Climax!)
+        if (snapshot.boss.action == BossAction.FRENZY_99 && snapshot.screenMode == ScreenMode.PLAYING) {
+            Frenzy99TerrorOverlay(
+                snapshot = snapshot,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 46.dp)
+            )
         }
 
         // BOTTOM FADING SPLIT-ZONE & SWIPE HINTS (fades away cleanly after opening seconds)
@@ -494,9 +582,126 @@ private fun Phase2Banner() {
 }
 
 @Composable
-private fun StrikePresetSelector(
-    selectedPreset: StrikeTimingPreset,
-    onSelectPreset: (StrikeTimingPreset) -> Unit,
+private fun Frenzy99TerrorOverlay(
+    snapshot: CombatSnapshot,
+    modifier: Modifier = Modifier
+) {
+    val boss = snapshot.boss
+    val t = snapshot.worldTime
+    val progress = if (boss.frenzyIntroActive) 0f else (boss.frenzyHitIndex.toFloat() / boss.frenzyTotalHits.toFloat()).coerceIn(0f, 1f)
+    val shakeAmp = if (boss.frenzyIntroActive) 6.5f else (2.5f + progress * 7.5f)
+    val shakeX = (sin(t * 92f) * shakeAmp).roundToInt()
+    val shakeY = (cos(t * 118f) * shakeAmp * 0.65f).roundToInt()
+    val ghostShiftX = (sin(t * 67f) * (3.5f + progress * 4.5f)).roundToInt()
+
+    val countText = if (boss.frenzyIntroActive) {
+        "99 VURUŞ"
+    } else {
+        "${min(boss.frenzyHitIndex + 1, boss.frenzyTotalHits)} / ${boss.frenzyTotalHits}"
+    }
+
+    val urgencyText = when {
+        boss.frenzyIntroActive -> stringResource(R.string.frenzy_99_subtitle_intro)
+        boss.frenzyCurrentStrikeDur < 0.16f -> "DURMA!! PARMAĞINLA SPAMLA!!"
+        boss.frenzyCurrentStrikeDur < 0.28f -> "HIZLANIYOR — BLOĞU BIRAKMA!"
+        else -> "RİTMİ YAKALA..."
+    }
+
+    Column(
+        modifier = modifier
+            .testTag("frenzy_99_terror_overlay")
+            .offset { IntOffset(shakeX, shakeY) }
+            .background(
+                Brush.horizontalGradient(
+                    listOf(
+                        Color.Transparent,
+                        Color(0xFF1A0206).copy(alpha = 0.84f),
+                        Color(0xFF3A030B).copy(alpha = 0.90f),
+                        Color(0xFF1A0206).copy(alpha = 0.84f),
+                        Color.Transparent
+                    )
+                )
+            )
+            .padding(horizontal = 36.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = stringResource(R.string.frenzy_99_title),
+            style = MaterialTheme.typography.labelLarge.copy(
+                fontFamily = CinzelFontFamily,
+                letterSpacing = 6.sp,
+                fontWeight = FontWeight.Black
+            ),
+            color = UnblockableRed
+        )
+
+        // Layered horror chromatic-aberration / double-offset typography
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = countText,
+                style = MaterialTheme.typography.displayLarge.copy(
+                    fontFamily = CinzelFontFamily,
+                    fontSize = if (boss.frenzyIntroActive) 50.sp else 56.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 5.sp
+                ),
+                color = UnblockableRed.copy(alpha = 0.58f),
+                modifier = Modifier.offset { IntOffset(ghostShiftX, 2) }
+            )
+            Text(
+                text = countText,
+                style = MaterialTheme.typography.displayLarge.copy(
+                    fontFamily = CinzelFontFamily,
+                    fontSize = if (boss.frenzyIntroActive) 50.sp else 56.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 5.sp,
+                    shadow = Shadow(
+                        color = Color(0xFFFF0024),
+                        offset = Offset(0f, 0f),
+                        blurRadius = 18f
+                    )
+                ),
+                color = Color(0xFFFFE9EC)
+            )
+        }
+
+        // Tempo Acceleration Bar
+        Box(
+            modifier = Modifier
+                .width(230.dp)
+                .height(6.dp)
+                .clip(RoundedCornerShape(3.dp))
+                .background(Color.Black.copy(alpha = 0.8f))
+                .border(1.dp, UnblockableRed.copy(alpha = 0.75f), RoundedCornerShape(3.dp))
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(if (boss.frenzyIntroActive) (boss.frenzyIntroTimer / 1.35f).coerceIn(0f, 1f) else progress)
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(SunsetCrimsonDark, UnblockableRed, Color(0xFFFFD4DC))
+                        )
+                    )
+            )
+        }
+
+        Spacer(modifier = Modifier.height(3.dp))
+        Text(
+            text = urgencyText,
+            style = MaterialTheme.typography.labelSmall.copy(
+                letterSpacing = 2.5.sp,
+                fontWeight = FontWeight.ExtraBold
+            ),
+            color = if (boss.frenzyCurrentStrikeDur < 0.20f) ParryFlashGold else Color(0xFFFFB5C0)
+        )
+    }
+}
+
+@Composable
+private fun AttackSpeedSelector(
+    selectedPreset: AttackSpeedPreset,
+    onSelectPreset: (AttackSpeedPreset) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -504,27 +709,30 @@ private fun StrikePresetSelector(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
-            text = stringResource(R.string.label_strike_timing_preset),
+            text = stringResource(R.string.label_attack_speed_preset),
             style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.6.sp),
-            color = SunsetGold
+            color = SunsetPaleGold,
+            modifier = Modifier
+                .background(DuskDeepVoid.copy(alpha = 0.62f), RoundedCornerShape(6.dp))
+                .padding(horizontal = 10.dp, vertical = 2.dp)
         )
         Spacer(modifier = Modifier.height(6.dp))
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            StrikeTimingPreset.entries.forEach { preset ->
+            AttackSpeedPreset.entries.forEach { preset ->
                 val isSelected = preset == selectedPreset
                 Surface(
                     onClick = { onSelectPreset(preset) },
                     modifier = Modifier
                         .heightIn(min = 48.dp)
-                        .testTag("preset_${preset.code}"),
+                        .testTag("speed_preset_${preset.code}"),
                     shape = RoundedCornerShape(10.dp),
-                    color = if (isSelected) SunsetCrimson.copy(alpha = 0.92f) else DuskDeepVoid.copy(alpha = 0.72f),
+                    color = if (isSelected) SunsetCrimson.copy(alpha = 0.92f) else DuskDeepVoid.copy(alpha = 0.74f),
                     border = androidx.compose.foundation.BorderStroke(
                         width = if (isSelected) 1.5.dp else 1.dp,
-                        color = if (isSelected) SunsetGold else SunsetGold.copy(alpha = 0.35f)
+                        color = if (isSelected) SunsetGold else SunsetGold.copy(alpha = 0.40f)
                     )
                 ) {
                     Column(
@@ -547,10 +755,10 @@ private fun StrikePresetSelector(
         Text(
             text = selectedPreset.description,
             style = MaterialTheme.typography.labelSmall,
-            color = SunsetPaleGold.copy(alpha = 0.92f),
+            color = SunsetPaleGold.copy(alpha = 0.94f),
             textAlign = TextAlign.Center,
             modifier = Modifier
-                .background(DuskDeepVoid.copy(alpha = 0.52f), RoundedCornerShape(6.dp))
+                .background(DuskDeepVoid.copy(alpha = 0.60f), RoundedCornerShape(6.dp))
                 .padding(horizontal = 10.dp, vertical = 3.dp)
         )
     }
@@ -559,8 +767,8 @@ private fun StrikePresetSelector(
 @Composable
 private fun TitleScreenOverlay(
     soundEnabled: Boolean,
-    selectedPreset: StrikeTimingPreset,
-    onSelectPreset: (StrikeTimingPreset) -> Unit,
+    selectedPreset: AttackSpeedPreset,
+    onSelectPreset: (AttackSpeedPreset) -> Unit,
     onStartBattle: () -> Unit,
     onToggleSound: () -> Unit
 ) {
@@ -570,9 +778,9 @@ private fun TitleScreenOverlay(
             .background(
                 Brush.verticalGradient(
                     listOf(
-                        DuskDeepVoid.copy(alpha = 0.32f),
-                        DuskDeepVoid.copy(alpha = 0.12f),
-                        DuskDeepVoid.copy(alpha = 0.58f)
+                        DuskDeepVoid.copy(alpha = 0.24f),
+                        Color.Transparent,
+                        DuskDeepVoid.copy(alpha = 0.50f)
                     )
                 )
             )
@@ -585,8 +793,8 @@ private fun TitleScreenOverlay(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .testTag("title_sound_button")
-                .background(DuskDeepVoid.copy(alpha = 0.6f), CircleShape)
-                .border(1.dp, SunsetGold.copy(alpha = 0.4f), CircleShape)
+                .background(DuskDeepVoid.copy(alpha = 0.62f), CircleShape)
+                .border(1.dp, SunsetGold.copy(alpha = 0.45f), CircleShape)
         ) {
             Icon(
                 imageVector = if (soundEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
@@ -604,12 +812,18 @@ private fun TitleScreenOverlay(
         ) {
             Text(
                 text = stringResource(R.string.game_subtitle),
-                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 4.sp),
+                style = MaterialTheme.typography.labelSmall.copy(
+                    letterSpacing = 4.sp,
+                    shadow = Shadow(Color.Black.copy(alpha = 0.7f), Offset(0f, 2f), 4f)
+                ),
                 color = SunsetPaleGold
             )
             Text(
                 text = stringResource(R.string.app_name).uppercase(),
-                style = MaterialTheme.typography.displayMedium.copy(fontSize = 36.sp),
+                style = MaterialTheme.typography.displayMedium.copy(
+                    fontSize = 36.sp,
+                    shadow = Shadow(Color.Black.copy(alpha = 0.78f), Offset(0f, 3f), 8f)
+                ),
                 color = SunsetPaleGold
             )
             Spacer(modifier = Modifier.height(6.dp))
@@ -619,7 +833,7 @@ private fun TitleScreenOverlay(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
-                    .background(DuskSurfaceDark.copy(alpha = 0.78f), RoundedCornerShape(20.dp))
+                    .background(DuskSurfaceDark.copy(alpha = 0.80f), RoundedCornerShape(20.dp))
                     .border(1.dp, SunsetCrimson.copy(alpha = 0.75f), RoundedCornerShape(20.dp))
                     .padding(horizontal = 14.dp, vertical = 4.dp)
             ) {
@@ -642,8 +856,8 @@ private fun TitleScreenOverlay(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // 4 Selectable Strike Animation Timing Presets
-            StrikePresetSelector(
+            // 4 Selectable Attack Speed Presets (locked on 3. Keskin İvme)
+            AttackSpeedSelector(
                 selectedPreset = selectedPreset,
                 onSelectPreset = onSelectPreset
             )
@@ -697,8 +911,8 @@ private fun TitleScreenOverlay(
 
 @Composable
 private fun PauseOverlay(
-    selectedPreset: StrikeTimingPreset,
-    onSelectPreset: (StrikeTimingPreset) -> Unit,
+    selectedPreset: AttackSpeedPreset,
+    onSelectPreset: (AttackSpeedPreset) -> Unit,
     onResume: () -> Unit,
     onRestart: () -> Unit,
     onMainMenu: () -> Unit
@@ -725,7 +939,7 @@ private fun PauseOverlay(
                 color = SunsetPaleGold
             )
 
-            StrikePresetSelector(
+            AttackSpeedSelector(
                 selectedPreset = selectedPreset,
                 onSelectPreset = onSelectPreset
             )

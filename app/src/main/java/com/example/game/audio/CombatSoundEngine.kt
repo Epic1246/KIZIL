@@ -5,29 +5,35 @@ import android.media.AudioFormat
 import android.media.AudioTrack
 import com.example.game.model.CombatSoundEvent
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * Lightweight zero-asset procedural PCM synthesizer for crisp sword clashes,
- * whooshes, danger bells, shockwaves, arcane beam hum, and slow-mo counter thunder.
+ * Multi-channel procedural PCM audio synthesizer supporting both weighty clashes
+ * and ultra-fast 10-hits/sec 99-hit frenzy parry chains without queue backlog.
  */
 class CombatSoundEngine {
 
     private val sampleRate = 22050
-    private val executor = Executors.newSingleThreadExecutor()
+    private val executor = Executors.newFixedThreadPool(6)
+    private val activeTracks = AtomicInteger(0)
     private val rng = Random(42)
 
-    private val swingBuf = synthesizeWhoosh(0.14f, 680f, 220f, 0.35f)
-    private val bossSwingBuf = synthesizeWhoosh(0.20f, 440f, 130f, 0.48f)
-    private val hitBuf = synthesizeSteelHit(0.16f, 0.55f)
-    private val parry1Buf = synthesizeParryClang(1.0f)
-    private val parry2Buf = synthesizeParryClang(1.16f)
-    private val parry3Buf = synthesizeParryClang(1.34f)
-    private val parry4Buf = synthesizeParryClang(1.52f)
-    private val whiffBuf = synthesizeTone(0.09f, 165f, 110f, 0.25f)
+    private val swingBuf = synthesizeWhoosh(0.12f, 700f, 230f, 0.34f)
+    private val bossSwingBuf = synthesizeWhoosh(0.17f, 460f, 140f, 0.45f)
+    private val hitBuf = synthesizeSteelHit(0.15f, 0.54f)
+    private val parry1Buf = synthesizeParryClang(1.0f, 0.28f)
+    private val parry2Buf = synthesizeParryClang(1.16f, 0.28f)
+    private val parry3Buf = synthesizeParryClang(1.34f, 0.28f)
+    private val parry4Buf = synthesizeParryClang(1.52f, 0.28f)
+    private val frenzyPings: List<ShortArray> = List(10) { idx ->
+        synthesizeParryClang(1.0f + idx * 0.085f, 0.11f)
+    }
+    private val frenzyStartBuf = synthesizeFrenzyStart()
+    private val whiffBuf = synthesizeTone(0.08f, 165f, 110f, 0.24f)
     private val slowMoTriggerBuf = synthesizeSlowMoTrigger()
     private val slowMoFinisherBuf = synthesizeSlowMoFinisher()
     private val dangerBellBuf = synthesizeDangerBell()
@@ -35,11 +41,13 @@ class CombatSoundEngine {
     private val beamChargeBuf = synthesizeBeamCharge()
     private val beamFireBuf = synthesizeBeamFire()
     private val hurtBuf = synthesizeHurt()
-    private val dodgeBuf = synthesizeWhoosh(0.15f, 920f, 340f, 0.32f)
-    private val jumpBuf = synthesizeTone(0.13f, 240f, 520f, 0.22f)
+    private val dodgeBuf = synthesizeWhoosh(0.14f, 920f, 340f, 0.30f)
+    private val jumpBuf = synthesizeTone(0.12f, 280f, 580f, 0.22f)
     private val phase2Buf = synthesizePhase2Roar()
 
     fun play(event: CombatSoundEvent) {
+        if (activeTracks.get() >= 5 && event is CombatSoundEvent.FrenzyClash) return
+
         val pcm = when (event) {
             CombatSoundEvent.PlayerSwing -> swingBuf
             CombatSoundEvent.BossSwing -> bossSwingBuf
@@ -50,6 +58,11 @@ class CombatSoundEngine {
                 event.chainIndex == 3 -> parry3Buf
                 else -> parry4Buf
             }
+            is CombatSoundEvent.FrenzyClash -> {
+                val bucket = ((event.hitNumber * 9) / 99).coerceIn(0, frenzyPings.lastIndex)
+                frenzyPings[bucket]
+            }
+            CombatSoundEvent.FrenzyStart -> frenzyStartBuf
             CombatSoundEvent.ParryWhiff -> whiffBuf
             CombatSoundEvent.SlowMoTrigger -> slowMoTriggerBuf
             CombatSoundEvent.SlowMoFinisher -> slowMoFinisherBuf
@@ -69,6 +82,7 @@ class CombatSoundEngine {
     }
 
     private fun playPcmBuffer(samples: ShortArray) {
+        activeTracks.incrementAndGet()
         var track: AudioTrack? = null
         try {
             val byteSize = samples.size * 2
@@ -92,16 +106,17 @@ class CombatSoundEngine {
 
             track.write(samples, 0, samples.size)
             track.play()
-            val durationMs = (samples.size * 1000L) / sampleRate + 25L
-            Thread.sleep(durationMs.coerceAtMost(950L))
+            val durationMs = (samples.size * 1000L) / sampleRate + 20L
+            Thread.sleep(durationMs.coerceAtMost(850L))
         } catch (_: Throwable) {
-            // Gracefully ignore audio errors on headless/muted environments
+            // Gracefully ignore audio errors
         } finally {
             try {
                 track?.stop()
                 track?.release()
             } catch (_: Throwable) {
             }
+            activeTracks.decrementAndGet()
         }
     }
 
@@ -109,20 +124,38 @@ class CombatSoundEngine {
         executor.shutdownNow()
     }
 
-    private fun synthesizeParryClang(pitchMul: Float): ShortArray {
-        val count = (sampleRate * 0.34f).toInt()
+    private fun synthesizeParryClang(pitchMul: Float, durationSec: Float): ShortArray {
+        val count = (sampleRate * durationSec).toInt()
         val out = ShortArray(count)
         val freqs = floatArrayOf(1180f, 2390f, 3680f, 5120f)
+        val decay = if (durationSec < 0.16f) 22.0 else 12.0
         for (i in 0 until count) {
             val t = i.toFloat() / sampleRate
-            val env = exp(-t * 11.5)
-            val strikeNoise = if (t < 0.014f) (rng.nextFloat() * 2f - 1f) * (1f - t / 0.014f) * 0.7f else 0f
+            val env = exp(-t * decay)
+            val strikeNoise = if (t < 0.012f) (rng.nextFloat() * 2f - 1f) * (1f - t / 0.012f) * 0.65f else 0f
             var ring = 0.0
             for (k in freqs.indices) {
                 ring += sin(2.0 * PI * freqs[k] * pitchMul * t) * (1.0 / (k + 1.1))
             }
             val v = ((ring * 0.42 * env) + strikeNoise).coerceIn(-1.0, 1.0)
-            out[i] = (v * Short.MAX_VALUE * 0.85).toInt().toShort()
+            out[i] = (v * Short.MAX_VALUE * 0.84).toInt().toShort()
+        }
+        return out
+    }
+
+    private fun synthesizeFrenzyStart(): ShortArray {
+        val count = (sampleRate * 0.78f).toInt()
+        val out = ShortArray(count)
+        var phase = 0.0
+        for (i in 0 until count) {
+            val t = i.toFloat() / sampleRate
+            val freq = 72.0 + 38.0 * exp(-t * 2.2)
+            phase += 2.0 * PI * freq / sampleRate
+            val env = exp(-t * 2.0)
+            val dissonance = sin(2.0 * PI * 440.0 * t) * 0.25 + sin(2.0 * PI * 466.0 * t) * 0.25
+            val rumble = (rng.nextFloat() * 2f - 1f) * 0.28
+            val s = ((sin(phase) * 0.72 + dissonance + rumble) * env * 0.90).coerceIn(-1.0, 1.0)
+            out[i] = (s * Short.MAX_VALUE).toInt().toShort()
         }
         return out
     }
@@ -210,7 +243,6 @@ class CombatSoundEngine {
         for (i in 0 until count) {
             val t = i.toFloat() / sampleRate
             val env = exp(-t * 5.5)
-            // Urgent dissonant warning chime
             val s = (sin(2.0 * PI * 640.0 * t) * 0.5 +
                 sin(2.0 * PI * 910.0 * t) * 0.45 +
                 sin(2.0 * PI * 1820.0 * t) * 0.25) * env * 0.7

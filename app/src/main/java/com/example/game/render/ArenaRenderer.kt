@@ -46,10 +46,10 @@ object ArenaRenderer {
     ) {
         val tr = WorldTransform(size.width, size.height, snapshot.camera)
 
-        // 1. Atmospheric Sunset Backdrop (generated painterly art + parallax + Phase 2 eclipse tint)
-        drawSunsetBackdrop(snapshot, backdropBitmap, tr)
+        // 1. Sunny Daytime Backdrop (same mountain/torii artwork transformed to bright daylight + god rays + Frenzy 99 terror storm)
+        drawDaylightBackdrop(snapshot, backdropBitmap, tr)
 
-        // 2. Ambient Rising Sunset Embers (behind fighters)
+        // 2. Ambient Rising Sunlit Motes / Embers (behind fighters)
         drawParticles(snapshot.ambientEmbers, tr, alphaScale = 0.72f)
 
         // 3. Stone Terrace Ground Glow & Contact Reflections
@@ -60,7 +60,7 @@ object ArenaRenderer {
             drawSlowMoBackdrop(snapshot.slowMoOverlayAlpha, snapshot.worldTime)
         }
 
-        // 5. Boss Telegraph Auras (Unblockable crimson ground surge / Sky-leap drop target)
+        // 5. Boss Telegraph Auras (Unblockable crimson ground surge / Sky-leap drop target / Frenzy 99 storm)
         drawBossTelegraphAuras(snapshot, tr)
 
         // 6. Slash Ribbon Trails
@@ -71,7 +71,7 @@ object ArenaRenderer {
         val bossPose = StickmanRig.computeBossPose(
             boss = snapshot.boss,
             worldTime = snapshot.worldTime,
-            preset = snapshot.strikeTimingPreset
+            preset = snapshot.attackSpeedPreset
         )
         val bossJoints = StickmanRig.buildSkeleton(
             rootX = snapshot.boss.x,
@@ -98,7 +98,7 @@ object ArenaRenderer {
         // 9. Ground Shockwaves (Sky-Leap Slam)
         drawShockwaves(snapshot.shockwaves, tr, snapshot.worldTime)
 
-        // 10. Arcane Sunset Beam (Charging Orb + Targeting Line + Roaring Laser)
+        // 10. Arcane Beam (Charging Orb + Targeting Line + Roaring Laser)
         drawArcaneBeam(snapshot.beam, tr, snapshot.worldTime)
 
         // 11. Pending -100ms Parry Grace Tension Ring
@@ -113,18 +113,22 @@ object ArenaRenderer {
         drawScreenOverlays(snapshot)
     }
 
-    private val brightSunsetFilter = ColorFilter.colorMatrix(
+    /**
+     * Daylight color transform that preserves the exact mountain/torii artwork
+     * while shifting its warm dusk palette into bright, crisp sunny daytime lighting.
+     */
+    private val sunnyDaylightFilter = ColorFilter.colorMatrix(
         ColorMatrix(
             floatArrayOf(
-                1.26f, 0f, 0f, 0f, 38f,
-                0f, 1.22f, 0f, 0f, 30f,
-                0f, 0f, 1.12f, 0f, 20f,
+                0.96f, 0.08f, 0.04f, 0f, 26f,
+                0.08f, 1.16f, 0.14f, 0f, 48f,
+                0.06f, 0.24f, 1.48f, 0f, 86f,
                 0f, 0f, 0f, 1f, 0f
             )
         )
     )
 
-    private fun DrawScope.drawSunsetBackdrop(
+    private fun DrawScope.drawDaylightBackdrop(
         snapshot: CombatSnapshot,
         backdropBitmap: ImageBitmap?,
         tr: WorldTransform
@@ -137,83 +141,132 @@ object ArenaRenderer {
                 image = backdropBitmap,
                 dstOffset = IntOffset(-padX + parallaxX, -padY),
                 dstSize = IntSize(size.width.toInt() + padX * 2, size.height.toInt() + padY * 2),
-                colorFilter = brightSunsetFilter
+                colorFilter = sunnyDaylightFilter
             )
         } else {
             drawRect(
                 brush = Brush.verticalGradient(
-                    colors = listOf(SunsetCrimson, SunsetEmberOrange, SunsetGold, SunsetPaleGold)
+                    colors = listOf(Color(0xFF39A8F6), Color(0xFF8CD7FF), Color(0xFFFFF5D4))
                 )
             )
         }
 
-        // Bright luminous golden sunset glow behind the duelists so silhouettes pop vividly
-        val sunCenter = Offset(size.width * 0.5f - snapshot.camera.x * 0.08f, size.height * 0.44f)
+        // Crisp sunny azure sky wash so the scene unmistakably reads as a bright sunny day
+        drawRect(
+            brush = Brush.verticalGradient(
+                colorStops = arrayOf(
+                    0.0f to Color(0xFF2FA4F8).copy(alpha = 0.42f),
+                    0.34f to Color(0xFF7FD2FF).copy(alpha = 0.28f),
+                    0.66f to Color(0xFFFFF8DF).copy(alpha = 0.22f),
+                    1.0f to Color(0xFFFFF3CE).copy(alpha = 0.10f)
+                )
+            )
+        )
+
+        // Bright high daytime sun + radiant white-gold glow
+        val sunCenter = Offset(size.width * 0.50f - snapshot.camera.x * 0.08f, size.height * 0.21f)
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    SunsetPaleGold.copy(alpha = 0.40f),
-                    SunsetGold.copy(alpha = 0.24f),
-                    SunsetEmberOrange.copy(alpha = 0.10f),
+                    Color(0xFFFFFFFF).copy(alpha = 0.90f),
+                    Color(0xFFFFFCE2).copy(alpha = 0.62f),
+                    Color(0xFFFFE79A).copy(alpha = 0.28f),
                     Color.Transparent
                 ),
                 center = sunCenter,
-                radius = size.height * 0.72f
+                radius = size.height * 0.52f
             ),
-            radius = size.height * 0.72f,
+            radius = size.height * 0.52f,
             center = sunCenter
         )
 
-        // Phase 2 Crimson Eclipse tint (kept luminous and readable, not murky)
+        // Diagonal sunlit god-rays slanting across the mountain arena
+        val rayDrift = sin(snapshot.worldTime * 0.45f) * size.width * 0.018f
+        for (i in 0 until 4) {
+            val baseX = sunCenter.x - size.width * 0.16f + i * size.width * 0.13f + rayDrift
+            val rayWidth = size.width * (0.055f + (i % 2) * 0.025f)
+            val rayPath = Path().apply {
+                moveTo(baseX, 0f)
+                lineTo(baseX + rayWidth, 0f)
+                lineTo(baseX + rayWidth * 2.5f + size.width * 0.12f, tr.groundScreenY)
+                lineTo(baseX + size.width * 0.10f, tr.groundScreenY)
+                close()
+            }
+            drawPath(
+                path = rayPath,
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        Color(0xFFFFFCE8).copy(alpha = 0.15f),
+                        Color(0xFFFFF5C8).copy(alpha = 0.08f),
+                        Color.Transparent
+                    ),
+                    startY = 0f,
+                    endY = tr.groundScreenY
+                )
+            )
+        }
+
+        // Phase 2 blazing solar tension heat-haze (stays bright & readable in daytime)
         val eclipse = snapshot.eclipseFactor
         if (eclipse > 0.01f) {
             drawRect(
                 brush = Brush.verticalGradient(
                     colors = listOf(
-                        Color(0xFF3A0A18).copy(alpha = 0.28f * eclipse),
-                        Color(0xFFA61C2C).copy(alpha = 0.22f * eclipse),
-                        Color(0xFF4A0E18).copy(alpha = 0.20f * eclipse)
+                        Color(0xFFD64526).copy(alpha = 0.18f * eclipse),
+                        Color(0xFFFFB24A).copy(alpha = 0.14f * eclipse),
+                        Color.Transparent
                     )
                 )
             )
-            val eclipseRadius = size.height * 0.19f
+            // Blazing golden-crimson solar flare ring around the sun
             drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        DuskDeepVoid.copy(alpha = 0.78f * eclipse),
-                        DuskDeepVoid.copy(alpha = 0.55f * eclipse),
-                        BossPhase2Flame.copy(alpha = 0.70f * eclipse),
-                        Color.Transparent
-                    ),
-                    center = sunCenter,
-                    radius = eclipseRadius * 1.45f
-                ),
-                radius = eclipseRadius * 1.45f,
-                center = sunCenter
+                color = BossPhase2Flame.copy(alpha = 0.45f * eclipse),
+                radius = size.height * 0.14f,
+                center = sunCenter,
+                style = Stroke(width = 4f)
             )
         }
 
-        // Light warm golden horizon mist so foreground silhouettes have crisp contrast
-        drawRect(
-            brush = Brush.verticalGradient(
-                colorStops = arrayOf(
-                    0.0f to DuskDeepVoid.copy(alpha = 0.10f),
-                    0.40f to Color.Transparent,
-                    0.76f to SunsetGold.copy(alpha = 0.22f),
-                    1.0f to DuskDeepVoid.copy(alpha = 0.30f)
+        // TERRIFYING FRENZY 99 STORM VEIL & CRIMSON LIGHTNING
+        val terror = snapshot.frenzyTerrorFactor
+        if (terror > 0.01f) {
+            val pulse = 0.75f + 0.25f * sin(snapshot.worldTime * 28f)
+            drawRect(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color(0xFF42040D).copy(alpha = 0.40f * terror),
+                        Color(0xFF140206).copy(alpha = 0.72f * terror * pulse)
+                    ),
+                    center = Offset(size.width * 0.5f, size.height * 0.5f),
+                    radius = hypot(size.width, size.height) * 0.58f
                 )
             )
-        )
+            // Intermittent jagged crimson lightning bolts tearing the sky
+            val boltCycle = ((snapshot.worldTime * 7.5f) % 1f)
+            if (boltCycle < 0.28f) {
+                val boltAlpha = (1f - boltCycle / 0.28f) * terror
+                val boltX = size.width * (0.22f + ((snapshot.worldTime * 1.7f).toInt() % 5) * 0.14f)
+                val boltPath = Path().apply {
+                    moveTo(boltX, 0f)
+                    lineTo(boltX - 24f, size.height * 0.22f)
+                    lineTo(boltX + 18f, size.height * 0.44f)
+                    lineTo(boltX - 30f, size.height * 0.68f)
+                    lineTo(boltX + 8f, tr.groundScreenY)
+                }
+                drawPath(boltPath, color = UnblockableRed.copy(alpha = 0.55f * boltAlpha), style = Stroke(width = 8f, cap = StrokeCap.Round))
+                drawPath(boltPath, color = Color(0xFFFFE5EA).copy(alpha = 0.85f * boltAlpha), style = Stroke(width = 2.6f, cap = StrokeCap.Round))
+            }
+        }
     }
 
     private fun DrawScope.drawGroundFloor(snapshot: CombatSnapshot, tr: WorldTransform) {
         val groundY = tr.groundScreenY
-        // Dark silhouetted ancient terrace stone floor
+        // Crisp sunlit dark-slate stone terrace floor so character footing pops sharply
         drawRect(
             brush = Brush.verticalGradient(
                 colors = listOf(
-                    Color(0xFF1A0E16).copy(alpha = 0.92f),
-                    DuskDeepVoid
+                    Color(0xFF252832).copy(alpha = 0.94f),
+                    Color(0xFF13151D)
                 ),
                 startY = groundY,
                 endY = size.height
@@ -222,19 +275,20 @@ object ArenaRenderer {
             size = Size(size.width, max(0f, size.height - groundY))
         )
 
-        // Glowing sunset rim line along the stone edge
+        // Bright sunlit warm-gold stone edge rim along the terrace
+        val rimMid = if (snapshot.frenzyTerrorFactor > 0.25f) UnblockableRed else Color(0xFFFFF4CC)
         drawLine(
             brush = Brush.horizontalGradient(
                 colors = listOf(
-                    SunsetCrimson.copy(alpha = 0.35f),
-                    SunsetGold.copy(alpha = 0.85f),
-                    SunsetEmberOrange.copy(alpha = 0.75f),
-                    SunsetCrimson.copy(alpha = 0.35f)
+                    Color(0xFF9AC9E8).copy(alpha = 0.45f),
+                    rimMid.copy(alpha = 0.92f),
+                    SunsetGold.copy(alpha = 0.80f),
+                    Color(0xFF9AC9E8).copy(alpha = 0.45f)
                 )
             ),
             start = Offset(0f, groundY),
             end = Offset(size.width, groundY),
-            strokeWidth = 3f
+            strokeWidth = 3.2f
         )
 
         // Contact shadows beneath Player & Boss
@@ -245,7 +299,7 @@ object ArenaRenderer {
     private fun DrawScope.drawContactShadow(center: Offset, radiusX: Float, heightAboveGround: Float) {
         val scale = (1f - heightAboveGround / 360f).coerceIn(0.25f, 1f)
         drawOval(
-            color = Color.Black.copy(alpha = 0.62f * scale),
+            color = Color.Black.copy(alpha = 0.56f * scale),
             topLeft = Offset(center.x - radiusX * scale, center.y - 6f * scale),
             size = Size(radiusX * 2f * scale, 12f * scale)
         )
@@ -271,7 +325,7 @@ object ArenaRenderer {
                 center.y + (sin(angle) * outerR).toFloat()
             )
             drawLine(
-                color = SunsetGold.copy(alpha = 0.22f * alpha),
+                color = SunsetGold.copy(alpha = 0.24f * alpha),
                 start = start,
                 end = end,
                 strokeWidth = if (i % 3 == 0) 3.5f else 1.8f
@@ -285,7 +339,7 @@ object ArenaRenderer {
     }
 
     // ------------------------------------------------------------------------
-    // HERO CHARACTER RENDERING (Aesthetic Sunset Silhouette Stickman)
+    // HERO CHARACTER RENDERING (Aesthetic Martial-Arts Ronin Stickman)
     // ------------------------------------------------------------------------
 
     private fun DrawScope.drawHeroCharacter(
@@ -294,12 +348,13 @@ object ArenaRenderer {
         tr: WorldTransform,
         worldTime: Float
     ) {
-        val silhouetteColor = if (player.hurtFlashTimer > 0f) UnblockableRed else DuskDeepVoid
+        val silhouetteColor = if (player.hurtFlashTimer > 0f) UnblockableRed else Color(0xFF10131C)
         val rimColor = when {
+            player.healFlashTimer > 0.05f -> Color(0xFF5CF2A0)
             player.action == PlayerAction.PARRY_STANCE || player.action == PlayerAction.PARRY_SUCCESS -> ParryFlashGold
             player.action == PlayerAction.SLOWMO_COUNTER -> SunsetPaleGold
-            player.iFramesTimer > 0f -> SunsetGold
-            else -> SunsetEmberOrange.copy(alpha = 0.82f)
+            player.iFramesTimer > 0f -> Color(0xFF7EE0FF)
+            else -> Color(0xFFFFF2C6).copy(alpha = 0.88f)
         }
 
         // Silhouette afterimages during dodge or slow-mo counter dash
@@ -317,23 +372,84 @@ object ArenaRenderer {
                 drawSilhouetteSkeleton(
                     joints = gJoints,
                     tr = tr,
-                    bodyColor = SunsetGold.copy(alpha = 0.22f / ghost),
+                    bodyColor = Color(0xFF6DD4FF).copy(alpha = 0.24f / ghost),
                     rimColor = Color.Transparent,
                     scale = 1.0f
                 )
             }
         }
 
-        // Flowing crimson headband/scarf behind silhouette
+        // Parry +5 HP Vitality Heal Ring
+        if (player.healFlashTimer > 0.02f) {
+            val hAlpha = (player.healFlashTimer / 0.42f).coerceIn(0f, 1f)
+            val center = tr.toScreen(joints.torsoMid)
+            val expandR = tr.len(34f + (1f - hAlpha) * 32f)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color(0xFF5CF2A0).copy(alpha = 0.32f * hAlpha), Color.Transparent),
+                    center = center,
+                    radius = expandR
+                ),
+                radius = expandR,
+                center = center
+            )
+            drawCircle(
+                color = Color(0xFF8CFFC0).copy(alpha = 0.65f * hAlpha),
+                radius = expandR * 0.82f,
+                center = center,
+                style = Stroke(width = 2.4f)
+            )
+        }
+
+        // Flowing twin-tail crimson headband behind silhouette
         drawFlowingRibbon(
             nodes = player.scarf,
             tr = tr,
-            baseWidth = tr.len(9f),
+            baseWidth = tr.len(8.2f),
             fillColor = SunsetCrimson,
-            highlightColor = SunsetEmberOrange.copy(alpha = 0.7f)
+            highlightColor = Color(0xFFFF8F6B).copy(alpha = 0.82f)
+        )
+        // Secondary shorter lower headband tail
+        val twinTail = player.scarf.take(6).mapIndexed { idx, n ->
+            ScarfNode(n.x - player.facing * idx * 1.4f, n.y - 5.5f - idx * 1.8f)
+        }
+        drawFlowingRibbon(
+            nodes = twinTail,
+            tr = tr,
+            baseWidth = tr.len(5.2f),
+            fillColor = SunsetCrimsonDark,
+            highlightColor = SunsetCrimson.copy(alpha = 0.72f)
         )
 
-        // Hero articulated tapered stickman body
+        // Flowing waist obi sash ribbon trailing from pelvis
+        drawFlowingRibbon(
+            nodes = player.sash,
+            tr = tr,
+            baseWidth = tr.len(7.6f),
+            fillColor = Color(0xFFB51B30),
+            highlightColor = SunsetGold.copy(alpha = 0.82f)
+        )
+
+        // Katana Scabbard (Saya) tucked diagonally at hip behind torso
+        val pelvisScreen = tr.toScreen(joints.pelvis)
+        val scabbardBack = Offset(pelvisScreen.x - player.facing * tr.len(42f), pelvisScreen.y - tr.len(16f))
+        val scabbardFront = Offset(pelvisScreen.x + player.facing * tr.len(14f), pelvisScreen.y + tr.len(6f))
+        drawLine(
+            color = Color(0xFF181B26),
+            start = scabbardBack,
+            end = scabbardFront,
+            strokeWidth = tr.len(4.8f),
+            cap = StrokeCap.Round
+        )
+        drawLine(
+            color = SunsetGold.copy(alpha = 0.85f),
+            start = Offset(pelvisScreen.x - player.facing * tr.len(40f), pelvisScreen.y - tr.len(15f)),
+            end = Offset(pelvisScreen.x - player.facing * tr.len(34f), pelvisScreen.y - tr.len(13f)),
+            strokeWidth = tr.len(5.2f),
+            cap = StrokeCap.Round
+        )
+
+        // Hero articulated sculpted athletic stickman body
         drawSilhouetteSkeleton(
             joints = joints,
             tr = tr,
@@ -342,29 +458,86 @@ object ArenaRenderer {
             scale = 1.0f
         )
 
-        // Glowing focused samurai eye slit
-        val headCenter = tr.toScreen(joints.head)
-        val headR = tr.len(13.5f)
-        val eyeStart = Offset(headCenter.x + player.facing * headR * 0.22f, headCenter.y - headR * 0.05f)
-        val eyeEnd = Offset(headCenter.x + player.facing * headR * 0.72f, headCenter.y - headR * 0.16f)
+        // Waist Obi Belt band & crisp wrist/ankle shinobi wraps
         drawLine(
-            color = if (player.action == PlayerAction.PARRY_WHIFF) SunsetMutedText else SunsetGold,
-            start = eyeStart,
-            end = eyeEnd,
-            strokeWidth = tr.len(2.8f),
+            color = SunsetCrimson,
+            start = Offset(pelvisScreen.x - tr.len(8.5f), pelvisScreen.y - tr.len(1f)),
+            end = Offset(pelvisScreen.x + tr.len(8.5f), pelvisScreen.y - tr.len(1f)),
+            strokeWidth = tr.len(5.2f),
+            cap = StrokeCap.Round
+        )
+        drawLine(
+            color = SunsetGold.copy(alpha = 0.85f),
+            start = Offset(pelvisScreen.x - tr.len(8f), pelvisScreen.y - tr.len(1f)),
+            end = Offset(pelvisScreen.x + tr.len(8f), pelvisScreen.y - tr.len(1f)),
+            strokeWidth = tr.len(1.6f),
+            cap = StrokeCap.Round
+        )
+        // Subtle sunlit ankle & wrist bands
+        val pHand = tr.toScreen(joints.frontHand)
+        val pFoot = tr.toScreen(joints.frontFoot)
+        drawCircle(color = SunsetCrimson.copy(alpha = 0.9f), radius = tr.len(3.8f), center = pHand)
+        drawCircle(color = SunsetGold.copy(alpha = 0.7f), radius = tr.len(3.2f), center = pFoot)
+
+        // Stylish swept anime hair silhouette tufts + headband knot on Head
+        val headCenter = tr.toScreen(joints.head)
+        val headR = tr.len(13.4f)
+        val hairPath = Path().apply {
+            moveTo(headCenter.x + player.facing * headR * 0.25f, headCenter.y - headR * 0.92f)
+            quadraticTo(
+                headCenter.x - player.facing * headR * 0.65f,
+                headCenter.y - headR * 1.48f,
+                headCenter.x - player.facing * headR * 1.55f,
+                headCenter.y - headR * 0.72f
+            )
+            quadraticTo(
+                headCenter.x - player.facing * headR * 1.05f,
+                headCenter.y - headR * 0.62f,
+                headCenter.x - player.facing * headR * 1.45f,
+                headCenter.y - headR * 0.12f
+            )
+            quadraticTo(
+                headCenter.x - player.facing * headR * 0.75f,
+                headCenter.y + headR * 0.05f,
+                headCenter.x - player.facing * headR * 0.4f,
+                headCenter.y + headR * 0.5f
+            )
+            close()
+        }
+        drawPath(hairPath, color = silhouetteColor)
+        drawPath(hairPath, color = rimColor.copy(alpha = 0.65f), style = Stroke(width = 1.6f))
+
+        // Crimson headband strip wrapping cleanly across forehead
+        drawLine(
+            color = SunsetCrimson,
+            start = Offset(headCenter.x - player.facing * headR * 0.92f, headCenter.y - headR * 0.28f),
+            end = Offset(headCenter.x + player.facing * headR * 0.90f, headCenter.y - headR * 0.34f),
+            strokeWidth = tr.len(4.0f),
             cap = StrokeCap.Round
         )
 
-        // Sleek Katana blade
+        // Glowing focused samurai eye slit
+        val eyeStart = Offset(headCenter.x + player.facing * headR * 0.22f, headCenter.y - headR * 0.02f)
+        val eyeEnd = Offset(headCenter.x + player.facing * headR * 0.76f, headCenter.y - headR * 0.14f)
+        drawLine(
+            color = if (player.action == PlayerAction.PARRY_WHIFF) SunsetMutedText else Color(0xFFFFF7D2),
+            start = eyeStart,
+            end = eyeEnd,
+            strokeWidth = tr.len(3.0f),
+            cap = StrokeCap.Round
+        )
+
+        // Sleek Katana blade with silver-gold metallic edge
         drawKatana(
             hilt = tr.toScreen(joints.swordHilt),
             tip = tr.toScreen(joints.swordTip),
-            thickness = tr.len(4.6f),
+            thickness = tr.len(4.8f),
             edgeColor = if (player.action == PlayerAction.PARRY_STANCE || player.action == PlayerAction.SLOWMO_COUNTER) {
-                SunsetPaleGold
+                Color.White
             } else {
-                SunsetGold.copy(alpha = 0.9f)
-            }
+                Color(0xFFFFF4D2)
+            },
+            accentGlow = SunsetGold
         )
 
         // Active Parry Shield Arc Glow (brief, sharp steel gleam)
@@ -375,7 +548,7 @@ object ArenaRenderer {
             )
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(ParryFlashGold.copy(alpha = 0.55f), Color.Transparent),
+                    colors = listOf(ParryFlashGold.copy(alpha = 0.62f), Color.Transparent),
                     center = mid,
                     radius = tr.len(54f)
                 ),
@@ -386,7 +559,7 @@ object ArenaRenderer {
     }
 
     // ------------------------------------------------------------------------
-    // BOSS 1 (KIZIL RONİN KARAN) RENDERING
+    // BOSS 1 (KIZIL RONİN KARAN) RENDERING (Layered Horned Samurai Silhouette)
     // ------------------------------------------------------------------------
 
     private fun DrawScope.drawBossCharacter(
@@ -396,43 +569,56 @@ object ArenaRenderer {
         worldTime: Float
     ) {
         val isPhase2 = boss.phase >= 2
-        val bodyColor = if (boss.hurtFlashTimer > 0f) SunsetPaleGold.copy(alpha = 0.85f) else DuskDeepVoid
+        val isFrenzy = boss.action == BossAction.FRENZY_99
+        val bodyColor = if (boss.hurtFlashTimer > 0f) SunsetPaleGold.copy(alpha = 0.88f) else Color(0xFF100A10)
         val rimColor = when {
+            isFrenzy -> UnblockableRed
             boss.action == BossAction.UNBLOCKABLE_THRUST -> UnblockableRed
             boss.action == BossAction.ARCANE_BEAM -> ArcaneViolet
             isPhase2 -> BossPhase2Flame
-            else -> SunsetGold.copy(alpha = 0.85f)
+            else -> SunsetGold.copy(alpha = 0.90f)
         }
 
-        // Phase 2 blazing crimson-gold aura halo behind Boss
-        if (isPhase2 && boss.action != BossAction.DEFEATED) {
+        // Phase 2 / Frenzy 99 blazing crimson-gold aura halo behind Boss
+        if ((isPhase2 || isFrenzy) && boss.action != BossAction.DEFEATED) {
             val auraCenter = tr.toScreen(joints.torsoMid)
-            val pulse = 1f + 0.12f * sin(worldTime * 11f)
+            val pulse = 1f + 0.14f * sin(worldTime * (if (isFrenzy) 26f else 11f))
+            val radius = tr.len((if (isFrenzy) 142f else 112f) * pulse)
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        BossPhase2Flame.copy(alpha = 0.36f),
-                        SunsetCrimson.copy(alpha = 0.16f),
+                        (if (isFrenzy) UnblockableRed else BossPhase2Flame).copy(alpha = if (isFrenzy) 0.50f else 0.34f),
+                        SunsetCrimson.copy(alpha = 0.18f),
                         Color.Transparent
                     ),
                     center = auraCenter,
-                    radius = tr.len(115f * pulse)
+                    radius = radius
                 ),
-                radius = tr.len(115f * pulse),
+                radius = radius,
                 center = auraCenter
             )
         }
 
-        // Tattered Ronin War Cloak
+        // Multi-layered Tattered Ronin War Cloak (crimson inner lining + obsidian outer drape)
+        val innerCloak = boss.cloak.mapIndexed { idx, n ->
+            ScarfNode(n.x + boss.facing * 2f, n.y - 6f - idx * 1.1f)
+        }
+        drawFlowingRibbon(
+            nodes = innerCloak,
+            tr = tr,
+            baseWidth = tr.len(18f),
+            fillColor = Color(0xFF7D0F20),
+            highlightColor = if (isPhase2 || isFrenzy) UnblockableRed else SunsetCrimson
+        )
         drawFlowingRibbon(
             nodes = boss.cloak,
             tr = tr,
-            baseWidth = tr.len(22f),
-            fillColor = Color(0xFF14070D),
-            highlightColor = if (isPhase2) BossPhase2Flame.copy(alpha = 0.78f) else SunsetCrimson.copy(alpha = 0.65f)
+            baseWidth = tr.len(23f),
+            fillColor = Color(0xFF13080E),
+            highlightColor = rimColor.copy(alpha = 0.82f)
         )
 
-        // Boss articulated silhouette (broader, heavier 1.18x scale)
+        // Boss articulated silhouette (broader, heavier 1.24x martial build)
         drawSilhouetteSkeleton(
             joints = joints,
             tr = tr,
@@ -441,55 +627,120 @@ object ArenaRenderer {
             scale = 1.24f
         )
 
-        // Armored Samurai Shoulder Pauldron Silhouette
-        val neckPos = tr.toScreen(joints.neck)
-        val pauldronPath = Path().apply {
-            moveTo(neckPos.x - boss.facing * tr.len(22f), neckPos.y - tr.len(6f))
-            lineTo(neckPos.x + boss.facing * tr.len(18f), neckPos.y - tr.len(8f))
-            lineTo(neckPos.x + boss.facing * tr.len(24f), neckPos.y + tr.len(10f))
-            lineTo(neckPos.x - boss.facing * tr.len(26f), neckPos.y + tr.len(12f))
+        // Layered Samurai Waist Tassets (Kusazuri) hanging cleanly from pelvis
+        val pelvisPos = tr.toScreen(joints.pelvis)
+        val tassetPath = Path().apply {
+            moveTo(pelvisPos.x - tr.len(18f), pelvisPos.y - tr.len(2f))
+            lineTo(pelvisPos.x + tr.len(18f), pelvisPos.y - tr.len(2f))
+            lineTo(pelvisPos.x + tr.len(26f), pelvisPos.y + tr.len(24f))
+            lineTo(pelvisPos.x + tr.len(6f), pelvisPos.y + tr.len(20f))
+            lineTo(pelvisPos.x, pelvisPos.y + tr.len(26f))
+            lineTo(pelvisPos.x - tr.len(6f), pelvisPos.y + tr.len(20f))
+            lineTo(pelvisPos.x - tr.len(26f), pelvisPos.y + tr.len(24f))
             close()
         }
-        drawPath(pauldronPath, color = bodyColor)
-        drawPath(pauldronPath, color = rimColor.copy(alpha = 0.75f), style = Stroke(width = 2.2f))
+        drawPath(tassetPath, color = bodyColor)
+        drawPath(tassetPath, color = rimColor.copy(alpha = 0.78f), style = Stroke(width = 2.0f))
+        // Crimson waist armor sash
+        drawLine(
+            color = SunsetCrimson,
+            start = Offset(pelvisPos.x - tr.len(16f), pelvisPos.y),
+            end = Offset(pelvisPos.x + tr.len(16f), pelvisPos.y),
+            strokeWidth = tr.len(5.5f),
+            cap = StrokeCap.Round
+        )
 
-        // Iconic Horned Ronin Kabuto / Crescent Crest Helmet
+        // Layered Lamellar Samurai Shoulder Pauldrons (Sode)
+        val neckPos = tr.toScreen(joints.neck)
+        for (tier in 0 until 2) {
+            val yOff = tier * tr.len(7.5f)
+            val wExp = tier * tr.len(3.5f)
+            val pauldronPath = Path().apply {
+                moveTo(neckPos.x - boss.facing * (tr.len(22f) + wExp), neckPos.y - tr.len(7f) + yOff)
+                lineTo(neckPos.x + boss.facing * (tr.len(18f) + wExp), neckPos.y - tr.len(9f) + yOff)
+                lineTo(neckPos.x + boss.facing * (tr.len(24f) + wExp), neckPos.y + tr.len(4f) + yOff)
+                lineTo(neckPos.x - boss.facing * (tr.len(26f) + wExp), neckPos.y + tr.len(6f) + yOff)
+                close()
+            }
+            drawPath(pauldronPath, color = bodyColor)
+            drawPath(pauldronPath, color = rimColor.copy(alpha = 0.80f), style = Stroke(width = 2.0f))
+        }
+
+        // Iconic Horned Ronin Kabuto Helmet with wide swept brim + neck guard + double curved crescent horns
         val headPos = tr.toScreen(joints.head)
         val headR = tr.len(15.5f)
-        val hornPath = Path().apply {
-            // Wide brimmed ronin crest + sweeping horns
-            moveTo(headPos.x - tr.len(26f), headPos.y - headR * 0.25f)
-            quadraticTo(headPos.x, headPos.y - headR * 1.45f, headPos.x + tr.len(26f), headPos.y - headR * 0.25f)
-            lineTo(headPos.x + tr.len(16f), headPos.y - headR * 0.45f)
-            lineTo(headPos.x - tr.len(16f), headPos.y - headR * 0.45f)
+        // Shikoro (flared rear helmet neck guard)
+        val neckGuard = Path().apply {
+            moveTo(headPos.x - boss.facing * headR * 0.4f, headPos.y + headR * 0.1f)
+            lineTo(headPos.x - boss.facing * tr.len(26f), headPos.y + headR * 1.15f)
+            lineTo(headPos.x - boss.facing * tr.len(8f), headPos.y + headR * 0.95f)
             close()
         }
-        drawPath(hornPath, color = bodyColor)
-        drawPath(hornPath, color = rimColor, style = Stroke(width = 2.4f))
+        drawPath(neckGuard, color = bodyColor)
+        drawPath(neckGuard, color = rimColor.copy(alpha = 0.72f), style = Stroke(width = 1.8f))
 
-        // Crescent horns rising above helmet
+        // Wide curved ronin kasa/kabuto crest
+        val helmetPath = Path().apply {
+            moveTo(headPos.x - tr.len(30f), headPos.y - headR * 0.18f)
+            quadraticTo(headPos.x, headPos.y - headR * 1.60f, headPos.x + tr.len(30f), headPos.y - headR * 0.18f)
+            quadraticTo(headPos.x, headPos.y - headR * 0.56f, headPos.x - tr.len(30f), headPos.y - headR * 0.18f)
+            close()
+        }
+        drawPath(helmetPath, color = bodyColor)
+        drawPath(helmetPath, color = rimColor, style = Stroke(width = 2.6f))
+
+        // Sweeping curved Golden-Crimson Crescent Maedate Horns
         val crestCenter = Offset(headPos.x + boss.facing * tr.len(3f), headPos.y - headR * 1.05f)
-        val leftHorn = Offset(crestCenter.x - tr.len(15f), crestCenter.y - tr.len(18f))
-        val rightHorn = Offset(crestCenter.x + tr.len(15f), crestCenter.y - tr.len(18f))
-        drawLine(color = rimColor, start = crestCenter, end = leftHorn, strokeWidth = tr.len(3.4f), cap = StrokeCap.Round)
-        drawLine(color = rimColor, start = crestCenter, end = rightHorn, strokeWidth = tr.len(3.4f), cap = StrokeCap.Round)
+        val leftHornPath = Path().apply {
+            moveTo(crestCenter.x, crestCenter.y)
+            quadraticTo(crestCenter.x - tr.len(14f), crestCenter.y - tr.len(6f), crestCenter.x - tr.len(20f), crestCenter.y - tr.len(24f))
+        }
+        val rightHornPath = Path().apply {
+            moveTo(crestCenter.x, crestCenter.y)
+            quadraticTo(crestCenter.x + tr.len(14f), crestCenter.y - tr.len(6f), crestCenter.x + tr.len(20f), crestCenter.y - tr.len(24f))
+        }
+        drawPath(leftHornPath, color = rimColor, style = Stroke(width = tr.len(3.8f), cap = StrokeCap.Round))
+        drawPath(rightHornPath, color = rimColor, style = Stroke(width = tr.len(3.8f), cap = StrokeCap.Round))
+        drawCircle(color = SunsetGold, radius = tr.len(3.8f), center = crestCenter)
 
-        // Piercing Glowing Ronin Eye
+        // Piercing Glowing Ronin Eye (+ blazing flame wisp in Phase 2 / Frenzy 99)
         val eyeColor = when {
+            isFrenzy -> Color(0xFFFF2442)
             boss.action == BossAction.ARCANE_BEAM -> ArcaneViolet
             isPhase2 -> SunsetPaleGold
             else -> SunsetEmberOrange
         }
+        val eyeStart = Offset(headPos.x + boss.facing * headR * 0.2f, headPos.y)
+        val eyeEnd = Offset(headPos.x + boss.facing * headR * 0.84f, headPos.y - headR * 0.14f)
         drawLine(
             color = eyeColor,
-            start = Offset(headPos.x + boss.facing * headR * 0.2f, headPos.y),
-            end = Offset(headPos.x + boss.facing * headR * 0.82f, headPos.y - headR * 0.14f),
-            strokeWidth = tr.len(3.6f),
+            start = eyeStart,
+            end = eyeEnd,
+            strokeWidth = tr.len(3.8f),
             cap = StrokeCap.Round
         )
+        if (isPhase2 || isFrenzy) {
+            val wispLen = tr.len(if (isFrenzy) 36f else 22f)
+            val flutter = sin(worldTime * 30f) * tr.len(6f)
+            val wispPath = Path().apply {
+                moveTo(eyeStart.x, eyeStart.y)
+                quadraticTo(
+                    eyeStart.x - boss.facing * wispLen * 0.5f,
+                    eyeStart.y - tr.len(8f) + flutter,
+                    eyeStart.x - boss.facing * wispLen,
+                    eyeStart.y - tr.len(14f) - flutter
+                )
+            }
+            drawPath(
+                wispPath,
+                color = eyeColor.copy(alpha = 0.82f),
+                style = Stroke(width = tr.len(3.2f), cap = StrokeCap.Round)
+            )
+        }
 
-        // Long Nodachi Blade
+        // Long Nodachi Blade with glowing crimson fuller & metallic edge
         val bladeEdgeColor = when {
+            isFrenzy -> Color(0xFFFF304F)
             boss.action == BossAction.UNBLOCKABLE_THRUST -> UnblockableRed
             isPhase2 -> BossPhase2Flame
             else -> SunsetCrimson
@@ -497,8 +748,9 @@ object ArenaRenderer {
         drawKatana(
             hilt = tr.toScreen(joints.swordHilt),
             tip = tr.toScreen(joints.swordTip),
-            thickness = tr.len(6.0f),
-            edgeColor = bladeEdgeColor
+            thickness = tr.len(6.4f),
+            edgeColor = bladeEdgeColor,
+            accentGlow = if (isFrenzy) Color.White else SunsetGold
         )
 
         // PARRYABLE SWORD TELEGRAPH GLINT STAR!
@@ -508,14 +760,14 @@ object ArenaRenderer {
                 center = glintPos,
                 radius = tr.len(34f * boss.telegraphGlintAlpha + 12f),
                 alpha = boss.telegraphGlintAlpha,
-                color = ParryFlashGold
+                color = if (isFrenzy) Color(0xFFFF3855) else ParryFlashGold
             )
         }
 
         // UNBLOCKABLE DANGER SIGIL (!) above Boss!
         if (boss.dangerWarningAlpha > 0.05f) {
             drawUnblockableSigil(
-                center = Offset(headPos.x, headPos.y - tr.len(54f)),
+                center = Offset(headPos.x, headPos.y - tr.len(58f)),
                 radius = tr.len(22f),
                 alpha = boss.dangerWarningAlpha
             )
@@ -523,7 +775,7 @@ object ArenaRenderer {
     }
 
     // ------------------------------------------------------------------------
-    // ARTICULATED TAPERED SILHOUETTE PRIMITIVES
+    // ARTICULATED SCULPTED ATHLETIC SILHOUETTE PRIMITIVES
     // ------------------------------------------------------------------------
 
     private fun DrawScope.drawSilhouetteSkeleton(
@@ -546,17 +798,17 @@ object ArenaRenderer {
         val pBFoot = tr.toScreen(joints.backFoot)
 
         // Back limbs first (slightly dimmed silhouette depth)
-        drawTaperedLimb(pPelvis, pBKnee, tr.len(8.2f * scale), tr.len(5.6f * scale), bodyColor, rimColor.copy(alpha = 0.35f))
-        drawTaperedLimb(pBKnee, pBFoot, tr.len(5.8f * scale), tr.len(3.8f * scale), bodyColor, rimColor.copy(alpha = 0.35f))
-        drawTaperedLimb(pNeck, pBElbow, tr.len(6.4f * scale), tr.len(4.6f * scale), bodyColor, rimColor.copy(alpha = 0.4f))
-        drawTaperedLimb(pBElbow, pBHand, tr.len(4.8f * scale), tr.len(3.4f * scale), bodyColor, rimColor.copy(alpha = 0.4f))
+        drawTaperedLimb(pPelvis, pBKnee, tr.len(8.6f * scale), tr.len(5.6f * scale), bodyColor, rimColor.copy(alpha = 0.32f), curveBulge = 1.12f)
+        drawTaperedLimb(pBKnee, pBFoot, tr.len(6.0f * scale), tr.len(3.6f * scale), bodyColor, rimColor.copy(alpha = 0.32f), curveBulge = 1.18f)
+        drawTaperedLimb(pNeck, pBElbow, tr.len(6.6f * scale), tr.len(4.6f * scale), bodyColor, rimColor.copy(alpha = 0.38f), curveBulge = 1.10f)
+        drawTaperedLimb(pBElbow, pBHand, tr.len(4.8f * scale), tr.len(3.2f * scale), bodyColor, rimColor.copy(alpha = 0.38f), curveBulge = 1.08f)
 
-        // Torso (athletic V-taper)
-        drawTaperedLimb(pNeck, pPelvis, tr.len(11.5f * scale), tr.len(7.5f * scale), bodyColor, rimColor)
+        // Sculpted athletic V-taper torso
+        drawTaperedLimb(pNeck, pPelvis, tr.len(12.2f * scale), tr.len(7.2f * scale), bodyColor, rimColor, curveBulge = 1.12f)
 
-        // Front leg
-        drawTaperedLimb(pPelvis, pFKnee, tr.len(8.8f * scale), tr.len(6.0f * scale), bodyColor, rimColor)
-        drawTaperedLimb(pFKnee, pFFoot, tr.len(6.2f * scale), tr.len(4.0f * scale), bodyColor, rimColor)
+        // Front leg (athletic thigh & calf taper)
+        drawTaperedLimb(pPelvis, pFKnee, tr.len(9.2f * scale), tr.len(6.0f * scale), bodyColor, rimColor, curveBulge = 1.14f)
+        drawTaperedLimb(pFKnee, pFFoot, tr.len(6.4f * scale), tr.len(3.8f * scale), bodyColor, rimColor, curveBulge = 1.20f)
 
         // Head
         val headR = tr.len(13.2f * scale)
@@ -566,8 +818,8 @@ object ArenaRenderer {
         }
 
         // Front sword arm
-        drawTaperedLimb(pNeck, pFElbow, tr.len(6.8f * scale), tr.len(5.0f * scale), bodyColor, rimColor)
-        drawTaperedLimb(pFElbow, pFHand, tr.len(5.2f * scale), tr.len(3.8f * scale), bodyColor, rimColor)
+        drawTaperedLimb(pNeck, pFElbow, tr.len(7.0f * scale), tr.len(5.0f * scale), bodyColor, rimColor, curveBulge = 1.12f)
+        drawTaperedLimb(pFElbow, pFHand, tr.len(5.4f * scale), tr.len(3.6f * scale), bodyColor, rimColor, curveBulge = 1.10f)
     }
 
     private fun DrawScope.drawTaperedLimb(
@@ -576,19 +828,23 @@ object ArenaRenderer {
         rA: Float,
         rB: Float,
         fillColor: Color,
-        rimColor: Color
+        rimColor: Color,
+        curveBulge: Float = 1.10f
     ) {
         val dx = b.x - a.x
         val dy = b.y - a.y
         val dist = hypot(dx, dy).coerceAtLeast(0.001f)
         val nx = -dy / dist
         val ny = dx / dist
+        val midX = (a.x + b.x) * 0.5f
+        val midY = (a.y + b.y) * 0.5f
+        val rMid = (rA * 0.56f + rB * 0.44f) * curveBulge
 
         val path = Path().apply {
             moveTo(a.x + nx * rA, a.y + ny * rA)
-            lineTo(b.x + nx * rB, b.y + ny * rB)
+            quadraticTo(midX + nx * rMid, midY + ny * rMid, b.x + nx * rB, b.y + ny * rB)
             lineTo(b.x - nx * rB, b.y - ny * rB)
-            lineTo(a.x - nx * rA, a.y - ny * rA)
+            quadraticTo(midX - nx * rMid, midY - ny * rMid, a.x - nx * rA, a.y - ny * rA)
             close()
         }
         drawPath(path, color = fillColor)
@@ -596,13 +852,14 @@ object ArenaRenderer {
         drawCircle(color = fillColor, radius = rB, center = b)
 
         if (rimColor != Color.Transparent) {
-            // Rim-light accent along upper/sunlit side of limb
-            drawLine(
+            val rimPath = Path().apply {
+                moveTo(a.x + nx * rA, a.y + ny * rA)
+                quadraticTo(midX + nx * rMid, midY + ny * rMid, b.x + nx * rB, b.y + ny * rB)
+            }
+            drawPath(
+                path = rimPath,
                 color = rimColor,
-                start = Offset(a.x + nx * rA, a.y + ny * rA),
-                end = Offset(b.x + nx * rB, b.y + ny * rB),
-                strokeWidth = 2.0f,
-                cap = StrokeCap.Round
+                style = Stroke(width = 2.0f, cap = StrokeCap.Round)
             )
         }
     }
@@ -611,7 +868,8 @@ object ArenaRenderer {
         hilt: Offset,
         tip: Offset,
         thickness: Float,
-        edgeColor: Color
+        edgeColor: Color,
+        accentGlow: Color = SunsetGold
     ) {
         val dx = tip.x - hilt.x
         val dy = tip.y - hilt.y
@@ -621,34 +879,48 @@ object ArenaRenderer {
         val nx = -uy
         val ny = ux
 
-        // Handle behind hilt
-        val pommel = Offset(hilt.x - ux * thickness * 3.8f, hilt.y - uy * thickness * 3.8f)
-        drawLine(color = DuskDeepVoid, start = pommel, end = hilt, strokeWidth = thickness * 1.15f, cap = StrokeCap.Round)
+        // Tsuka (wrapped handle behind hilt)
+        val pommel = Offset(hilt.x - ux * thickness * 4.0f, hilt.y - uy * thickness * 4.0f)
+        drawLine(color = Color(0xFF13151E), start = pommel, end = hilt, strokeWidth = thickness * 1.18f, cap = StrokeCap.Round)
+        // Subtle diamond hilt wrap dots
+        for (i in 1..3) {
+            val f = i * 0.25f
+            val wx = hilt.x - ux * thickness * 4.0f * f
+            val wy = hilt.y - uy * thickness * 4.0f * f
+            drawCircle(color = SunsetCrimson.copy(alpha = 0.85f), radius = thickness * 0.28f, center = Offset(wx, wy))
+        }
 
         // Tsuba (handguard)
         drawLine(
-            color = SunsetGold,
-            start = Offset(hilt.x + nx * thickness * 1.9f, hilt.y + ny * thickness * 1.9f),
-            end = Offset(hilt.x - nx * thickness * 1.9f, hilt.y - ny * thickness * 1.9f),
-            strokeWidth = thickness * 0.75f,
+            color = accentGlow,
+            start = Offset(hilt.x + nx * thickness * 2.0f, hilt.y + ny * thickness * 2.0f),
+            end = Offset(hilt.x - nx * thickness * 2.0f, hilt.y - ny * thickness * 2.0f),
+            strokeWidth = thickness * 0.78f,
             cap = StrokeCap.Round
         )
 
-        // Curved tapered katana silhouette
-        val mid = Offset((hilt.x + tip.x) * 0.5f + nx * dist * 0.035f, (hilt.y + tip.y) * 0.5f + ny * dist * 0.035f)
+        // Curved tapered katana silhouette with tempered metallic gradient
+        val mid = Offset((hilt.x + tip.x) * 0.5f + nx * dist * 0.04f, (hilt.y + tip.y) * 0.5f + ny * dist * 0.04f)
         val bladePath = Path().apply {
-            moveTo(hilt.x + nx * thickness * 0.55f, hilt.y + ny * thickness * 0.55f)
-            quadraticTo(mid.x + nx * thickness * 0.5f, mid.y + ny * thickness * 0.5f, tip.x, tip.y)
-            quadraticTo(mid.x - nx * thickness * 0.35f, mid.y - ny * thickness * 0.35f, hilt.x - nx * thickness * 0.55f, hilt.y - ny * thickness * 0.55f)
+            moveTo(hilt.x + nx * thickness * 0.58f, hilt.y + ny * thickness * 0.58f)
+            quadraticTo(mid.x + nx * thickness * 0.52f, mid.y + ny * thickness * 0.52f, tip.x, tip.y)
+            quadraticTo(mid.x - nx * thickness * 0.36f, mid.y - ny * thickness * 0.36f, hilt.x - nx * thickness * 0.58f, hilt.y - ny * thickness * 0.58f)
             close()
         }
-        drawPath(bladePath, color = DuskDeepVoid)
+        drawPath(
+            path = bladePath,
+            brush = Brush.linearGradient(
+                colors = listOf(Color(0xFF1B1E2B), Color(0xFF3E4558), Color(0xFF181A24)),
+                start = hilt,
+                end = tip
+            )
+        )
         // Bright glowing blade edge
         val edgePath = Path().apply {
-            moveTo(hilt.x + nx * thickness * 0.55f, hilt.y + ny * thickness * 0.55f)
-            quadraticTo(mid.x + nx * thickness * 0.5f, mid.y + ny * thickness * 0.5f, tip.x, tip.y)
+            moveTo(hilt.x + nx * thickness * 0.58f, hilt.y + ny * thickness * 0.58f)
+            quadraticTo(mid.x + nx * thickness * 0.52f, mid.y + ny * thickness * 0.52f, tip.x, tip.y)
         }
-        drawPath(edgePath, color = edgeColor, style = Stroke(width = max(2f, thickness * 0.45f), cap = StrokeCap.Round))
+        drawPath(edgePath, color = edgeColor, style = Stroke(width = max(2.2f, thickness * 0.48f), cap = StrokeCap.Round))
     }
 
     private fun DrawScope.drawFlowingRibbon(

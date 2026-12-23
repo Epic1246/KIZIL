@@ -455,7 +455,7 @@ object StickmanRig {
     fun computeBossPose(
         boss: BossState,
         worldTime: Float,
-        preset: StrikeTimingPreset = StrikeTimingPreset.BALANCED_ARC
+        preset: AttackSpeedPreset = AttackSpeedPreset.FAST
     ): StickPose {
         val breathe = sin(worldTime * (if (boss.phase >= 2) 4.8f else 3.1f))
         val idle = bossIdleBase.copy(
@@ -483,9 +483,11 @@ object StickmanRig {
 
             BossAction.SWORD_COMBO -> computeBossSwordPose(boss, idle, preset)
 
+            BossAction.FRENZY_99 -> computeBossFrenzyPose(boss, idle, worldTime, preset)
+
             BossAction.UNBLOCKABLE_THRUST -> {
-                val windup = if (boss.phase >= 2) 0.62f else 0.70f
-                val lungeEnd = windup + 0.26f
+                val windup = if (boss.phase >= 2) 0.56f else 0.64f
+                val lungeEnd = windup + 0.24f
                 val t = boss.actionTimer
                 val coil = idle.copy(
                     hipOffsetX = -20f,
@@ -518,7 +520,7 @@ object StickmanRig {
                 when {
                     t < windup -> lerpPose(idle, coil, easeOutCubic(t / windup))
                     t < lungeEnd -> lerpPose(coil, thrust, easeOutCubic((t - windup) / 0.14f))
-                    else -> lerpPose(thrust, idle, easeInOutCubic(((t - lungeEnd) / 0.55f).coerceIn(0f, 1f)))
+                    else -> lerpPose(thrust, idle, easeInOutCubic(((t - lungeEnd) / 0.45f).coerceIn(0f, 1f)))
                 }
             }
 
@@ -584,7 +586,6 @@ object StickmanRig {
                 val chargeDur = if (boss.phase >= 2) 0.68f else 0.78f
                 val fireEnd = chargeDur + 0.48f
                 val t = boss.actionTimer
-                // Special casting animation: nodachi planted in earth, open palm raised projecting beam!
                 val castPose = idle.copy(
                     hipOffsetX = -8f,
                     hipHeight = 88f,
@@ -643,16 +644,49 @@ object StickmanRig {
         }
     }
 
-    private fun computeBossSwordPose(
+    private fun computeBossFrenzyPose(
         boss: BossState,
         idle: StickPose,
-        preset: StrikeTimingPreset
+        worldTime: Float,
+        preset: AttackSpeedPreset
     ): StickPose {
-        val pattern = boss.activePattern ?: return idle
-        val hit = pattern.hits.getOrNull(boss.currentHitIndex) ?: return idle
-        val speedMul = if (boss.phase >= 2) 0.90f else 1.0f
+        if (boss.frenzyIntroActive) {
+            // Terrifying hunched crimson-charge tremor before the 99-hit storm erupts
+            val jitter = sin(worldTime * 72f) * 3.8f
+            val progress = (boss.frenzyIntroTimer / 1.35f).coerceIn(0f, 1f)
+            val dreadCoil = idle.copy(
+                hipOffsetX = -14f + jitter * 0.4f,
+                hipHeight = 72f,
+                torsoLeanDeg = 34f + jitter * 0.7f,
+                headTiltDeg = -16f,
+                frontShoulderDeg = 128f + jitter,
+                frontElbowDeg = 152f,
+                backShoulderDeg = 114f - jitter,
+                backElbowDeg = 138f,
+                frontHipDeg = -42f,
+                frontKneeDeg = -106f,
+                backHipDeg = -140f,
+                backKneeDeg = -152f,
+                swordAngleDeg = 164f + jitter * 1.4f,
+                swordHeldByTwoHands = true
+            )
+            return lerpPose(idle, dreadCoil, easeOutCubic(progress * 1.4f))
+        }
 
-        val (windPose, strikePose) = when (hit.style) {
+        val cycleStyle = when (boss.frenzyHitIndex % 4) {
+            0 -> SwordSwingStyle.DIAGONAL_DOWN
+            1 -> SwordSwingStyle.REVERSE_UP
+            2 -> SwordSwingStyle.HORIZONTAL_SWEEP
+            else -> SwordSwingStyle.OVERHEAD_CHOP
+        }
+        val (windPose, strikePose) = swordStylePoses(cycleStyle, idle)
+        val norm = (boss.frenzyHitTimer / boss.frenzyCurrentStrikeDur.coerceAtLeast(0.05f)).coerceIn(0f, 1f)
+        val curved = preset.applyCurve(norm)
+        return lerpPose(windPose, strikePose, curved)
+    }
+
+    private fun swordStylePoses(style: SwordSwingStyle, idle: StickPose): Pair<StickPose, StickPose> {
+        return when (style) {
             SwordSwingStyle.OVERHEAD_CHOP, SwordSwingStyle.HEAVY_FINISHER -> {
                 val wind = idle.copy(
                     hipOffsetX = -10f,
@@ -757,6 +791,17 @@ object StickmanRig {
                 wind to strike
             }
         }
+    }
+
+    private fun computeBossSwordPose(
+        boss: BossState,
+        idle: StickPose,
+        preset: AttackSpeedPreset
+    ): StickPose {
+        val pattern = boss.activePattern ?: return idle
+        val hit = pattern.hits.getOrNull(boss.currentHitIndex) ?: return idle
+        val speedMul = if (boss.phase >= 2) 0.90f else 1.0f
+        val (windPose, strikePose) = swordStylePoses(hit.style, idle)
 
         return when (boss.hitSubPhase) {
             HitSubPhase.WINDUP -> {
@@ -771,7 +816,7 @@ object StickmanRig {
                 lerpPose(windPose, strikePose, curved)
             }
             HitSubPhase.RECOVERY -> {
-                val dur = (pattern.recoverySec * speedMul).coerceAtLeast(0.1f)
+                val dur = (pattern.recoverySec * speedMul * 0.68f).coerceAtLeast(0.09f)
                 val t = easeInOutCubic((boss.hitSubTimer / dur).coerceIn(0f, 1f))
                 lerpPose(strikePose, idle, t)
             }

@@ -1,80 +1,58 @@
 package com.example.game.model
 
 import androidx.compose.ui.graphics.Color
-import kotlin.math.PI
-import kotlin.math.cos
 
-enum class SwingCurveType {
-    EASE_IN_QUAD,
-    LINEAR_WEIGHTED,
-    EASE_IN_CUBIC,
-    EASE_IN_OUT_SINE
-}
-
-enum class StrikeTimingPreset(
+/**
+ * Locked on user-chosen "3. Keskin İvme" (whip ease-in cubic curve)
+ * with 4 selectable attack speed presets to pick the ideal tempo.
+ */
+enum class AttackSpeedPreset(
     val code: String,
     val label: String,
     val description: String,
-    val windupScale: Float,
-    val swingScale: Float,
-    val impactProgress: Float,
-    val curveType: SwingCurveType
+    val speedMultiplier: Float
 ) {
-    BALANCED_ARC(
+    FLUID(
         code = "1",
-        label = "Dengeli Yay",
-        description = "Kısa gerinme • Akıcı hızlanan vuruş yayı",
-        windupScale = 0.44f,
-        swingScale = 3.25f,
-        impactProgress = 0.78f,
-        curveType = SwingCurveType.EASE_IN_QUAD
+        label = "Akıcı",
+        description = "Keskin İvme • 1.25x dengeli hızlı tempo",
+        speedMultiplier = 1.25f
     ),
-    HEAVY_SWEEP(
+    FAST(
         code = "2",
-        label = "Ağır Savuruş",
-        description = "Çok kısa gerinme • Uzun izlenebilir kılıç yolu",
-        windupScale = 0.30f,
-        swingScale = 4.45f,
-        impactProgress = 0.80f,
-        curveType = SwingCurveType.LINEAR_WEIGHTED
+        label = "Hızlı",
+        description = "Keskin İvme • 1.48x refleks odaklı tempo",
+        speedMultiplier = 1.48f
     ),
-    WHIP_ACCEL(
+    VERY_FAST(
         code = "3",
-        label = "Keskin İvme",
-        description = "Kısa gerinme • Başta yavaş sonda kırbaç hızı",
-        windupScale = 0.40f,
-        swingScale = 3.65f,
-        impactProgress = 0.82f,
-        curveType = SwingCurveType.EASE_IN_CUBIC
+        label = "Çok Hızlı",
+        description = "Keskin İvme • 1.75x agresif kılıç hızı",
+        speedMultiplier = 1.75f
     ),
-    FAST_RHYTHM(
+    LIGHTNING(
         code = "4",
-        label = "Hızlı Ritim",
-        description = "Anlık gerinme • Sıkı ve yüksek tempolu vuruş",
-        windupScale = 0.28f,
-        swingScale = 2.55f,
-        impactProgress = 0.76f,
-        curveType = SwingCurveType.EASE_IN_OUT_SINE
+        label = "Şimşek",
+        description = "Keskin İvme • 2.05x yıldırım temposu",
+        speedMultiplier = 2.05f
     );
+
+    val impactProgress: Float get() = 0.82f
 
     fun windupDuration(hit: SwordHitSpec, phase: Int): Float {
         val phaseMul = if (phase >= 2) 0.90f else 1.0f
-        return (hit.windupSec * phaseMul * windupScale).coerceAtLeast(0.11f)
+        return (hit.windupSec * phaseMul * 0.36f / speedMultiplier).coerceAtLeast(0.075f)
     }
 
     fun swingDuration(hit: SwordHitSpec, phase: Int): Float {
         val phaseMul = if (phase >= 2) 0.90f else 1.0f
-        return (hit.activeSec * phaseMul * swingScale).coerceAtLeast(0.24f)
+        return (hit.activeSec * phaseMul * 3.45f / speedMultiplier).coerceAtLeast(0.145f)
     }
 
+    /** Keskin İvme (Whip Ease-In Cubic): glides visibly at start, snaps sharply at contact. */
     fun applyCurve(tRaw: Float): Float {
         val t = tRaw.coerceIn(0f, 1f)
-        return when (curveType) {
-            SwingCurveType.EASE_IN_QUAD -> t * t
-            SwingCurveType.LINEAR_WEIGHTED -> t * 0.62f + (t * t) * 0.38f
-            SwingCurveType.EASE_IN_CUBIC -> t * t * t
-            SwingCurveType.EASE_IN_OUT_SINE -> (-(cos(PI * t) - 1.0) / 2.0).toFloat()
-        }
+        return t * t * t
     }
 }
 
@@ -113,6 +91,7 @@ enum class BossAction {
     SKY_LEAP_SLAM,
     ARCANE_BEAM,
     PHASE_TRANSITION,
+    FRENZY_99,
     STAGGERED,
     DEFEATED
 }
@@ -159,7 +138,8 @@ data class PendingImpact(
     val totalHits: Int,
     val remainingSec: Float,
     val contactX: Float,
-    val contactY: Float
+    val contactY: Float,
+    val isFrenzyHit: Boolean = false
 )
 
 data class Shockwave(
@@ -225,7 +205,7 @@ data class ScarfNode(
 )
 
 data class PlayerState(
-    val x: Float = -135f,
+    val x: Float = -165f,
     val y: Float = 0f,
     val vx: Float = 0f,
     val vy: Float = 0f,
@@ -238,17 +218,21 @@ data class PlayerState(
     val parryWindowTimer: Float = 0f,
     val iFramesTimer: Float = 0f,
     val hurtFlashTimer: Float = 0f,
+    val healFlashTimer: Float = 0f,
     val attackHitDealt: Boolean = false,
     val queuedAttack: Boolean = false,
+    val attackStartX: Float = -165f,
+    val attackTargetX: Float = -165f,
     val counterComboHits: Int = 0,
     val counterSlashStage: Int = 0,
     val counterStartX: Float = 0f,
     val counterTargetX: Float = 0f,
-    val scarf: List<ScarfNode> = List(7) { ScarfNode(-135f - it * 10f, 130f) }
+    val scarf: List<ScarfNode> = List(8) { ScarfNode(-165f - it * 11f, 134f) },
+    val sash: List<ScarfNode> = List(6) { ScarfNode(-165f - it * 9f, 84f) }
 )
 
 data class BossState(
-    val x: Float = 145f,
+    val x: Float = 165f,
     val y: Float = 0f,
     val vx: Float = 0f,
     val vy: Float = 0f,
@@ -265,13 +249,21 @@ data class BossState(
     val hitSubTimer: Float = 0f,
     val hitEvaluated: Boolean = false,
     val comboParriedCount: Int = 0,
-    val attackCooldown: Float = 0.9f,
+    val attackCooldown: Float = 0.45f,
     val lastSpecialId: String = "",
     val hurtFlashTimer: Float = 0f,
     val telegraphGlintAlpha: Float = 0f,
     val dangerWarningAlpha: Float = 0f,
     val skyLeapStage: SkyLeapStage = SkyLeapStage.CROUCH,
-    val cloak: List<ScarfNode> = List(8) { ScarfNode(145f + it * 12f, 148f) }
+    val frenzy99Triggered: Boolean = false,
+    val frenzyIntroActive: Boolean = false,
+    val frenzyIntroTimer: Float = 0f,
+    val frenzyHitIndex: Int = 0,
+    val frenzyTotalHits: Int = 99,
+    val frenzyHitTimer: Float = 0f,
+    val frenzyCurrentStrikeDur: Float = 0.46f,
+    val frenzyParriedCount: Int = 0,
+    val cloak: List<ScarfNode> = List(9) { ScarfNode(165f + it * 13f, 152f) }
 )
 
 enum class HitSubPhase {
@@ -325,6 +317,7 @@ data class CombatSnapshot(
     val timeScale: Float = 1f,
     val slowMoOverlayAlpha: Float = 0f,
     val eclipseFactor: Float = 0f,
+    val frenzyTerrorFactor: Float = 0f,
     val phase2BannerTimer: Float = 0f,
     val controlHintAlpha: Float = 1f,
     val soundEnabled: Boolean = true,
@@ -333,7 +326,7 @@ data class CombatSnapshot(
     val playerDamageVignette: Float = 0f,
     val leftZonePulse: Float = 0f,
     val rightZonePulse: Float = 0f,
-    val strikeTimingPreset: StrikeTimingPreset = StrikeTimingPreset.BALANCED_ARC
+    val attackSpeedPreset: AttackSpeedPreset = AttackSpeedPreset.FAST
 )
 
 sealed interface CombatSoundEvent {
@@ -341,6 +334,8 @@ sealed interface CombatSoundEvent {
     data object PlayerHit : CombatSoundEvent
     data object BossSwing : CombatSoundEvent
     data class ParryClang(val chainIndex: Int) : CombatSoundEvent
+    data class FrenzyClash(val hitNumber: Int) : CombatSoundEvent
+    data object FrenzyStart : CombatSoundEvent
     data object ParryWhiff : CombatSoundEvent
     data object SlowMoTrigger : CombatSoundEvent
     data object SlowMoFinisher : CombatSoundEvent
