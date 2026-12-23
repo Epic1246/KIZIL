@@ -10,7 +10,7 @@ Android'de yeni bir APK'nın eskisini silmeden doğrudan üstüne kurulabilmesi 
 
 1. **Sabit Paket Kimliği:** `applicationId = "com.aistudio.kizilkilic.vqxrmp"` değiştirilmez.
 2. **Sabit İmza Anahtarı (Keystore):**
-   - **Varsayılan (Sıfır Kurulum):** İş akışı repo kökündeki sabit `debug.keystore.base64` dosyasını çözer (`debug.keystore`) ve APK'yı her derlemede aynı sertifikayla imzalar. Bu sertifika AI Studio derlemeleriyle de birebir aynıdır; böylece sonraki tüm sürümler eskisinin üstüne doğrudan kurulur.
+   - **Varsayılan (Sıfır Kurulum):** İş akışı `.github/ci-debug.keystore.b64` dosyasını çözer (`debug.keystore`) ve APK'yı her GitHub derlemesinde aynı sertifikayla (10.000 gün geçerli 2048-bit RSA) imzalar. Böylece GitHub'dan alınan tüm sonraki sürümler eskisinin üstüne doğrudan kurulur.
    - **İsteğe Bağlı Release Anahtarı (GitHub Secrets):** İleride kendi özel Release anahtarınızla imzalamak isterseniz GitHub repo ayarlarında şu 3 Secret'ı tanımlamanız yeterlidir (`keyAlias = "upload"`):
      - `KEYSTORE_BASE64` (`.jks` dosyasının base64 çıktısı)
      - `STORE_PASSWORD`
@@ -30,3 +30,4 @@ Android'de yeni bir APK'nın eskisini silmeden doğrudan üstüne kurulabilmesi 
 ## Ayrıntılı Değişiklik ve Hata Kayıtları
 
 - **v1.1 (CI/İmzalama):** `.github/workflows/android-build.yml` eklendi, `app/build.gradle.kts` içinde `ciVersionCode` / `ciVersionName` desteği tanımlandı (`signingConfigs` ve `debug.keystore.base64` değiştirilmeden korundu).
+- **Bug Fix — GitHub'da Eksik `debug.keystore.base64` Hatası:** AI Studio'nun GitHub senkronizasyonu kök dizindeki `debug.keystore.base64` dosyasını dışarıda bıraktığı için iş akışı keystore bulamayıp `exit code 1` veriyordu. Projeye dokunulmadan `.github/ci-debug.keystore.b64` altında kalıcı CI imza anahtarı oluşturuldu ve iş akışı öncelikle bu dosyayı çözecek şekilde güncellendi.
