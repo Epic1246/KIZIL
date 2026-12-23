@@ -18,7 +18,7 @@ private data class ActivePointer(
  * Low-latency combat touch & 4-way swipe recognizer:
  * - Swipes trigger IMMEDIATELY once finger travel exceeds 26.dp (no waiting for finger lift).
  * - Taps on Left half trigger Parry/Defend with retroactive down-timestamp compensation
- *   so the tight -100ms/+100ms parry window feels instantaneous.
+ *   so the -150ms/+150ms parry window feels instantaneous.
  * - Taps on Right half trigger Attack.
  */
 fun Modifier.combatControls(

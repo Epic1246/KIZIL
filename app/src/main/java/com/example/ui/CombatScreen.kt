@@ -1076,7 +1076,7 @@ private fun TitleScreenOverlay(
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("SOL: BLOK (±100ms)", style = MaterialTheme.typography.labelSmall, color = ParryFlashGold)
+            Text("SOL: BLOK (±150ms)", style = MaterialTheme.typography.labelSmall, color = ParryFlashGold)
             Text("SAĞ: SALDIRI", style = MaterialTheme.typography.labelSmall, color = SunsetEmberOrange)
             Text("↑: ZIPLA", style = MaterialTheme.typography.labelSmall, color = SunsetCreamText)
             Text("↓: EĞİL", style = MaterialTheme.typography.labelSmall, color = ArcaneViolet)

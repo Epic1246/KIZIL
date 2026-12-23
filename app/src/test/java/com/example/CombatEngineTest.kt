@@ -29,7 +29,10 @@ class CombatEngineTest {
     }
 
     @Test
-    fun `early and late parry within 200ms succeed and full 2-hit combo triggers slow-mo counter`() {
+    fun `early and late parry within 300ms succeed and full 2-hit combo triggers slow-mo counter`() {
+        assertEquals(0.150f, CombatEngine.PARRY_LATE_GRACE_SEC, 0.001f)
+        assertTrue(CombatEngine.PARRY_EARLY_WINDOW_SEC >= 0.150f)
+
         val engine = CombatEngine()
         assertEquals(AttackSpeedPreset.FLUID, engine.getSnapshot().attackSpeedPreset)
         engine.startNewBattle()
@@ -43,16 +46,16 @@ class CombatEngineTest {
         assertEquals(BossAction.SWORD_COMBO, engine.getSnapshot().boss.action)
         val initialBossHp = engine.getSnapshot().boss.hp
 
-        // Wait until hit 1 reaches impact grace buffer (-100ms late tolerance)
+        // Wait until hit 1 reaches impact grace buffer (-150ms late tolerance)
         guard = 0
         while (engine.getSnapshot().pendingImpact == null && guard < 180) {
             engine.tick(1f / 60f)
             guard++
         }
-        assertTrue("Hit 1 should enter -100ms grace buffer", engine.getSnapshot().pendingImpact != null)
+        assertTrue("Hit 1 should enter -150ms grace buffer", engine.getSnapshot().pendingImpact != null)
 
-        // Press parry 50ms LATE (-50ms, within -100ms tolerance!)
-        advance(engine, 0.05f)
+        // Press parry 125ms LATE (-125ms, outside old 100ms but well within new -150ms tolerance!)
+        advance(engine, 0.125f)
         engine.onParryInput()
         assertEquals(100, engine.getSnapshot().player.hp)
         assertEquals(1, engine.getSnapshot().stats.perfectParries)
@@ -73,19 +76,19 @@ class CombatEngineTest {
         assertEquals(1, engine.getSnapshot().boss.currentHitIndex)
         assertEquals(HitSubPhase.ACTIVE, engine.getSnapshot().boss.hitSubPhase)
 
-        // Wait until ~50ms BEFORE hit 2's impact point in the Keskin İvme swing
+        // Wait until ~125ms BEFORE hit 2's impact point in the Keskin İvme swing
         val hit2 = engine.getSnapshot().boss.activePattern!!.hits[1]
         val preset = engine.getSnapshot().attackSpeedPreset
         val impactTime = preset.swingDuration(hit2, 1) * preset.impactProgress
         guard = 0
-        while (engine.getSnapshot().boss.hitSubTimer < (impactTime - 0.05f) && guard < 180) {
+        while (engine.getSnapshot().boss.hitSubTimer < (impactTime - 0.125f).coerceAtLeast(0f) && guard < 180) {
             engine.tick(1f / 60f)
             guard++
         }
-        engine.onParryInput() // Early (+50ms) parry press!
+        engine.onParryInput() // Early (+125ms, within +150ms window!) parry press!
 
         // Advance across hit 2 impact -> must play stylish 0-damage SLOWMO_COUNTER then 2.0s STAGGER!
-        advance(engine, 0.14f)
+        advance(engine, 0.18f)
         val counterSnap = engine.getSnapshot()
         assertEquals(PlayerAction.SLOWMO_COUNTER, counterSnap.player.action)
         assertEquals(1, counterSnap.stats.slowMoCounters)
@@ -150,8 +153,12 @@ class CombatEngineTest {
         engine.onParryInput()
         assertEquals(PlayerAction.PARRY_STANCE, engine.getSnapshot().player.action)
 
-        // Advance 130ms with no incoming strike -> must transition to PARRY_WHIFF
+        // At 130ms the player must still be inside the 150ms early parry window
         advance(engine, 0.13f)
+        assertEquals(PlayerAction.PARRY_STANCE, engine.getSnapshot().player.action)
+
+        // Advancing past 155ms (total 180ms) with no incoming strike -> must transition to PARRY_WHIFF
+        advance(engine, 0.05f)
         assertEquals(PlayerAction.PARRY_WHIFF, engine.getSnapshot().player.action)
     }
 

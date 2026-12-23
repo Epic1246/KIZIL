@@ -302,10 +302,10 @@ object WhiteShadowKunoichiBoss : BossDefinition {
                     lungeDistance = 36f
                 )
             ),
-            recoverySec = 0.34f,
+            recoverySec = 0.36f,
             minPhase = 1,
             weightPhase1 = 2.6f,
-            weightPhase2 = 2.6f
+            weightPhase2 = 3.2f
         ),
         BossPattern(
             id = ID_SHADOW_THRUST_PAIR,
@@ -430,10 +430,10 @@ object WhiteShadowKunoichiBoss : BossDefinition {
                     lungeDistance = 38f
                 )
             ),
-            recoverySec = 0.35f,
+            recoverySec = 0.38f,
             minPhase = 2,
             weightPhase1 = 0f,
-            weightPhase2 = 3.2f
+            weightPhase2 = 2.4f
         ),
         BossPattern(
             id = ID_PHASE2_OVERHEAD_QUAD,
@@ -469,10 +469,10 @@ object WhiteShadowKunoichiBoss : BossDefinition {
                     lungeDistance = 42f
                 )
             ),
-            recoverySec = 0.36f,
+            recoverySec = 0.40f,
             minPhase = 2,
             weightPhase1 = 0f,
-            weightPhase2 = 1.6f
+            weightPhase2 = 1.0f
         ),
         BossPattern(
             id = ID_KUNOICHI_UNBLOCKABLE,

@@ -30,9 +30,9 @@ class CombatEngine(
         const val PLAYER_ATTACK_REACH = 224f
         const val BOSS_SWORD_REACH = 232f
 
-        // Exact -100ms / +100ms (200ms total) parry timing window
-        const val PARRY_EARLY_WINDOW_SEC = 0.105f
-        const val PARRY_LATE_GRACE_SEC = 0.100f
+        // Exact -150ms / +150ms (300ms total) parry timing window
+        const val PARRY_EARLY_WINDOW_SEC = 0.155f
+        const val PARRY_LATE_GRACE_SEC = 0.150f
         const val PARRY_WHIFF_DURATION_SEC = 0.24f
         const val PARRY_HEAL_HP = 5
 
@@ -309,7 +309,7 @@ class CombatEngine(
 
         val isRapidFrenzy = b.action == BossAction.FRENZY_99 && !b.frenzyIntroActive
 
-        // 1. Check LATE (-100ms) grace buffer first! Supports simultaneous/10ms-apart multi-attacker impacts
+        // 1. Check LATE (-150ms) grace buffer first! Supports simultaneous/10ms-apart multi-attacker impacts
         //    with automatic facing adjustment and zero cooldown between properly timed consecutive parries.
         val pending = state.pendingImpacts
             .filter { (it.remainingSec + tapLatencyCompensationSec) >= 0f }
@@ -333,9 +333,9 @@ class CombatEngine(
         // Auto-face nearest imminent threat (Twin Clone or Boss) when raising guard!
         val autoFace = computeAutoParryFacing(p)
 
-        // 2. Enter +100ms EARLY active parry window (immediately cancels any ongoing attack before or after contact!)
-        val baseWindow = if (isRapidFrenzy && b.frenzyCurrentStrikeDur < 0.24f) 0.125f else PARRY_EARLY_WINDOW_SEC
-        val effectiveWindow = max(0.075f, baseWindow - tapLatencyCompensationSec * 0.5f)
+        // 2. Enter +150ms EARLY active parry window (immediately cancels any ongoing attack before or after contact!)
+        val baseWindow = if (isRapidFrenzy && b.frenzyCurrentStrikeDur < 0.24f) 0.175f else PARRY_EARLY_WINDOW_SEC
+        val effectiveWindow = max(0.115f, baseWindow - tapLatencyCompensationSec * 0.5f)
         state = state.copy(
             player = p.copy(
                 facing = autoFace,
@@ -1756,7 +1756,7 @@ class CombatEngine(
             return
         }
 
-        // Hold in 100ms late grace buffer (if a previous frenzy hit was still pending, resolve it first)
+        // Hold in 150ms late grace buffer (if a previous frenzy hit was still pending, resolve it first)
         state.pendingImpacts.firstOrNull { it.isFrenzyHit }?.let { prev ->
             state = state.copy(pendingImpacts = state.pendingImpacts.filterNot { it.sourceId == prev.sourceId })
             applyDamageToPlayer(prev.damage, prev.knockbackDir, lightChip = true)
@@ -1780,7 +1780,7 @@ class CombatEngine(
         val clone = state.twinClone ?: return
         if (!clone.active || clone.attacking) return
         // Yukina Phase 2: strictly overhead sword styles locked to fixed 1.25x,
-        // mixing clean 8/8 alternating exchanges WITH thrilling asynchronous syncopated pincer strikes!
+        // mostly crisp 8/8 alternating exchanges (80%) with RARE asynchronous syncopated surprises (20%)!
         val preset = AttackSpeedPreset.FLUID
         val firstBossHit = bossPattern.hits.firstOrNull()
         val baseWindup = firstBossHit?.windupSec ?: 0.50f
@@ -1792,29 +1792,25 @@ class CombatEngine(
         val beatCycleSec = preset.windupDuration(baseBeatHit, phase = 1) +
             preset.swingDuration(baseBeatHit, phase = 1)
 
-        val modeRoll = exchangeIdx % 3
+        val isRareAsync = (exchangeIdx % 5) == 4
         val startDelay: Float
         val cloneWindup: Float
         val cloneHits: Int
-        when (modeRoll) {
-            0 -> {
-                // Mode A: Crisp 8/8 musical alternation (Real -> Clone -> Real -> Clone, half-beat ~0.258s)
-                startDelay = beatCycleSec * 0.50f
-                cloneWindup = baseWindup
-                cloneHits = bossPattern.hits.size.coerceAtLeast(1)
-            }
-            1 -> {
-                // Mode B: Asynchronous fast off-beat syncopation (tight ~0.12s L/R double-tap + shifted cadence!)
-                startDelay = beatCycleSec * 0.24f
-                cloneWindup = 0.45f
-                cloneHits = bossPattern.hits.size.coerceAtLeast(2)
-            }
-            else -> {
-                // Mode C: Asynchronous delayed echo & extra trailing strike from the opposite flank!
-                startDelay = beatCycleSec * 0.72f
-                cloneWindup = 0.55f
-                cloneHits = (bossPattern.hits.size + 1).coerceAtMost(4)
-            }
+        if (!isRareAsync) {
+            // Standard 8/8 musical alternation (Real -> Clone -> Real -> Clone, half-beat ~0.258s)
+            startDelay = beatCycleSec * 0.50f
+            cloneWindup = baseWindup
+            cloneHits = bossPattern.hits.size.coerceAtLeast(1)
+        } else if ((exchangeIdx / 5) % 2 == 0) {
+            // Rare Async A: fast off-beat syncopation (tight L/R double-tap + shifted cadence)
+            startDelay = beatCycleSec * 0.24f
+            cloneWindup = 0.45f
+            cloneHits = bossPattern.hits.size.coerceAtLeast(2)
+        } else {
+            // Rare Async B: delayed echo & extra trailing strike from the opposite flank
+            startDelay = beatCycleSec * 0.72f
+            cloneWindup = 0.55f
+            cloneHits = (bossPattern.hits.size + 1).coerceAtMost(4)
         }
 
         val cloneHit = SwordHitSpec(
@@ -2782,9 +2778,9 @@ class CombatEngine(
             HitSubPhase.RECOVERY -> {
                 val recDur = pattern.recoverySec * speedMul * 0.45f
                 if (subTimer >= recDur) {
-                    // Yukina Phase 2: lively 1.25x pace with brisk breather between sync & async exchanges!
+                    // Yukina Phase 2: steady 1.25x 8/8 cadence with slightly calmer breather between exchanges
                     val nextCooldown = when {
-                        isYukina && b.phase == 2 -> 0.38f
+                        isYukina && b.phase == 2 -> 0.56f
                         b.phase >= 2 -> 0.05f
                         else -> 0.10f
                     }
