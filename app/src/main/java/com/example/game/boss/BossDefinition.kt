@@ -40,7 +40,7 @@ object CrimsonRoninBoss : BossDefinition {
                 SwordHitSpec(
                     windupSec = 0.56f,
                     activeSec = 0.14f,
-                    damage = 16,
+                    damage = 10,
                     style = SwordSwingStyle.OVERHEAD_CHOP,
                     lungeDistance = 42f
                 )
@@ -58,14 +58,14 @@ object CrimsonRoninBoss : BossDefinition {
                 SwordHitSpec(
                     windupSec = 0.52f,
                     activeSec = 0.13f,
-                    damage = 14,
+                    damage = 10,
                     style = SwordSwingStyle.DIAGONAL_DOWN,
                     lungeDistance = 38f
                 ),
                 SwordHitSpec(
                     windupSec = 0.43f,
                     activeSec = 0.14f,
-                    damage = 17,
+                    damage = 10,
                     style = SwordSwingStyle.HIGH_ARC_CLEAVE,
                     lungeDistance = 36f
                 )
@@ -83,14 +83,14 @@ object CrimsonRoninBoss : BossDefinition {
                 SwordHitSpec(
                     windupSec = 0.50f,
                     activeSec = 0.13f,
-                    damage = 14,
+                    damage = 10,
                     style = SwordSwingStyle.OVERHEAD_CHOP,
                     lungeDistance = 36f
                 ),
                 SwordHitSpec(
                     windupSec = 0.42f,
                     activeSec = 0.12f,
-                    damage = 17,
+                    damage = 10,
                     style = SwordSwingStyle.QUICK_THRUST,
                     lungeDistance = 42f
                 )
@@ -108,21 +108,21 @@ object CrimsonRoninBoss : BossDefinition {
                 SwordHitSpec(
                     windupSec = 0.52f,
                     activeSec = 0.12f,
-                    damage = 13,
+                    damage = 10,
                     style = SwordSwingStyle.HIGH_ARC_CLEAVE,
                     lungeDistance = 34f
                 ),
                 SwordHitSpec(
                     windupSec = 0.40f,
                     activeSec = 0.12f,
-                    damage = 14,
+                    damage = 10,
                     style = SwordSwingStyle.DIAGONAL_DOWN,
                     lungeDistance = 32f
                 ),
                 SwordHitSpec(
                     windupSec = 0.49f,
                     activeSec = 0.15f,
-                    damage = 20,
+                    damage = 10,
                     style = SwordSwingStyle.HEAVY_FINISHER,
                     lungeDistance = 46f,
                     glintLeadSec = 0.24f
@@ -141,21 +141,21 @@ object CrimsonRoninBoss : BossDefinition {
                 SwordHitSpec(
                     windupSec = 0.50f,
                     activeSec = 0.12f,
-                    damage = 13,
+                    damage = 10,
                     style = SwordSwingStyle.DIAGONAL_DOWN,
                     lungeDistance = 32f
                 ),
                 SwordHitSpec(
                     windupSec = 0.41f,
                     activeSec = 0.12f,
-                    damage = 14,
+                    damage = 10,
                     style = SwordSwingStyle.REVERSE_UP,
                     lungeDistance = 30f
                 ),
                 SwordHitSpec(
                     windupSec = 0.46f,
                     activeSec = 0.14f,
-                    damage = 18,
+                    damage = 10,
                     style = SwordSwingStyle.OVERHEAD_CHOP,
                     lungeDistance = 40f
                 )
@@ -173,28 +173,28 @@ object CrimsonRoninBoss : BossDefinition {
                 SwordHitSpec(
                     windupSec = 0.48f,
                     activeSec = 0.12f,
-                    damage = 12,
+                    damage = 10,
                     style = SwordSwingStyle.OVERHEAD_CHOP,
                     lungeDistance = 34f
                 ),
                 SwordHitSpec(
                     windupSec = 0.36f,
                     activeSec = 0.12f,
-                    damage = 13,
+                    damage = 10,
                     style = SwordSwingStyle.HIGH_ARC_CLEAVE,
                     lungeDistance = 30f
                 ),
                 SwordHitSpec(
                     windupSec = 0.36f,
                     activeSec = 0.11f,
-                    damage = 14,
+                    damage = 10,
                     style = SwordSwingStyle.QUICK_THRUST,
                     lungeDistance = 34f
                 ),
                 SwordHitSpec(
                     windupSec = 0.49f,
                     activeSec = 0.15f,
-                    damage = 22,
+                    damage = 10,
                     style = SwordSwingStyle.HEAVY_FINISHER,
                     lungeDistance = 48f,
                     glintLeadSec = 0.24f
@@ -209,10 +209,10 @@ object CrimsonRoninBoss : BossDefinition {
             id = ID_UNBLOCKABLE_THRUST,
             displayName = "Kızıl İnfaz",
             category = AttackCategory.UNBLOCKABLE,
-            recoverySec = 0.62f,
+            recoverySec = 0.56f,
             minPhase = 1,
-            weightPhase1 = 1.45f,
-            weightPhase2 = 1.80f
+            weightPhase1 = 3.15f,
+            weightPhase2 = 3.75f
         ),
         BossPattern(
             id = ID_SKY_LEAP_SLAM,

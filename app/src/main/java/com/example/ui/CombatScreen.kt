@@ -119,10 +119,13 @@ fun CombatScreen(
             renderArena(snapshot = snapshot, backdropBitmap = backdropBitmap)
         }
 
-        // 2. Floating World-Space Callouts + Compact Overhead Boss Combo Box (1/3)
+        // 2. Floating World-Space Callouts + Compact Overhead Boss Combo Box (1/3) + 3s Stagger Bar
         if (snapshot.screenMode != ScreenMode.TITLE) {
             if (snapshot.boss.action == BossAction.SWORD_COMBO && snapshot.screenMode == ScreenMode.PLAYING) {
                 BossOverheadComboBadge(snapshot = snapshot)
+            }
+            if (snapshot.boss.action == BossAction.STAGGERED && snapshot.screenMode == ScreenMode.PLAYING) {
+                BossOverheadStaggerBadge(snapshot = snapshot)
             }
             if (snapshot.callouts.isNotEmpty()) {
                 FloatingCalloutsLayer(snapshot = snapshot)
@@ -239,6 +242,72 @@ private fun BossOverheadComboBadge(snapshot: CombatSnapshot) {
                 ),
                 color = if (snapshot.boss.comboParriedCount >= currentNum) ParryFlashGold else SunsetPaleGold
             )
+        }
+    }
+}
+
+@Composable
+private fun BossOverheadStaggerBadge(snapshot: CombatSnapshot) {
+    val boss = snapshot.boss
+    val remaining = (boss.actionDuration - boss.actionTimer).coerceAtLeast(0f)
+    val frac = (remaining / boss.actionDuration.coerceAtLeast(0.01f)).coerceIn(0f, 1f)
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val wPx = constraints.maxWidth.toFloat()
+        val hPx = constraints.maxHeight.toFloat()
+        val cam = snapshot.camera
+        val baseScale = (hPx / 320f) * cam.zoom
+        val groundY = hPx * 0.82f + (cam.y - 102f) * baseScale * 0.45f
+
+        val rawSx = wPx * 0.5f + (boss.x - cam.x) * baseScale
+        val rawSy = groundY - (boss.y + 238f) * baseScale
+        val clampedSx = rawSx.coerceIn(72f, (wPx - 72f).coerceAtLeast(72f))
+        val clampedSy = rawSy.coerceIn(66f, (hPx - 48f).coerceAtLeast(66f))
+
+        var badgeWidthPx by remember { mutableIntStateOf(0) }
+        var badgeHeightPx by remember { mutableIntStateOf(0) }
+
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier
+                .onSizeChanged {
+                    badgeWidthPx = it.width
+                    badgeHeightPx = it.height
+                }
+                .offset {
+                    IntOffset(
+                        (clampedSx - badgeWidthPx * 0.5f).roundToInt(),
+                        (clampedSy - badgeHeightPx * 0.5f).roundToInt()
+                    )
+                }
+                .background(DuskDeepVoid.copy(alpha = 0.82f), RoundedCornerShape(7.dp))
+                .border(1.dp, ParryFlashGold.copy(alpha = 0.85f), RoundedCornerShape(7.dp))
+                .padding(horizontal = 10.dp, vertical = 4.dp)
+                .testTag("boss_stagger_badge")
+        ) {
+            Text(
+                text = "SERSEMLEDİ ${String.format("%.1f", remaining)}s",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 1.sp
+                ),
+                color = ParryFlashGold
+            )
+            Spacer(modifier = Modifier.height(3.dp))
+            Box(
+                modifier = Modifier
+                    .width(78.dp)
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(Color.Black.copy(alpha = 0.7f))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(frac)
+                        .background(Brush.horizontalGradient(listOf(SunsetEmberOrange, ParryFlashGold)))
+                )
+            }
         }
     }
 }
@@ -463,13 +532,19 @@ private fun CombatHudOverlay(
             }
         }
 
-        // TERRIFYING 99-HIT FRENZY TYPOGRAPHY OVERLAY — BIGGER & ON THE RIGHT SIDE so center sword swings stay 100% clear!
+        // TERRIFYING 99-HIT FRENZY TYPOGRAPHY OVERLAY — HUGE & dynamically placed on Boss's side (Right if Boss is right, Left if Boss is left)!
         if (snapshot.boss.action == BossAction.FRENZY_99 && snapshot.screenMode == ScreenMode.PLAYING) {
+            val bossOnRight = snapshot.boss.x >= snapshot.player.x
             Frenzy99TerrorOverlay(
                 snapshot = snapshot,
+                isRightSide = bossOnRight,
                 modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .padding(end = 6.dp, top = 28.dp)
+                    .align(if (bossOnRight) Alignment.CenterEnd else Alignment.CenterStart)
+                    .padding(
+                        start = if (bossOnRight) 0.dp else 4.dp,
+                        end = if (bossOnRight) 4.dp else 0.dp,
+                        top = 24.dp
+                    )
             )
         }
 
@@ -559,15 +634,16 @@ private fun Phase2Banner() {
 @Composable
 private fun Frenzy99TerrorOverlay(
     snapshot: CombatSnapshot,
+    isRightSide: Boolean,
     modifier: Modifier = Modifier
 ) {
     val boss = snapshot.boss
     val t = snapshot.worldTime
     val progress = if (boss.frenzyIntroActive) 0f else (boss.frenzyHitIndex.toFloat() / boss.frenzyTotalHits.toFloat()).coerceIn(0f, 1f)
-    val shakeAmp = if (boss.frenzyIntroActive) 6.5f else (2.8f + progress * 7.5f)
-    val shakeX = (sin(t * 92f) * shakeAmp).roundToInt()
-    val shakeY = (cos(t * 118f) * shakeAmp * 0.60f).roundToInt()
-    val ghostShiftX = (sin(t * 67f) * (4.0f + progress * 5.0f)).roundToInt()
+    val shakeAmp = if (boss.frenzyIntroActive) 7.5f else (3.5f + progress * 9.0f)
+    val shakeX = (sin(t * 96f) * shakeAmp).roundToInt()
+    val shakeY = (cos(t * 124f) * shakeAmp * 0.62f).roundToInt()
+    val ghostShiftX = (sin(t * 72f) * (5.0f + progress * 6.5f)).roundToInt()
 
     val primaryNum = if (boss.frenzyIntroActive) {
         "99"
@@ -583,97 +659,132 @@ private fun Frenzy99TerrorOverlay(
         else -> "RİTMİ YAKALA..."
     }
 
+    val panelColors = if (isRightSide) {
+        listOf(
+            Color.Transparent,
+            Color(0xFF1D0206).copy(alpha = 0.72f),
+            Color(0xFF42020D).copy(alpha = 0.90f)
+        )
+    } else {
+        listOf(
+            Color(0xFF42020D).copy(alpha = 0.90f),
+            Color(0xFF1D0206).copy(alpha = 0.72f),
+            Color.Transparent
+        )
+    }
+    val panelShape = if (isRightSide) {
+        RoundedCornerShape(topStart = 14.dp, bottomStart = 14.dp)
+    } else {
+        RoundedCornerShape(topEnd = 14.dp, bottomEnd = 14.dp)
+    }
+
     Column(
         modifier = modifier
             .testTag("frenzy_99_terror_overlay")
             .offset { IntOffset(shakeX, shakeY) }
-            .background(
-                Brush.horizontalGradient(
-                    listOf(
-                        Color.Transparent,
-                        Color(0xFF1D0206).copy(alpha = 0.72f),
-                        Color(0xFF3E030C).copy(alpha = 0.88f)
-                    )
-                ),
-                RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp)
-            )
-            .padding(start = 24.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
-        horizontalAlignment = Alignment.End
+            .background(Brush.horizontalGradient(panelColors), panelShape)
+            .padding(
+                start = if (isRightSide) 26.dp else 12.dp,
+                end = if (isRightSide) 12.dp else 26.dp,
+                top = 10.dp,
+                bottom = 10.dp
+            ),
+        horizontalAlignment = if (isRightSide) Alignment.End else Alignment.Start
     ) {
         Text(
             text = stringResource(R.string.frenzy_99_title),
             style = MaterialTheme.typography.labelLarge.copy(
                 fontFamily = CinzelFontFamily,
-                fontSize = 14.sp,
-                letterSpacing = 4.5.sp,
-                fontWeight = FontWeight.Black
+                fontSize = 18.sp,
+                letterSpacing = 5.5.sp,
+                fontWeight = FontWeight.Black,
+                shadow = Shadow(
+                    color = Color(0xFF8C0012),
+                    offset = Offset(0f, 0f),
+                    blurRadius = 12f
+                )
             ),
             color = UnblockableRed
         )
 
-        // GIANT layered horror chromatic-aberration numerals on the RIGHT side (zero obstruction of center duel!)
+        // MONSTROUS layered horror chromatic-aberration numerals dynamically anchored to Boss's side!
         Row(
             verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Box(contentAlignment = Alignment.CenterEnd) {
+            Box(contentAlignment = if (isRightSide) Alignment.CenterEnd else Alignment.CenterStart) {
+                // Deep dark crimson horror echo layer
                 Text(
                     text = primaryNum,
                     style = MaterialTheme.typography.displayLarge.copy(
                         fontFamily = CinzelFontFamily,
-                        fontSize = 84.sp,
-                        lineHeight = 80.sp,
+                        fontSize = 124.sp,
+                        lineHeight = 112.sp,
                         fontWeight = FontWeight.Black,
                         letterSpacing = 2.sp
                     ),
-                    color = UnblockableRed.copy(alpha = 0.62f),
-                    modifier = Modifier.offset { IntOffset(ghostShiftX, 3) }
+                    color = Color(0xFF8C0014).copy(alpha = 0.65f),
+                    modifier = Modifier.offset { IntOffset(-ghostShiftX, -3) }
                 )
+                // Bright blood-scarlet chromatic aberration ghost
                 Text(
                     text = primaryNum,
                     style = MaterialTheme.typography.displayLarge.copy(
                         fontFamily = CinzelFontFamily,
-                        fontSize = 84.sp,
-                        lineHeight = 80.sp,
+                        fontSize = 124.sp,
+                        lineHeight = 112.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 2.sp
+                    ),
+                    color = UnblockableRed.copy(alpha = 0.72f),
+                    modifier = Modifier.offset { IntOffset(ghostShiftX, 4) }
+                )
+                // Searing incandescent bone-white core numeral
+                Text(
+                    text = primaryNum,
+                    style = MaterialTheme.typography.displayLarge.copy(
+                        fontFamily = CinzelFontFamily,
+                        fontSize = 124.sp,
+                        lineHeight = 112.sp,
                         fontWeight = FontWeight.Black,
                         letterSpacing = 2.sp,
                         shadow = Shadow(
                             color = Color(0xFFFF0024),
                             offset = Offset(0f, 0f),
-                            blurRadius = 22f
+                            blurRadius = 28f
                         )
                     ),
-                    color = Color(0xFFFFEAED)
+                    color = Color(0xFFFFEDF0)
                 )
             }
             Text(
                 text = secondaryTag,
                 style = MaterialTheme.typography.headlineSmall.copy(
                     fontFamily = CinzelFontFamily,
-                    fontSize = if (boss.frenzyIntroActive) 22.sp else 28.sp,
+                    fontSize = if (boss.frenzyIntroActive) 28.sp else 36.sp,
                     fontWeight = FontWeight.Black,
-                    letterSpacing = 2.sp,
+                    letterSpacing = 2.5.sp,
                     shadow = Shadow(
-                        color = Color(0xFF990016),
+                        color = Color(0xFFB3001B),
                         offset = Offset(0f, 0f),
-                        blurRadius = 10f
+                        blurRadius = 14f
                     )
                 ),
                 color = Color(0xFFFFB8C2),
-                modifier = Modifier.padding(bottom = 10.dp)
+                modifier = Modifier.padding(bottom = 16.dp)
             )
         }
 
         Spacer(modifier = Modifier.height(4.dp))
 
-        // Right-aligned Tempo Acceleration Bar
+        // Side-aligned Tempo Acceleration Bar
         Box(
             modifier = Modifier
-                .width(188.dp)
-                .height(6.dp)
-                .clip(RoundedCornerShape(3.dp))
-                .background(Color.Black.copy(alpha = 0.82f))
-                .border(1.dp, UnblockableRed.copy(alpha = 0.78f), RoundedCornerShape(3.dp))
+                .width(220.dp)
+                .height(8.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(Color.Black.copy(alpha = 0.85f))
+                .border(1.dp, UnblockableRed.copy(alpha = 0.85f), RoundedCornerShape(4.dp))
         ) {
             Box(
                 modifier = Modifier
@@ -681,19 +792,20 @@ private fun Frenzy99TerrorOverlay(
                     .fillMaxWidth(if (boss.frenzyIntroActive) (boss.frenzyIntroTimer / 1.35f).coerceIn(0f, 1f) else progress)
                     .background(
                         Brush.horizontalGradient(
-                            listOf(SunsetCrimsonDark, UnblockableRed, Color(0xFFFFD4DC))
+                            listOf(SunsetCrimsonDark, UnblockableRed, Color(0xFFFFD8DF))
                         )
                     )
             )
         }
 
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(5.dp))
         Text(
             text = urgencyText,
-            style = MaterialTheme.typography.labelMedium.copy(
+            style = MaterialTheme.typography.labelLarge.copy(
                 fontFamily = CinzelFontFamily,
-                letterSpacing = 2.5.sp,
-                fontWeight = FontWeight.ExtraBold
+                fontSize = 15.sp,
+                letterSpacing = 2.8.sp,
+                fontWeight = FontWeight.Black
             ),
             color = if (boss.frenzyCurrentStrikeDur < 0.20f) ParryFlashGold else Color(0xFFFFB5C0)
         )

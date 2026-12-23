@@ -41,8 +41,11 @@ class CombatEngine(
         const val DODGE_SPEED = 780f
 
         const val SLOWMO_COUNTER_DURATION_SEC = 1.48f
+        const val BOSS_FULL_PARRY_STAGGER_SEC = 3.0f
 
-        // Hero attack timing matched 1:1 with Boss's deliberate 1.25x Keskin Ivme cadence (~0.50-0.59s)
+        // Hero attacks run at heavy, deliberate 0.50x Keskin Ivme speed (1.32s / 1.24s / 1.48s)
+        // so punishing a 3-second staggered Boss or Block-cancelling mid-swing feels weighty & tactical!
+        const val HERO_ATTACK_SPEED = 0.50f
         const val HERO_WINDUP_FRAC = 0.28f
         const val HERO_SWING_END_FRAC = 0.92f
         const val HERO_IMPACT_NORM = 0.80f
@@ -51,7 +54,7 @@ class CombatEngine(
             PlayerAction.ATTACK_1 -> 0.66f
             PlayerAction.ATTACK_2 -> 0.62f
             PlayerAction.ATTACK_3 -> 0.74f
-            PlayerAction.AIR_SLASH -> 0.56f
+            PlayerAction.AIR_SLASH -> 0.30f
             else -> 0.66f
         }
 
@@ -231,15 +234,13 @@ class CombatEngine(
 
         state = state.copy(rightZonePulse = 1f)
 
-        val speedMul = state.attackSpeedPreset.speedMultiplier
-
-        // Mid-air stylish air slash (1.25x speed)
+        // Mid-air stylish air slash (0.50x speed)
         if (p.action == PlayerAction.JUMP && p.y > 40f) {
             state = state.copy(
                 player = p.copy(
                     action = PlayerAction.AIR_SLASH,
                     actionTimer = 0f,
-                    actionDuration = (heroAttackBaseDuration(PlayerAction.AIR_SLASH) / speedMul).coerceAtLeast(0.24f),
+                    actionDuration = (heroAttackBaseDuration(PlayerAction.AIR_SLASH) / HERO_ATTACK_SPEED).coerceAtLeast(0.32f),
                     attackHitDealt = false
                 )
             )
@@ -273,11 +274,9 @@ class CombatEngine(
         val delta = (rawIdealX - p.x).coerceIn(-maxPull, maxPull)
         val magnetTargetX = (p.x + delta).coerceIn(-ARENA_HALF_WIDTH, ARENA_HALF_WIDTH)
 
-        // Hero attacks run at the EXACT same deliberate 1.25x Keskin Ivme pace as Boss (~0.50-0.59s),
-        // giving real commitment weight and making Block-cancels feel essential & tactical!
-        val speedMul = state.attackSpeedPreset.speedMultiplier
+        // Hero attacks run at heavy 0.50x Keskin Ivme speed (1.32s / 1.24s / 1.48s)
         val baseDuration = heroAttackBaseDuration(attackAction)
-        val duration = (baseDuration / speedMul).coerceAtLeast(0.24f)
+        val duration = (baseDuration / HERO_ATTACK_SPEED).coerceAtLeast(0.32f)
         state = state.copy(
             player = p.copy(
                 facing = dirToBoss,
@@ -504,7 +503,7 @@ class CombatEngine(
             emitSound(CombatSoundEvent.FrenzyClash(pending.hitIndex + 1))
 
             if (isFinal99th) {
-                triggerSlowMoCounter(comboHitCount = FRENZY_99_TOTAL_HITS)
+                triggerBossStagger(comboHitCount = FRENZY_99_TOTAL_HITS)
             }
             return
         }
@@ -521,7 +520,7 @@ class CombatEngine(
                 healFlashTimer = if (didHeal) 0.36f else p.healFlashTimer,
                 action = PlayerAction.PARRY_SUCCESS,
                 actionTimer = 0f,
-                actionDuration = 0.18f,
+                actionDuration = if (isFullComboParry) 0.09f else 0.16f,
                 parryWindowTimer = 0f,
                 attackHitDealt = false,
                 queuedAttack = false,
@@ -534,18 +533,18 @@ class CombatEngine(
                 parryRecoilDuration = standardRecoilDur
             ),
             stats = nextStats,
-            parryFlashAlpha = if (isFullComboParry) 0.72f else 0.34f,
+            parryFlashAlpha = if (isFullComboParry) 0.62f else 0.34f,
             camera = state.camera.copy(
                 shakeIntensity = max(state.camera.shakeIntensity, if (isFullComboParry) 18f else 9f)
             )
         )
 
-        spawnParrySparks(pending.contactX, pending.contactY, if (isFullComboParry) 32 else 18)
-        spawnParryMetallicFlash(pending.contactX, pending.contactY, if (isFullComboParry) 1.45f else 1.10f)
+        spawnParrySparks(pending.contactX, pending.contactY, if (isFullComboParry) 34 else 18)
+        spawnParryMetallicFlash(pending.contactX, pending.contactY, if (isFullComboParry) 1.55f else 1.10f)
         emitSound(CombatSoundEvent.ParryClang(nextComboParried))
 
         if (isFullComboParry) {
-            triggerSlowMoCounter(pending.totalHits)
+            triggerBossStagger(pending.totalHits)
         } else {
             hitstopTimer = 0.048f
             val healTag = if (didHeal) " +$PARRY_HEAL_HP" else ""
@@ -558,36 +557,25 @@ class CombatEngine(
         }
     }
 
-    private fun triggerSlowMoCounter(comboHitCount: Int) {
+    /**
+     * Parrying EVERY hit in a Boss combo deals ZERO auto-damage and instead shatters the Boss's posture,
+     * leaving them wide open & STAGGERED for a full 3.0 seconds so the player can land heavy 0.50x slashes!
+     */
+    private fun triggerBossStagger(comboHitCount: Int) {
         val p = state.player
         val b = state.boss
-        val dir = if (b.x >= p.x) 1f else -1f
-        val targetX = (b.x + dir * 155f).coerceIn(-ARENA_HALF_WIDTH + 60f, ARENA_HALF_WIDTH - 60f)
 
-        hitstopTimer = 0.085f
+        hitstopTimer = 0.09f
         emitSound(CombatSoundEvent.SlowMoTrigger)
 
         state = state.copy(
-            timeScale = 0.18f,
-            slowMoOverlayAlpha = 1f,
-            player = p.copy(
-                action = PlayerAction.SLOWMO_COUNTER,
-                actionTimer = 0f,
-                actionDuration = SLOWMO_COUNTER_DURATION_SEC,
-                counterComboHits = comboHitCount,
-                counterSlashStage = 0,
-                counterStartX = p.x,
-                counterTargetX = targetX,
-                facing = dir,
-                y = 0f,
-                vx = 0f,
-                vy = 0f,
-                iFramesTimer = SLOWMO_COUNTER_DURATION_SEC + 0.25f
-            ),
+            pendingImpact = null,
+            timeScale = 1f,
+            slowMoOverlayAlpha = 0f,
             boss = b.copy(
                 action = BossAction.STAGGERED,
                 actionTimer = 0f,
-                actionDuration = 1.35f,
+                actionDuration = BOSS_FULL_PARRY_STAGGER_SEC,
                 activePattern = null,
                 telegraphGlintAlpha = 0f,
                 dangerWarningAlpha = 0f,
@@ -596,11 +584,16 @@ class CombatEngine(
             ),
             stats = state.stats.copy(
                 slowMoCounters = state.stats.slowMoCounters + 1
-            )
+            ),
+            camera = state.camera.copy(shakeIntensity = max(state.camera.shakeIntensity, 20f))
         )
 
-        val calloutText = if (comboHitCount >= FRENZY_99_TOTAL_HITS) "99/99 İNFAZ!" else "KIZIL KARŞI DARBE!"
-        spawnCallout(calloutText, (p.x + b.x) * 0.5f, 208f, SunsetGold, 1.4f)
+        val calloutText = if (comboHitCount >= FRENZY_99_TOTAL_HITS) {
+            "99/99 SERSEMLEDİ!"
+        } else {
+            "SERSEMLEDİ! (3s)"
+        }
+        spawnCallout(calloutText, (p.x + b.x) * 0.5f, 212f, SunsetGold, 1.38f)
     }
 
     private fun updateSlowMoCounter(realDt: Float) {
@@ -835,25 +828,30 @@ class CombatEngine(
                         b.action != BossAction.PHASE_TRANSITION &&
                         b.action != BossAction.FRENZY_99
                     if (bossReachable) {
-                        val dmg = when (nextAction) {
-                            PlayerAction.ATTACK_1 -> 28
-                            PlayerAction.ATTACK_2 -> 32
-                            PlayerAction.ATTACK_3 -> 44
-                            PlayerAction.AIR_SLASH -> 36
+                        val baseDmg = when (nextAction) {
+                            PlayerAction.ATTACK_1 -> 46
+                            PlayerAction.ATTACK_2 -> 54
+                            PlayerAction.ATTACK_3 -> 72
+                            PlayerAction.AIR_SLASH -> 52
                         }
-                        applyDamageToBoss(dmg, heavy = nextAction == PlayerAction.ATTACK_3)
+                        val isStaggerPunish = b.action == BossAction.STAGGERED
+                        val dmg = if (isStaggerPunish) (baseDmg * 1.45f).toInt() else baseDmg
+                        applyDamageToBoss(dmg, heavy = nextAction == PlayerAction.ATTACK_3 || isStaggerPunish)
                         emitSound(CombatSoundEvent.PlayerHit)
                         val hitX = (nextX + b.x) * 0.5f + p.facing * 18f
                         val hitY = nextY + 114f
-                        spawnHitSparks(hitX, hitY, SunsetGold, 9)
+                        spawnHitSparks(hitX, hitY, SunsetGold, if (isStaggerPunish) 14 else 9)
                         spawnBloodBurst(
                             x = b.x - p.facing * 8f,
                             y = b.y + 116f,
                             dirX = p.facing,
-                            count = if (nextAction == PlayerAction.ATTACK_3) 20 else 13,
-                            heavy = nextAction == PlayerAction.ATTACK_3
+                            count = if (nextAction == PlayerAction.ATTACK_3 || isStaggerPunish) 22 else 13,
+                            heavy = nextAction == PlayerAction.ATTACK_3 || isStaggerPunish
                         )
-                        hitstopTimer = if (nextAction == PlayerAction.ATTACK_3) 0.038f else 0.022f
+                        if (isStaggerPunish) {
+                            spawnCallout("-$dmg", b.x, 194f, SunsetGold, 1.12f)
+                        }
+                        hitstopTimer = if (nextAction == PlayerAction.ATTACK_3 || isStaggerPunish) 0.042f else 0.025f
                     }
                 }
                 if (nextTimer >= p.actionDuration) {
@@ -1197,9 +1195,9 @@ class CombatEngine(
         if (hitTimer >= strikeDur) {
             val nextHit = hitIdx + 1
             if (nextHit >= FRENZY_99_TOTAL_HITS) {
-                // Survived all 99 strikes! If player parried at least 45 hits, reward with Slow-Mo execution!
+                // Survived all 99 strikes! Stagger Boss for 3s if player parried at least 45 hits
                 if (state.boss.frenzyParriedCount >= 45) {
-                    triggerSlowMoCounter(comboHitCount = FRENZY_99_TOTAL_HITS)
+                    triggerBossStagger(comboHitCount = FRENZY_99_TOTAL_HITS)
                 } else {
                     finishBossPattern(0.65f)
                 }
@@ -1244,7 +1242,7 @@ class CombatEngine(
         val contactX = (bossX + p.x) * 0.5f
         val contactY = 118f + ((hitIndex % 3) - 1) * 14f
         val pending = PendingImpact(
-            damage = 4, // light chip damage so missing 1 hit doesn't instantly ruin the 99-hit rush
+            damage = 20, // High-stakes 20 HP damage per unblocked strike during 99-hit frenzy!
             knockbackDir = bossFacing,
             hitIndex = hitIndex,
             totalHits = FRENZY_99_TOTAL_HITS,
@@ -1259,7 +1257,7 @@ class CombatEngine(
             return
         }
 
-        // Hold in 100ms late grace buffer (if a previous frenzy hit was still pending, resolve it as chip first)
+        // Hold in 100ms late grace buffer (if a previous frenzy hit was still pending, resolve it first)
         state.pendingImpact?.let { prev ->
             applyDamageToPlayer(prev.damage, prev.knockbackDir, lightChip = true)
             if (state.screenMode != ScreenMode.PLAYING) return
@@ -1278,7 +1276,7 @@ class CombatEngine(
         val weighted = eligible.map { pat ->
             var w = if (phase >= 2) pat.weightPhase2 else pat.weightPhase1
             if (pat.id == lastSpecialId && pat.category != AttackCategory.PARRYABLE_SWORD) {
-                w *= if (pat.category == AttackCategory.UNBLOCKABLE) 0.12f else 0.35f
+                w *= if (pat.category == AttackCategory.UNBLOCKABLE) 0.30f else 0.35f
             }
             if (dist > 225f && pat.category == AttackCategory.CROUCH_BEAM) {
                 w *= 1.50f
@@ -1638,7 +1636,7 @@ class CombatEngine(
                             state = state.copy(stats = state.stats.copy(dodges = state.stats.dodges + 1))
                             emitSound(CombatSoundEvent.DodgeWhoosh)
                         } else {
-                            applyDamageToPlayer(30, b.facing)
+                            applyDamageToPlayer(25, b.facing)
                         }
                     } else if (p.action == PlayerAction.DODGE_LEFT || p.action == PlayerAction.DODGE_RIGHT || p.iFramesTimer > 0f) {
                         spawnCallout("MÜKEMMEL KAÇIŞ!", p.x, 198f, SunsetGold, 1.12f)
@@ -1734,7 +1732,7 @@ class CombatEngine(
                     val rightWave = Shockwave(id = nextId++, x = b.x + 24f, vx = speed)
 
                     if (abs(p.x - b.x) < 74f && p.y < 60f && p.iFramesTimer <= 0f) {
-                        applyDamageToPlayer(18, if (p.x >= b.x) 1f else -1f)
+                        applyDamageToPlayer(25, if (p.x >= b.x) 1f else -1f)
                     }
 
                     spawnDustBurst(b.x, 8f, 26)
@@ -1866,7 +1864,7 @@ class CombatEngine(
                         hit = true
                     } else {
                         hit = true
-                        applyDamageToPlayer(19, sign(wave.vx))
+                        applyDamageToPlayer(25, sign(wave.vx))
                     }
                 }
             }
@@ -1892,7 +1890,7 @@ class CombatEngine(
         if (hitsVertical) {
             if (p.iFramesTimer <= 0f) {
                 state = state.copy(beam = beam.copy(hasHitPlayer = true))
-                applyDamageToPlayer(22, beam.direction)
+                applyDamageToPlayer(25, beam.direction)
             }
         } else if (p.action == PlayerAction.CROUCH && rng.nextFloat() < 0.35f) {
             spawnHitSparks(p.x, beamBottom - 2f, ArcaneViolet, 2)

@@ -678,11 +678,30 @@ internal object CharacterRenderer {
             )
         }
 
-        // SPECIAL CALLIGRAPHIC PERIL KANJI (危) above Boss for Unblockable Overhead Smash!
+        // STAGGERED 3-second golden posture-break stars orbiting above Boss's slumped Kabuto!
+        if (boss.action == BossAction.STAGGERED) {
+            val stunCenter = Offset(pHead.x, pHead.y - tr.len(42f))
+            val rx = tr.len(34f)
+            val ry = tr.len(10f)
+            for (s in 0 until 3) {
+                val ang = worldTime * 5.2f + s * (2f * PI.toFloat() / 3f)
+                val sx = stunCenter.x + cos(ang) * rx
+                val sy = stunCenter.y + sin(ang) * ry
+                drawGlintStar(
+                    center = Offset(sx, sy),
+                    radius = tr.len(10f + 2.5f * sin(worldTime * 12f + s)),
+                    alpha = 0.92f,
+                    color = ParryFlashGold
+                )
+            }
+        }
+
+        // LARGE, UNMISTAKABLE CALLIGRAPHIC PERIL KANJI (危) above Boss for Unblockable Overhead Smash!
         if (boss.dangerWarningAlpha > 0.05f && boss.action == BossAction.UNBLOCKABLE_THRUST) {
+            val popBoost = 1f + 0.24f * (1f - (boss.actionTimer / 0.18f).coerceIn(0f, 1f))
             drawKanjiPerilSigil(
-                center = Offset(pHead.x, pHead.y - tr.len(76f)),
-                size = tr.len(38f),
+                center = Offset(pHead.x, pHead.y - tr.len(94f)),
+                size = tr.len(68f * popBoost),
                 alpha = boss.dangerWarningAlpha,
                 worldTime = worldTime
             )
@@ -1524,35 +1543,41 @@ internal object CharacterRenderer {
         worldTime: Float
     ) {
         val a = alpha.coerceIn(0f, 1f)
-        val shiverX = sin(worldTime * 46f) * size * 0.032f * a
-        val shiverY = cos(worldTime * 58f) * size * 0.022f * a
+        val shiverX = sin(worldTime * 48f) * size * 0.028f * a
+        val shiverY = cos(worldTime * 62f) * size * 0.020f * a
         val cx = center.x + shiverX
         val cy = center.y + shiverY
         val half = size * 0.5f
 
-        // 1. Dark blood-ink atmospheric smudge halo behind the Kanji for razor daytime contrast
+        // 1. Deep dark ink-and-crimson splash halo so the giant Kanji pops unmistakably against bright sky
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    Color(0xFF140105).copy(alpha = 0.84f * a),
-                    Color(0xFF4F020E).copy(alpha = 0.56f * a),
-                    Color(0xFFD60824).copy(alpha = 0.22f * a),
+                    Color(0xFF0E0003).copy(alpha = 0.94f * a),
+                    Color(0xFF3A0009).copy(alpha = 0.80f * a),
+                    Color(0xFFD60622).copy(alpha = 0.36f * a),
                     Color.Transparent
                 ),
                 center = Offset(cx, cy),
-                radius = size * 1.18f
+                radius = size * 1.15f
             ),
-            radius = size * 1.18f,
+            radius = size * 1.15f,
             center = Offset(cx, cy)
         )
 
-        // Subtle crimson ink-ring pulse
-        val ringPulse = 1f + 0.08f * sin(worldTime * 22f)
+        // Double pulsing crimson peril aura rings
+        val ringPulse = 1f + 0.09f * sin(worldTime * 24f)
         drawCircle(
-            color = UnblockableRed.copy(alpha = 0.45f * a),
+            color = Color(0xFFFF1232).copy(alpha = 0.72f * a),
             radius = size * 0.78f * ringPulse,
             center = Offset(cx, cy),
-            style = Stroke(width = max(1.6f, size * 0.045f))
+            style = Stroke(width = max(2.4f, size * 0.048f))
+        )
+        drawCircle(
+            color = Color(0xFFFFB2BE).copy(alpha = 0.42f * a),
+            radius = size * 0.90f * (1f + 0.06f * cos(worldTime * 18f)),
+            center = Offset(cx, cy),
+            style = Stroke(width = max(1.4f, size * 0.022f))
         )
 
         // Helper mapping normalized [-1, 1] Kanji box coords into screen space
@@ -1589,29 +1614,29 @@ internal object CharacterRenderer {
             quadraticTo(pt(0.84f, 0.84f).x, pt(0.84f, 0.84f).y, pt(0.84f, 0.56f).x, pt(0.84f, 0.56f).y)
         }
 
-        // Layer A: Thick black-crimson shadow brush silhouette
+        // Layer A: Thick jet-black shadow silhouette for razor contrast
         drawPath(
             path = kanjiPath,
-            color = Color(0xFF1A0005).copy(alpha = 0.92f * a),
-            style = Stroke(width = size * 0.21f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            color = Color(0xFF0A0002).copy(alpha = 0.98f * a),
+            style = Stroke(width = size * 0.24f, cap = StrokeCap.Round, join = StrokeJoin.Round)
         )
-        // Layer B: Blazing blood-crimson calligraphy body
+        // Layer B: Vivid blazing crimson calligraphy body
         drawPath(
             path = kanjiPath,
-            color = Color(0xFFFF1634).copy(alpha = a),
-            style = Stroke(width = size * 0.145f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            color = Color(0xFFFF0E2C).copy(alpha = a),
+            style = Stroke(width = size * 0.165f, cap = StrokeCap.Round, join = StrokeJoin.Round)
         )
-        // Layer C: Pale ember-white incandescent brush core
+        // Layer C: Bright incandescent white-pink calligraphy core
         drawPath(
             path = kanjiPath,
-            color = Color(0xFFFFE0E6).copy(alpha = 0.90f * a),
-            style = Stroke(width = size * 0.055f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            color = Color(0xFFFFF0F3).copy(alpha = 0.96f * a),
+            style = Stroke(width = size * 0.068f, cap = StrokeCap.Round, join = StrokeJoin.Round)
         )
 
-        // Minimal Left / Right swipe-dodge chevrons beneath the Kanji (←   →)
-        val chevY = cy + half * 1.38f
-        val chevSpread = half * (0.72f + 0.14f * sin(worldTime * 16f))
-        val chevSize = size * 0.14f
+        // Bold Left / Right swipe-dodge chevrons beneath the Kanji (←   →)
+        val chevY = cy + half * 1.34f
+        val chevSpread = half * (0.76f + 0.16f * sin(worldTime * 18f))
+        val chevSize = size * 0.165f
         val leftChev = Path().apply {
             moveTo(cx - chevSpread + chevSize, chevY - chevSize * 0.72f)
             lineTo(cx - chevSpread, chevY)
@@ -1622,9 +1647,9 @@ internal object CharacterRenderer {
             lineTo(cx + chevSpread, chevY)
             lineTo(cx + chevSpread - chevSize, chevY + chevSize * 0.72f)
         }
-        drawPath(leftChev, color = Color(0xFF1A0005).copy(alpha = 0.85f * a), style = Stroke(width = size * 0.10f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-        drawPath(rightChev, color = Color(0xFF1A0005).copy(alpha = 0.85f * a), style = Stroke(width = size * 0.10f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-        drawPath(leftChev, color = SunsetPaleGold.copy(alpha = 0.95f * a), style = Stroke(width = size * 0.055f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-        drawPath(rightChev, color = SunsetPaleGold.copy(alpha = 0.95f * a), style = Stroke(width = size * 0.055f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawPath(leftChev, color = Color(0xFF0A0002).copy(alpha = 0.92f * a), style = Stroke(width = size * 0.115f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawPath(rightChev, color = Color(0xFF0A0002).copy(alpha = 0.92f * a), style = Stroke(width = size * 0.115f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawPath(leftChev, color = SunsetPaleGold.copy(alpha = a), style = Stroke(width = size * 0.062f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawPath(rightChev, color = SunsetPaleGold.copy(alpha = a), style = Stroke(width = size * 0.062f, cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 }

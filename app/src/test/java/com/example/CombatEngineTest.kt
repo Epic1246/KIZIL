@@ -79,17 +79,22 @@ class CombatEngineTest {
         }
         engine.onParryInput() // Early (+50ms) parry press!
 
-        // Advance across hit 2 impact -> must trigger SLOWMO_COUNTER!
+        // Advance across hit 2 impact -> must STAGGER Boss for 3.0s with ZERO automatic damage!
         advance(engine, 0.14f)
-        assertEquals(PlayerAction.SLOWMO_COUNTER, engine.getSnapshot().player.action)
-        assertTrue("Time scale should be slow motion", engine.getSnapshot().timeScale < 0.35f)
-        assertEquals(1, engine.getSnapshot().stats.slowMoCounters)
+        val staggeredSnap = engine.getSnapshot()
+        assertEquals(BossAction.STAGGERED, staggeredSnap.boss.action)
+        assertEquals(CombatEngine.BOSS_FULL_PARRY_STAGGER_SEC, staggeredSnap.boss.actionDuration, 0.001f)
+        assertEquals("Full combo parry must NOT deal automatic damage to Boss", initialBossHp, staggeredSnap.boss.hp)
+        assertEquals(1, staggeredSnap.stats.slowMoCounters)
+        assertEquals(100, staggeredSnap.player.hp)
 
-        // Let Slow-Mo counter finish and confirm massive damage dealt to boss
-        advance(engine, 1.6f)
+        // Boss stays staggered for 3 seconds while player lands heavy 0.50x punish slash!
+        advance(engine, 0.12f)
+        engine.onAttackInput()
+        advance(engine, 1.4f)
         assertTrue(
-            "Slow-mo counter should deal massive damage to boss",
-            engine.getSnapshot().boss.hp <= initialBossHp - 130
+            "Player should damage staggered Boss during the 3s stun window",
+            engine.getSnapshot().boss.hp < initialBossHp
         )
         assertEquals(100, engine.getSnapshot().player.hp)
     }
@@ -106,7 +111,7 @@ class CombatEngineTest {
             guard++
         }
         val hpAfterHit = engine.getSnapshot().player.hp
-        assertTrue("Player should have taken damage from unblocked strike", hpAfterHit < 100)
+        assertEquals("Normal Boss 1 sword hit must deal exactly 10 damage", 90, hpAfterHit)
 
         // Wait for the next sword hit's pendingImpact buffer and parry it
         guard = 0
@@ -245,7 +250,7 @@ class CombatEngineTest {
         engine.startNewBattle()
 
         var frenzyObserved = false
-        for (frame in 0 until 6000) {
+        for (frame in 0 until 9000) {
             val snap = engine.getSnapshot()
             if (snap.boss.action == BossAction.FRENZY_99) {
                 frenzyObserved = true
@@ -253,14 +258,17 @@ class CombatEngineTest {
                 assertEquals(2, snap.boss.phase)
                 break
             }
-            // Play defensively + counter aggressively to push Boss down into <= 22% HP
+            // Play defensively + punish staggered Boss with heavy 0.50x slashes to push Boss <= 22% HP
             when {
                 snap.pendingImpact != null -> engine.onParryInput()
                 snap.boss.action == BossAction.UNBLOCKABLE_THRUST && snap.boss.dangerWarningAlpha > 0.2f ->
                     engine.onDodgeSwipe(-1f)
                 snap.beam.charging || snap.beam.active -> engine.onCrouchSwipe()
                 snap.shockwaves.isNotEmpty() && snap.player.y == 0f -> engine.onJumpSwipe()
-                snap.player.action == PlayerAction.IDLE -> engine.onAttackInput()
+                snap.player.action == PlayerAction.IDLE && snap.boss.action == BossAction.STAGGERED ->
+                    engine.onAttackInput()
+                snap.player.action == PlayerAction.IDLE && snap.boss.action == BossAction.IDLE ->
+                    engine.onAttackInput()
             }
             engine.tick(1f / 60f)
         }
@@ -268,7 +276,7 @@ class CombatEngineTest {
     }
 
     @Test
-    fun `hero attacks run at 1_25x speed and block immediately cancels pre-contact attack without dealing damage`() {
+    fun `hero attacks run at 0_50x speed and block immediately cancels pre-contact attack without dealing damage`() {
         val engine = CombatEngine()
         engine.startNewBattle()
 
@@ -276,19 +284,19 @@ class CombatEngineTest {
         engine.onAttackInput()
         val attackSnap = engine.getSnapshot()
         assertEquals(PlayerAction.ATTACK_1, attackSnap.player.action)
-        // Deliberate Keskin İvme ATTACK_1 matches Boss 1.25x pace (0.66f / 1.25f = 0.528f)
-        val expectedDuration = CombatEngine.heroAttackBaseDuration(PlayerAction.ATTACK_1) / 1.25f
+        // Heavy deliberate 0.50x ATTACK_1 (0.66f / 0.50f = 1.32f)
+        val expectedDuration = CombatEngine.heroAttackBaseDuration(PlayerAction.ATTACK_1) / CombatEngine.HERO_ATTACK_SPEED
         assertEquals(expectedDuration, attackSnap.player.actionDuration, 0.002f)
 
-        // Advance well into the deliberate windup/early swing (0.25s < 0.80 * 0.528s = 0.422s), then press Block
-        advance(engine, 0.25f)
+        // Advance well into the heavy 0.50x swing (0.50s < 0.80 * 1.32s = 1.056s), then press Block
+        advance(engine, 0.50f)
         engine.onParryInput()
         val afterBlock = engine.getSnapshot()
         assertEquals("Block must immediately cancel hero attack", PlayerAction.PARRY_STANCE, afterBlock.player.action)
         assertEquals("Cancelled pre-contact attack must not deal damage", initialBossHp, afterBlock.boss.hp)
 
         // Advance past when the attack would have connected — boss still must not take damage
-        advance(engine, 0.25f)
+        advance(engine, 0.70f)
         assertEquals("Boss must remain undamaged after cancelled attack", initialBossHp, engine.getSnapshot().boss.hp)
     }
 
@@ -312,7 +320,7 @@ class CombatEngineTest {
     }
 
     @Test
-    fun `frenzy 99 impact progress matches normal Keskin Ivme sword contact point`() {
+    fun `frenzy 99 impact progress, boss damages, and special attack weights match spec`() {
         val preset = AttackSpeedPreset.FLUID
         val swingNormAtImpact = CombatEngine.frenzySwingNorm(CombatEngine.FRENZY_IMPACT_NORM)
         assertEquals(
@@ -328,8 +336,16 @@ class CombatEngineTest {
             0.0001f
         )
         assertTrue(
+            "All Boss 1 normal sword attacks must deal exactly 10 damage",
+            CrimsonRoninBoss.patterns.flatMap { it.hits }.all { it.damage == 10 }
+        )
+        assertTrue(
             "Unblockable overhead execution Phase 1 windup should feel heavy (>= 0.85s)",
             CombatEngine.unblockableWindupSec(1) >= 0.85f
+        )
+        assertTrue(
+            "Unblockable overhead execution should trigger frequently (weightPhase1 >= 3.0f)",
+            CrimsonRoninBoss.patterns.first { it.id == CrimsonRoninBoss.ID_UNBLOCKABLE_THRUST }.weightPhase1 >= 3.0f
         )
         assertTrue(
             "Sky Leap Slam and Arcane Beam should have heavily elevated Phase 1 selection weights",

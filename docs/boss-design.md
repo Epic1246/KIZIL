@@ -49,5 +49,9 @@ Yeni bir boss eklerken `BossDefinition` yapısını kullanarak saldırı listesi
   - *Kısaltılmış Saldırı Araları & Hızlı Takip:* Tüm kılıç kombolarının `recoverySec` değerleri (`0.30–0.38s`) ve `finishBossPattern` bekleme süreleri (`0.05–0.14s` + `0.06s` sapma) belirgin biçimde kısaltıldı; Boss saldırı aralarında daha hızlı ilerleyip (`325f / 390f`) aralıksız baskı kurar.
   - *Çok Daha Sık Zıplama & Işın:* `ID_SKY_LEAP_SLAM` ve `ID_ARCANE_BEAM` ağırlıkları `weightPhase1 = 3.45f`, `weightPhase2 = 4.05f` düzeyine çıkarıldı; başlangıç kombosu sonrası zorunlu 2. kılıç kilidi kaldırılarak Zıplama ve Işın erken devreye girebilir hâle getirildi. Zincirli zıplama ihtimali Faz 1'de `%56` (2x), Faz 2'de `%44` (2x) + `%28` (3x), uzatılmış ışın ihtimali Faz 1'de `%56`, Faz 2'de `%68` olarak yükseltildi.
   - *Kızıl İnfaz (Düz Baş Üstü Kaçınılmaz Darbe):* `ID_UNBLOCKABLE_THRUST` saldırısı saplama yerine **Kızıl İnfaz** adlı iki elli düz baş üstü giyotin darbesine dönüştürüldü (`0.90s / 0.78s` gerinme + `0.30s` Keskin İvme dikey iniş, `30` hasar). Blok, zıplama veya eğilmeyle engellenemez; yalnızca sol/sağ kaçınmayla kurtulunabilir.
+- **v1.7 (Kesin Hasar Tablosu `10 / 25 / 20` & Sıklaştırılmış Kaçınılmaz Ağır Vuruşlar):**
+  - *Boss 1 Kesin Hasar Değerleri:* Tüm normal kılıç kombosu vuruşları (`CrimsonRoninBoss.patterns`) tam **`10` hasar**; **Kızıl Işın** (`ARCANE_BEAM`), **Gökyüzü Çöküşü** (iniş + şok dalgası) ve **Kızıl İnfaz** (kaçınılmaz baş üstü ağır saldırı) tam **`25` hasar**; korkunç **99 Vuruş** fırtınasındaki her bloklanmayan hızlı vuruş tam **`20` hasar** verir.
+  - *Daha Sık Kaçınılmaz Ağır Saldırı:* `ID_UNBLOCKABLE_THRUST` seçim ağırlıkları `weightPhase1 = 3.15f`, `weightPhase2 = 3.75f` düzeyine çıkarıldı ve ardışık tekrar cezası `0.12f`'den `0.30f`'ye yumuşatıldı.
+
 
 
