@@ -70,6 +70,8 @@ Oyuncu ekranın sol yarısına dokunduğunda blok girişimi tetiklenir. Önden b
   - *Hasarsız Ağır Çekim Karşı -> `2.0s` Sersemleme (`triggerSlowMoCounter`, `BOSS_FULL_PARRY_STAGGER_SEC = 2.0f`):* Bir kılıç kombosundaki tüm vuruşlar bloklandığında eski havalı ağır çekim karşı saldırı (`SLOWMO_COUNTER`, `1.18s`, 3 altın-kızıl kesik, radyal hız çizgileri, kamera yakınlaşması) yeniden tetiklenir; ancak bu karşı saldırı Boss'a **0 hasar** verir (kan/can düşüşü olmaz) ve bitiminde Boss'u hemen **`2.0` saniye** `BossAction.STAGGERED` durumuna geçirir. *(99-vuruş ve 100-tekme sonrası `BOSS_ULTIMATE_STAGGER_SEC = 10.0f` aynen korunur.)*
   - *Boss 2 Sabit `1.25x` Hız Kilidi:* `BossType.WHITE_KUNOICHI` tüm maç boyunca (`Faz 1`, `Faz 2`, İkiz Klon dâhil) faz hızlandırması olmadan sabit `AttackSpeedPreset.FLUID` (`1.25x`, `phase = 1`) hızında saldırır.
   - *100-Tekme Fırtınasında 3 Farklı Karşı Hamle:* `CLONE_STORM_100` sırasında her tekme tipine özel tepki mekaniği eklendi: **Yukarıdan Dalış (`OVERHEAD_DIVE`)** için **Sol/Sağ Kaydır (Kaçın)**, **Yan-Üst Uçan Tekme (`SIDE_HIGH_KICK`, `y = 122f`)** için **Aşağı Kaydır (Hızlı Eğil — `STORM_CROUCH_DURATION_SEC = 0.56f`, havadayken anında yere hızlı iniş destekli)** ve **Yan-Alt Zemin Süpürmesi (`SIDE_LOW_SWEEP`, `y = 24f`)** için **Yukarı Kaydır (Zıpla — eğilmeden anında iptal edilebilir)**.
+- **v1.10 (Yukina Faz 2 Sıralı `8/8` Blok Ritmi):**
+  - Faz 2'de gerçek Yukina ve İkiz Klon artık aynı anda veya `80ms` gibi sıkışık aralıklarla vurmaz; her vuruş arasında sabit **`~258ms`** (`8/8` sekizlik nota) ritmik mesafe bulunur (*Sağ → Sol → Sağ → Sol*). Otomatik yön çevirme ve zamanında ardışık blok akıcılığı aynen korunur.
 
 
 

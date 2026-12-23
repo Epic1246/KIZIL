@@ -289,23 +289,23 @@ object WhiteShadowKunoichiBoss : BossDefinition {
             hits = listOf(
                 SwordHitSpec(
                     windupSec = 0.50f,
-                    activeSec = 0.13f,
+                    activeSec = 0.135f,
                     damage = 10,
                     style = SwordSwingStyle.DIAGONAL_DOWN,
                     lungeDistance = 36f
                 ),
                 SwordHitSpec(
-                    windupSec = 0.42f,
-                    activeSec = 0.13f,
+                    windupSec = 0.50f,
+                    activeSec = 0.135f,
                     damage = 10,
                     style = SwordSwingStyle.HIGH_ARC_CLEAVE,
                     lungeDistance = 36f
                 )
             ),
-            recoverySec = 0.32f,
+            recoverySec = 0.34f,
             minPhase = 1,
             weightPhase1 = 2.6f,
-            weightPhase2 = 2.6f
+            weightPhase2 = 2.0f
         ),
         BossPattern(
             id = ID_SHADOW_THRUST_PAIR,
@@ -410,30 +410,30 @@ object WhiteShadowKunoichiBoss : BossDefinition {
             hits = listOf(
                 SwordHitSpec(
                     windupSec = 0.50f,
-                    activeSec = 0.13f,
+                    activeSec = 0.135f,
                     damage = 10,
                     style = SwordSwingStyle.OVERHEAD_CHOP,
                     lungeDistance = 34f
                 ),
                 SwordHitSpec(
-                    windupSec = 0.42f,
-                    activeSec = 0.125f,
+                    windupSec = 0.50f,
+                    activeSec = 0.135f,
                     damage = 10,
                     style = SwordSwingStyle.DIAGONAL_DOWN,
                     lungeDistance = 34f
                 ),
                 SwordHitSpec(
-                    windupSec = 0.46f,
+                    windupSec = 0.50f,
                     activeSec = 0.135f,
                     damage = 10,
                     style = SwordSwingStyle.HIGH_ARC_CLEAVE,
                     lungeDistance = 38f
                 )
             ),
-            recoverySec = 0.34f,
+            recoverySec = 0.36f,
             minPhase = 2,
             weightPhase1 = 0f,
-            weightPhase2 = 3.0f
+            weightPhase2 = 2.8f
         ),
         BossPattern(
             id = ID_PHASE2_OVERHEAD_QUAD,
@@ -441,38 +441,38 @@ object WhiteShadowKunoichiBoss : BossDefinition {
             category = AttackCategory.PARRYABLE_SWORD,
             hits = listOf(
                 SwordHitSpec(
-                    windupSec = 0.48f,
-                    activeSec = 0.125f,
+                    windupSec = 0.50f,
+                    activeSec = 0.135f,
                     damage = 10,
                     style = SwordSwingStyle.HIGH_ARC_CLEAVE,
                     lungeDistance = 32f
                 ),
                 SwordHitSpec(
-                    windupSec = 0.40f,
-                    activeSec = 0.125f,
+                    windupSec = 0.50f,
+                    activeSec = 0.135f,
                     damage = 10,
                     style = SwordSwingStyle.OVERHEAD_CHOP,
                     lungeDistance = 34f
                 ),
                 SwordHitSpec(
-                    windupSec = 0.40f,
-                    activeSec = 0.125f,
+                    windupSec = 0.50f,
+                    activeSec = 0.135f,
                     damage = 10,
                     style = SwordSwingStyle.DIAGONAL_DOWN,
                     lungeDistance = 34f
                 ),
                 SwordHitSpec(
-                    windupSec = 0.48f,
-                    activeSec = 0.14f,
+                    windupSec = 0.50f,
+                    activeSec = 0.135f,
                     damage = 10,
                     style = SwordSwingStyle.HEAVY_FINISHER,
                     lungeDistance = 42f
                 )
             ),
-            recoverySec = 0.36f,
+            recoverySec = 0.38f,
             minPhase = 2,
             weightPhase1 = 0f,
-            weightPhase2 = 2.6f
+            weightPhase2 = 3.2f
         ),
         BossPattern(
             id = ID_KUNOICHI_UNBLOCKABLE,

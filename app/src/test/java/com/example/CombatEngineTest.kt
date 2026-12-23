@@ -423,6 +423,8 @@ class CombatEngineTest {
         var sawPostStorm10sStagger = false
         var maxConcurrentActiveKicks = 0
         val observedKickTypes = mutableSetOf<FlyingKickType>()
+        val seenPhase2ImpactIds = mutableSetOf<Long>()
+        val phase2ImpactEvents = mutableListOf<Pair<Float, Boolean>>()
 
         for (frame in 0 until 22000) {
             val snap = engine.getSnapshot()
@@ -445,6 +447,11 @@ class CombatEngineTest {
                         "Phase 2 real Yukina must ONLY use overhead sword patterns (was ${pat.id})",
                         pat.hits.isNotEmpty() && pat.hits.all { it.style in overheadStyles }
                     )
+                }
+                for (imp in snap.pendingImpacts) {
+                    if (seenPhase2ImpactIds.add(imp.sourceId)) {
+                        phase2ImpactEvents.add(snap.stats.elapsedSec to imp.fromClone)
+                    }
                 }
             }
 
@@ -491,16 +498,18 @@ class CombatEngineTest {
                     if (active != null) {
                         when (active.kickType) {
                             FlyingKickType.SIDE_HIGH_KICK -> {
-                                if (snap.player.action != PlayerAction.CROUCH) engine.onCrouchSwipe()
+                                if (snap.player.action != PlayerAction.CROUCH || snap.player.actionTimer > 0.20f) {
+                                    engine.onCrouchSwipe()
+                                }
                             }
                             FlyingKickType.SIDE_LOW_SWEEP -> {
-                                if (active.phase == FlyingKickPhase.DIVING && abs(active.x - snap.player.x) < 280f && snap.player.y <= 24f) {
+                                if (active.phase == FlyingKickPhase.DIVING && abs(active.x - snap.player.x) < 340f && snap.player.y <= 24f) {
                                     engine.onJumpSwipe()
                                 }
                             }
                             FlyingKickType.OVERHEAD_DIVE -> {
-                                if (active.phase == FlyingKickPhase.DIVING && abs(active.targetX - snap.player.x) < 110f && snap.player.iFramesTimer <= 0.02f) {
-                                    val dir = if (snap.player.x > 360f) -1f else if (snap.player.x < -360f) 1f else if (active.targetX >= snap.player.x) -1f else 1f
+                                if (active.phase == FlyingKickPhase.DIVING && abs(active.targetX - snap.player.x) < 140f && snap.player.iFramesTimer <= 0.04f) {
+                                    val dir = if (snap.player.x > 300f) -1f else if (snap.player.x < -300f) 1f else if (active.targetX >= snap.player.x) -1f else 1f
                                     engine.onDodgeSwipe(dir)
                                 }
                             }
@@ -531,6 +540,24 @@ class CombatEngineTest {
             observedKickTypes
         )
         assertTrue("Boss 2 must stagger for 10 seconds after all 100 flying kicks finish", sawPostStorm10sStagger)
+        assertTrue("Phase 2 must record multiple alternating Real/Clone impacts", phase2ImpactEvents.size >= 4)
+        var alternatingPairs = 0
+        for (i in 1 until phase2ImpactEvents.size) {
+            val (prevTime, prevFromClone) = phase2ImpactEvents[i - 1]
+            val (curTime, curFromClone) = phase2ImpactEvents[i]
+            val gap = curTime - prevTime
+            assertTrue(
+                "Yukina Phase 2 Real & Clone strikes must NEVER overlap or bunch too close (gap=${gap}s)",
+                gap >= 0.21f
+            )
+            if (prevFromClone != curFromClone && gap < 0.40f) {
+                alternatingPairs++
+            }
+        }
+        assertTrue(
+            "Yukina Phase 2 must interleave Real & Clone hits on an alternating 8/8 rhythm (events=$phase2ImpactEvents, alternatingPairs=$alternatingPairs)",
+            alternatingPairs >= 2
+        )
     }
 }
 

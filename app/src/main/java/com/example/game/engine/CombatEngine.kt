@@ -1404,13 +1404,20 @@ class CombatEngine(
                 )
 
                 if (nextCooldown <= 0f) {
-                    val chosen = selectNextBossPattern(dist, b.phase, b.lastSpecialId)
-                    if (chosen.category == AttackCategory.PARRYABLE_SWORD && dist > MELEE_ENGAGE_DISTANCE + 70f) {
+                    // Boss 2 Phase 2 anti-overlap guard: wait until Twin Clone finishes its trailing 8th-note strike!
+                    if (state.bossType == BossType.WHITE_KUNOICHI && state.twinClone?.attacking == true) {
                         state = state.copy(
-                            boss = state.boss.copy(attackCooldown = 0.05f)
+                            boss = state.boss.copy(attackCooldown = 0.04f)
                         )
                     } else {
-                        startBossPattern(chosen)
+                        val chosen = selectNextBossPattern(dist, b.phase, b.lastSpecialId)
+                        if (chosen.category == AttackCategory.PARRYABLE_SWORD && dist > MELEE_ENGAGE_DISTANCE + 70f) {
+                            state = state.copy(
+                                boss = state.boss.copy(attackCooldown = 0.05f)
+                            )
+                        } else {
+                            startBossPattern(chosen)
+                        }
                     }
                 }
             }
@@ -1644,32 +1651,36 @@ class CombatEngine(
     private fun scheduleCoordinatedCloneStrike(bossPattern: BossPattern) {
         val clone = state.twinClone ?: return
         if (!clone.active || clone.attacking) return
-        // Yukina Phase 2: strictly overhead sword styles only, locked to fixed 1.25x tempo!
+        // Yukina Phase 2: strictly overhead sword styles locked to fixed 1.25x,
+        // interleaved on an exact 8/8 eighth-note alternating pulse (Real -> Clone -> Real -> Clone),
+        // NEVER simultaneous and NEVER cramped!
+        val preset = AttackSpeedPreset.FLUID
+        val firstBossHit = bossPattern.hits.firstOrNull()
+        val beatWindup = firstBossHit?.windupSec ?: 0.50f
+        val beatActive = firstBossHit?.activeSec ?: 0.135f
         val style = pickPhase2OverheadStyle()
         val cloneHit = SwordHitSpec(
-            windupSec = 0.46f,
-            activeSec = 0.13f,
+            windupSec = beatWindup,
+            activeSec = beatActive,
             damage = 10,
             style = style,
             lungeDistance = 36f
         )
-        // Alternate between tight rapid overlap (0.08s..0.18s — tests rapid consecutive auto-facing parries!)
-        // and clean left-right pincer cadence (0.24s..0.34s)
-        val delay = if (rng.nextFloat() < 0.58f) {
-            0.08f + rng.nextFloat() * 0.11f
-        } else {
-            0.24f + rng.nextFloat() * 0.10f
-        }
+        val beatCycleSec = preset.windupDuration(cloneHit, phase = 1) +
+            preset.swingDuration(cloneHit, phase = 1)
+        // Exact half-beat offset (~0.258s at 1.25x): Real hits on beats 1, 3, 5, 7; Clone answers on 2, 4, 6, 8!
+        val halfBeatDelay = beatCycleSec * 0.5f
+
         state = state.copy(
             twinClone = clone.copy(
                 attacking = true,
-                pendingStartDelay = delay,
+                pendingStartDelay = halfBeatDelay,
                 hitSubPhase = HitSubPhase.WINDUP,
                 hitSubTimer = 0f,
                 currentStyle = style,
                 currentHit = cloneHit,
                 hitIndex = 0,
-                totalComboHits = if (bossPattern.hits.size >= 3 && rng.nextFloat() < 0.55f) 2 else 1,
+                totalComboHits = bossPattern.hits.size.coerceAtLeast(1),
                 hitEvaluated = false,
                 telegraphGlintAlpha = 0f
             )
@@ -1712,46 +1723,18 @@ class CombatEngine(
         }
 
         if (!clone0.attacking) {
-            val nextCd = max(0f, clone0.attackCooldown - dt)
-            if (nextCd <= 0f && b.action != BossAction.UNBLOCKABLE_THRUST && b.action != BossAction.SKY_LEAP_SLAM) {
-                val style = pickPhase2OverheadStyle()
-                val hitSpec = SwordHitSpec(
-                    windupSec = 0.48f,
-                    activeSec = 0.13f,
-                    damage = 10,
-                    style = style,
-                    lungeDistance = 36f
+            // Stay poised on the opposite flank and ONLY attack in strict 8/8 alternating sync
+            // scheduled by real Yukina's combo so they NEVER strike simultaneously or overlap!
+            state = state.copy(
+                twinClone = clone0.copy(
+                    x = nextX,
+                    facing = nextFacing,
+                    attackCooldown = 0f,
+                    telegraphGlintAlpha = 0f,
+                    parryRecoilTimer = nextRecoil,
+                    hurtFlashTimer = nextHurt
                 )
-                state = state.copy(
-                    twinClone = clone0.copy(
-                        x = nextX,
-                        facing = nextFacing,
-                        attacking = true,
-                        pendingStartDelay = 0f,
-                        hitSubPhase = HitSubPhase.WINDUP,
-                        hitSubTimer = 0f,
-                        currentStyle = style,
-                        currentHit = hitSpec,
-                        hitIndex = 0,
-                        totalComboHits = if (rng.nextFloat() < 0.45f) 2 else 1,
-                        hitEvaluated = false,
-                        telegraphGlintAlpha = 0f,
-                        parryRecoilTimer = nextRecoil,
-                        hurtFlashTimer = nextHurt
-                    )
-                )
-            } else {
-                state = state.copy(
-                    twinClone = clone0.copy(
-                        x = nextX,
-                        facing = nextFacing,
-                        attackCooldown = nextCd,
-                        telegraphGlintAlpha = 0f,
-                        parryRecoilTimer = nextRecoil,
-                        hurtFlashTimer = nextHurt
-                    )
-                )
-            }
+            )
             return
         }
 
@@ -1828,12 +1811,14 @@ class CombatEngine(
                 if (subTimer >= activeDur) {
                     val nextHitIdx = clone0.hitIndex + 1
                     if (nextHitIdx < clone0.totalComboHits) {
-                        val nextStyle = when ((clone0.hitIndex + 1) % 3) {
+                        val nextStyle = when ((clone0.hitIndex + 1) % 4) {
                             0 -> SwordSwingStyle.HIGH_ARC_CLEAVE
                             1 -> SwordSwingStyle.DIAGONAL_DOWN
-                            else -> SwordSwingStyle.OVERHEAD_CHOP
+                            2 -> SwordSwingStyle.OVERHEAD_CHOP
+                            else -> SwordSwingStyle.HEAVY_FINISHER
                         }
-                        val nextSpec = hit.copy(windupSec = 0.42f, activeSec = 0.13f, style = nextStyle)
+                        // Keep exact same 1.25x beat duration as real Yukina so 8/8 alternating rhythm never drifts!
+                        val nextSpec = hit.copy(style = nextStyle)
                         state = state.copy(
                             twinClone = state.twinClone?.copy(
                                 x = nextX,
@@ -1878,7 +1863,7 @@ class CombatEngine(
             }
 
             HitSubPhase.RECOVERY -> {
-                if (subTimer >= 0.24f) {
+                if (subTimer >= 0.20f) {
                     state = state.copy(
                         twinClone = clone0.copy(
                             x = nextX,
@@ -1886,7 +1871,7 @@ class CombatEngine(
                             attacking = false,
                             hitSubPhase = HitSubPhase.WINDUP,
                             hitSubTimer = 0f,
-                            attackCooldown = 0.55f + rng.nextFloat() * 0.35f,
+                            attackCooldown = 0f,
                             telegraphGlintAlpha = 0f,
                             parryRecoilTimer = nextRecoil,
                             hurtFlashTimer = nextHurt
