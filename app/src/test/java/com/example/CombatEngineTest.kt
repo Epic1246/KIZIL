@@ -266,4 +266,75 @@ class CombatEngineTest {
         }
         assertTrue("Boss should trigger 99-hit FRENZY_99 climax near death in Phase 2", frenzyObserved)
     }
+
+    @Test
+    fun `hero attacks run at 1_25x speed and block immediately cancels pre-contact attack without dealing damage`() {
+        val engine = CombatEngine()
+        engine.startNewBattle()
+
+        val initialBossHp = engine.getSnapshot().boss.hp
+        engine.onAttackInput()
+        val attackSnap = engine.getSnapshot()
+        assertEquals(PlayerAction.ATTACK_1, attackSnap.player.action)
+        // Base ATTACK_1 is 0.22f, scaled by 1.25x => 0.176f
+        assertEquals(0.22f / 1.25f, attackSnap.player.actionDuration, 0.002f)
+
+        // Advance slightly (still before 40% contact point), then press Block
+        advance(engine, 0.03f)
+        engine.onParryInput()
+        val afterBlock = engine.getSnapshot()
+        assertEquals("Block must immediately cancel hero attack", PlayerAction.PARRY_STANCE, afterBlock.player.action)
+        assertEquals("Cancelled pre-contact attack must not deal damage", initialBossHp, afterBlock.boss.hp)
+
+        // Advance past when the attack would have connected — boss still must not take damage
+        advance(engine, 0.08f)
+        assertEquals("Boss must remain undamaged after cancelled attack", initialBossHp, engine.getSnapshot().boss.hp)
+    }
+
+    @Test
+    fun `attack input cannot cancel active block stance`() {
+        val engine = CombatEngine()
+        engine.startNewBattle()
+
+        engine.onParryInput()
+        assertEquals(PlayerAction.PARRY_STANCE, engine.getSnapshot().player.action)
+
+        // Repeatedly tap attack while parry stance is active
+        engine.onAttackInput()
+        advance(engine, 0.03f)
+        engine.onAttackInput()
+        assertEquals(
+            "Attack input must never cancel an active PARRY_STANCE",
+            PlayerAction.PARRY_STANCE,
+            engine.getSnapshot().player.action
+        )
+    }
+
+    @Test
+    fun `frenzy 99 impact progress matches normal Keskin Ivme sword contact point`() {
+        val preset = AttackSpeedPreset.FLUID
+        val swingNormAtImpact = CombatEngine.frenzySwingNorm(CombatEngine.FRENZY_IMPACT_NORM)
+        assertEquals(
+            "Frenzy forward swing fraction at impact must match normal strike impactProgress (0.82)",
+            preset.impactProgress,
+            swingNormAtImpact,
+            0.002f
+        )
+        assertEquals(
+            "Backswing phase must stay at 0 forward progress",
+            0f,
+            CombatEngine.frenzySwingNorm(CombatEngine.FRENZY_BACKSWING_FRAC),
+            0.0001f
+        )
+        assertTrue(
+            "Unblockable thrust Phase 1 windup should feel heavy (>= 0.85s)",
+            CombatEngine.unblockableWindupSec(1) >= 0.85f
+        )
+        assertTrue(
+            "Sky Leap Slam and Arcane Beam should have elevated Phase 1 selection weights",
+            CrimsonRoninBoss.patterns.first { it.id == CrimsonRoninBoss.ID_SKY_LEAP_SLAM }.weightPhase1 >= 2.4f &&
+                CrimsonRoninBoss.patterns.first { it.id == CrimsonRoninBoss.ID_ARCANE_BEAM }.weightPhase1 >= 2.4f
+        )
+    }
 }
+

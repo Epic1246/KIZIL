@@ -35,17 +35,30 @@ class CombatEngine(
         const val JUMP_INITIAL_VY = 1240f
         const val GRAVITY = 3420f
 
-        const val CROUCH_DURATION_SEC = 0.80f
+        const val CROUCH_DURATION_SEC = 0.92f
         const val DODGE_DURATION_SEC = 0.29f
         const val DODGE_IFRAMES_SEC = 0.23f
         const val DODGE_SPEED = 780f
 
         const val SLOWMO_COUNTER_DURATION_SEC = 1.48f
 
-        // Phase 2 low-HP 99-hit desperation frenzy constants
+        // Heavy, ominous unblockable thrust timing shared with StickmanRig
+        fun unblockableWindupSec(phase: Int): Float = if (phase >= 2) 0.78f else 0.90f
+        const val UNBLOCKABLE_LUNGE_DUR_SEC = 0.32f
+
+        // Arcane beam charge duration shared with StickmanRig
+        fun beamChargeDurSec(phase: Int): Float = if (phase >= 2) 0.62f else 0.72f
+
+        // Phase 2 low-HP 99-hit desperation frenzy constants (visual & impact 100% locked)
         const val FRENZY_99_HP_THRESHOLD_RATIO = 0.22f
         const val FRENZY_99_INTRO_SEC = 1.35f
         const val FRENZY_99_TOTAL_HITS = 99
+        const val FRENZY_BACKSWING_FRAC = 0.18f
+        const val FRENZY_IMPACT_NORM = FRENZY_BACKSWING_FRAC + (1f - FRENZY_BACKSWING_FRAC) * 0.82f
+
+        fun frenzySwingNorm(norm: Float): Float {
+            return ((norm - FRENZY_BACKSWING_FRAC) / (1f - FRENZY_BACKSWING_FRAC)).coerceIn(0f, 1f)
+        }
 
         fun frenzyStrikeDuration(hitIndex: Int): Float {
             // Reaches full finger-spam speed (~0.115s) right around hits 35-38, then tightens to 0.098s by hit 99!
@@ -170,7 +183,7 @@ class CombatEngine(
             return
         }
 
-        // 2. Enter +100ms EARLY active parry window (slightly extended during rapid finger-spam frenzy)
+        // 2. Enter +100ms EARLY active parry window (immediately cancels any ongoing attack before or after contact!)
         val baseWindow = if (isRapidFrenzy && b.frenzyCurrentStrikeDur < 0.24f) 0.125f else PARRY_EARLY_WINDOW_SEC
         val effectiveWindow = max(0.075f, baseWindow - tapLatencyCompensationSec * 0.5f)
         state = state.copy(
@@ -179,6 +192,7 @@ class CombatEngine(
                 actionTimer = 0f,
                 actionDuration = effectiveWindow,
                 parryWindowTimer = effectiveWindow,
+                attackHitDealt = false,
                 queuedAttack = false,
                 vx = 0f
             )
@@ -188,21 +202,27 @@ class CombatEngine(
     fun onAttackInput() {
         if (state.screenMode != ScreenMode.PLAYING) return
         val p = state.player
+        // Block ALWAYS overrides attack, while attack can NEVER cancel or interrupt a block!
         if (p.action == PlayerAction.DEAD ||
             p.action == PlayerAction.HURT ||
             p.action == PlayerAction.SLOWMO_COUNTER ||
-            p.action == PlayerAction.PARRY_WHIFF
+            p.action == PlayerAction.PARRY_STANCE ||
+            p.action == PlayerAction.PARRY_SUCCESS ||
+            p.action == PlayerAction.PARRY_WHIFF ||
+            p.parryWindowTimer > 0f
         ) return
 
         state = state.copy(rightZonePulse = 1f)
 
-        // Mid-air stylish air slash
+        val speedMul = state.attackSpeedPreset.speedMultiplier
+
+        // Mid-air stylish air slash (1.25x speed)
         if (p.action == PlayerAction.JUMP && p.y > 40f) {
             state = state.copy(
                 player = p.copy(
                     action = PlayerAction.AIR_SLASH,
                     actionTimer = 0f,
-                    actionDuration = 0.24f,
+                    actionDuration = (0.24f / speedMul).coerceAtLeast(0.15f),
                     attackHitDealt = false
                 )
             )
@@ -212,7 +232,7 @@ class CombatEngine(
 
         // Queue combo chain if already swinging
         if (p.action == PlayerAction.ATTACK_1 || p.action == PlayerAction.ATTACK_2) {
-            if (p.actionTimer >= p.actionDuration * 0.32f) {
+            if (p.actionTimer >= p.actionDuration * 0.30f) {
                 state = state.copy(player = p.copy(queuedAttack = true))
             }
             return
@@ -237,12 +257,15 @@ class CombatEngine(
         val delta = (rawIdealX - p.x).coerceIn(-maxPull, maxPull)
         val magnetTargetX = (p.x + delta).coerceIn(-ARENA_HALF_WIDTH, ARENA_HALF_WIDTH)
 
-        val duration = when (attackAction) {
+        // Hero attacks run at the same 1.25x fluid katana speed!
+        val speedMul = state.attackSpeedPreset.speedMultiplier
+        val baseDuration = when (attackAction) {
             PlayerAction.ATTACK_1 -> 0.22f
             PlayerAction.ATTACK_2 -> 0.21f
             PlayerAction.ATTACK_3 -> 0.29f
             else -> 0.24f
         }
+        val duration = (baseDuration / speedMul).coerceAtLeast(0.14f)
         state = state.copy(
             player = p.copy(
                 facing = dirToBoss,
@@ -352,6 +375,7 @@ class CombatEngine(
         if (hitstopTimer > 0f) {
             hitstopTimer = max(0f, hitstopTimer - realDt)
             updateParticles(realDt * 0.25f)
+            updateParryFlashes(realDt * 0.45f)
             return
         }
 
@@ -360,6 +384,8 @@ class CombatEngine(
             val scaledDt = realDt * state.timeScale
             updateAmbientWorld(scaledDt)
             updateParticles(scaledDt)
+            updateParryFlashes(realDt)
+            updateBloodStains(scaledDt)
             updateTrails(scaledDt)
             updateCallouts(realDt)
             updateCloths(scaledDt)
@@ -396,6 +422,8 @@ class CombatEngine(
 
         updateAmbientWorld(dt)
         updateParticles(dt)
+        updateParryFlashes(realDt)
+        updateBloodStains(dt)
         updateTrails(dt)
         updateCallouts(realDt)
         updateCloths(dt)
@@ -429,12 +457,12 @@ class CombatEngine(
             maxParryStreak = max(state.stats.maxParryStreak, newStreak)
         )
 
-        // Special Frenzy 99 Parry Handling (fast, exhilarating, snappy recoil without blocking next strike!)
+        // Special Frenzy 99 Parry Handling (fast, exhilarating, snappy recoil cleanly synced with next strike!)
         if (pending.isFrenzyHit) {
             val nextFrenzyParried = b.frenzyParriedCount + 1
             val isFinal99th = pending.hitIndex >= FRENZY_99_TOTAL_HITS - 1
             val shakeAmt = if (isFinal99th) 24f else (6f + (pending.hitIndex / 99f) * 8f)
-            val recoilDur = (b.frenzyCurrentStrikeDur * 0.50f).coerceIn(0.055f, 0.12f)
+            val recoilDur = (b.frenzyCurrentStrikeDur * 0.28f).coerceIn(0.035f, 0.085f)
 
             state = state.copy(
                 pendingImpact = null,
@@ -443,8 +471,11 @@ class CombatEngine(
                     healFlashTimer = if (didHeal) 0.25f else p.healFlashTimer,
                     action = PlayerAction.PARRY_SUCCESS,
                     actionTimer = 0f,
-                    actionDuration = 0.11f,
+                    actionDuration = 0.09f,
                     parryWindowTimer = 0f,
+                    attackHitDealt = false,
+                    queuedAttack = false,
+                    vx = 0f,
                     facing = if (b.x >= p.x) 1f else -1f
                 ),
                 boss = b.copy(
@@ -453,11 +484,12 @@ class CombatEngine(
                     parryRecoilDuration = recoilDur
                 ),
                 stats = nextStats,
-                parryFlashAlpha = if (isFinal99th) 0.9f else 0.26f,
+                parryFlashAlpha = if (isFinal99th) 0.80f else 0.22f,
                 camera = state.camera.copy(shakeIntensity = max(state.camera.shakeIntensity, shakeAmt))
             )
 
             spawnParrySparks(pending.contactX, pending.contactY, if (isFinal99th) 40 else 10)
+            spawnParryMetallicFlash(pending.contactX, pending.contactY, if (isFinal99th) 1.55f else 0.92f)
             emitSound(CombatSoundEvent.FrenzyClash(pending.hitIndex + 1))
 
             if (isFinal99th) {
@@ -478,8 +510,11 @@ class CombatEngine(
                 healFlashTimer = if (didHeal) 0.36f else p.healFlashTimer,
                 action = PlayerAction.PARRY_SUCCESS,
                 actionTimer = 0f,
-                actionDuration = 0.22f,
+                actionDuration = 0.18f,
                 parryWindowTimer = 0f,
+                attackHitDealt = false,
+                queuedAttack = false,
+                vx = 0f,
                 facing = if (b.x >= p.x) 1f else -1f
             ),
             boss = b.copy(
@@ -488,13 +523,14 @@ class CombatEngine(
                 parryRecoilDuration = standardRecoilDur
             ),
             stats = nextStats,
-            parryFlashAlpha = if (isFullComboParry) 0.85f else 0.42f,
+            parryFlashAlpha = if (isFullComboParry) 0.72f else 0.34f,
             camera = state.camera.copy(
                 shakeIntensity = max(state.camera.shakeIntensity, if (isFullComboParry) 18f else 9f)
             )
         )
 
         spawnParrySparks(pending.contactX, pending.contactY, if (isFullComboParry) 32 else 18)
+        spawnParryMetallicFlash(pending.contactX, pending.contactY, if (isFullComboParry) 1.45f else 1.10f)
         emitSound(CombatSoundEvent.ParryClang(nextComboParried))
 
         if (isFullComboParry) {
@@ -583,13 +619,15 @@ class CombatEngine(
                     slashStage = 1
                     spawnCounterSlashArc(b.x, 128f, -32f, SunsetGold)
                     emitSound(CombatSoundEvent.PlayerSwing)
-                    spawnParrySparks(b.x, 122f, 20)
+                    spawnParrySparks(b.x, 122f, 16)
+                    spawnBloodBurst(b.x, 126f, p.facing, 18, heavy = false)
                 }
                 if (slashStage == 1 && dashT >= 0.48f) {
                     slashStage = 2
                     spawnCounterSlashArc(b.x, 110f, 28f, SunsetEmberOrange)
                     emitSound(CombatSoundEvent.PlayerSwing)
-                    spawnParrySparks(b.x, 108f, 24)
+                    spawnParrySparks(b.x, 108f, 18)
+                    spawnBloodBurst(b.x, 112f, -p.facing, 20, heavy = false)
                 }
                 if (slashStage == 2 && dashT >= 0.80f) {
                     slashStage = 3
@@ -602,9 +640,10 @@ class CombatEngine(
                         else -> 285
                     }
                     applyDamageToBoss(dmg, heavy = true)
-                    spawnParrySparks(b.x, 120f, 44)
+                    spawnParrySparks(b.x, 120f, 36)
+                    spawnBloodBurst(b.x, 122f, p.facing, 34, heavy = true)
                     state = state.copy(
-                        parryFlashAlpha = 0.95f,
+                        parryFlashAlpha = 0.85f,
                         camera = state.camera.copy(shakeIntensity = 26f)
                     )
                     spawnCallout("-$dmg", b.x, 215f, SunsetEmberOrange, 1.4f)
@@ -782,8 +821,17 @@ class CombatEngine(
                         }
                         applyDamageToBoss(dmg, heavy = nextAction == PlayerAction.ATTACK_3)
                         emitSound(CombatSoundEvent.PlayerHit)
-                        spawnHitSparks((nextX + b.x) * 0.5f, nextY + 112f, SunsetGold, 10)
-                        hitstopTimer = if (nextAction == PlayerAction.ATTACK_3) 0.040f else 0.022f
+                        val hitX = (nextX + b.x) * 0.5f + p.facing * 18f
+                        val hitY = nextY + 114f
+                        spawnHitSparks(hitX, hitY, SunsetGold, 8)
+                        spawnBloodBurst(
+                            x = b.x - p.facing * 8f,
+                            y = b.y + 116f,
+                            dirX = p.facing,
+                            count = if (nextAction == PlayerAction.ATTACK_3) 20 else 13,
+                            heavy = nextAction == PlayerAction.ATTACK_3
+                        )
+                        hitstopTimer = if (nextAction == PlayerAction.ATTACK_3) 0.036f else 0.020f
                     }
                 }
                 if (nextTimer >= p.actionDuration) {
@@ -814,6 +862,10 @@ class CombatEngine(
             }
 
             PlayerAction.CROUCH -> {
+                // Keep player safely crouched while an extended Arcane Beam roars directly overhead
+                if (state.beam.active) {
+                    nextTimer = min(nextTimer, p.actionDuration - 0.14f)
+                }
                 if (nextTimer >= p.actionDuration) {
                     nextAction = PlayerAction.IDLE
                     nextTimer = 0f
@@ -1083,7 +1135,7 @@ class CombatEngine(
             return
         }
 
-        // Active 99-hit accelerating frenzy loop!
+        // Active 99-hit accelerating frenzy loop — 100% visually & impact-synchronized with normal Keskin Ivme strikes!
         val strikeDur = b.frenzyCurrentStrikeDur
         val hitTimer = b.frenzyHitTimer + dt
         val norm = (hitTimer / strikeDur).coerceIn(0f, 1f)
@@ -1099,12 +1151,21 @@ class CombatEngine(
             6 -> SwordSwingStyle.REVERSE_UP
             else -> SwordSwingStyle.HEAVY_FINISHER
         }
-        addBossSwordTrail(nextX, b.y, dir, style, norm * norm, isPhase2 = true)
+        if (norm >= FRENZY_BACKSWING_FRAC) {
+            val swingNorm = frenzySwingNorm(norm)
+            val curved = state.attackSpeedPreset.applyCurve(swingNorm)
+            addBossSwordTrail(nextX, b.y, dir, style, curved, isPhase2 = true)
+        }
 
-        val glintAlpha = if (norm <= 0.78f) (0.4f + 0.6f * (norm / 0.78f)) else (1f - (norm - 0.78f) / 0.22f)
+        val glintAlpha = if (norm <= FRENZY_IMPACT_NORM) {
+            val approach = (norm / FRENZY_IMPACT_NORM).coerceIn(0f, 1f)
+            0.35f + 0.65f * approach * approach
+        } else {
+            (1f - (norm - FRENZY_IMPACT_NORM) / (1f - FRENZY_IMPACT_NORM).coerceAtLeast(0.05f)).coerceIn(0f, 1f)
+        }
         var evaluated = b.hitEvaluated
 
-        if (!evaluated && norm >= 0.76f) {
+        if (!evaluated && norm >= FRENZY_IMPACT_NORM) {
             evaluated = true
             evaluateFrenzyImpact(nextX, dir, hitIdx)
             if (state.player.action == PlayerAction.SLOWMO_COUNTER || state.screenMode != ScreenMode.PLAYING) return
@@ -1132,7 +1193,7 @@ class CombatEngine(
                         frenzyHitTimer = 0f,
                         frenzyCurrentStrikeDur = nextDur,
                         hitEvaluated = false,
-                        telegraphGlintAlpha = 0.5f,
+                        telegraphGlintAlpha = 0.35f,
                         hurtFlashTimer = nextHurtFlash
                     )
                 )
@@ -1198,13 +1259,13 @@ class CombatEngine(
         val weighted = eligible.map { pat ->
             var w = if (phase >= 2) pat.weightPhase2 else pat.weightPhase1
             if (pat.id == lastSpecialId && pat.category != AttackCategory.PARRYABLE_SWORD) {
-                w *= 0.05f
+                w *= if (pat.category == AttackCategory.UNBLOCKABLE) 0.08f else 0.24f
             }
-            if (dist > 260f && pat.category == AttackCategory.CROUCH_BEAM) {
+            if (dist > 235f && pat.category == AttackCategory.CROUCH_BEAM) {
+                w *= 1.45f
+            }
+            if (dist > 220f && pat.category == AttackCategory.JUMP_SHOCKWAVE) {
                 w *= 1.35f
-            }
-            if (dist > 240f && pat.category == AttackCategory.JUMP_SHOCKWAVE) {
-                w *= 1.25f
             }
             pat to w
         }
@@ -1241,33 +1302,45 @@ class CombatEngine(
             }
 
             AttackCategory.UNBLOCKABLE -> {
+                val windup = unblockableWindupSec(b.phase)
+                val rec = if (b.phase >= 2) 0.48f else 0.58f
                 emitSound(CombatSoundEvent.UnblockableWarning)
-                spawnCallout("KAÇIN!", b.x, 224f, UnblockableRed, 1.15f)
                 state = state.copy(
                     boss = b.copy(
                         facing = dir,
                         action = BossAction.UNBLOCKABLE_THRUST,
                         activePattern = pattern,
                         actionTimer = 0f,
-                        actionDuration = 1.35f,
+                        actionDuration = windup + UNBLOCKABLE_LUNGE_DUR_SEC + rec,
                         hitEvaluated = false,
                         dangerWarningAlpha = 1f,
                         lastSpecialId = pattern.id
-                    )
+                    ),
+                    camera = state.camera.copy(shakeIntensity = max(state.camera.shakeIntensity, 6f))
                 )
             }
 
             AttackCategory.JUMP_SHOCKWAVE -> {
+                val roll = rng.nextFloat()
+                val chainCount = when {
+                    b.phase >= 2 && roll < 0.22f -> 3
+                    b.phase >= 2 && roll < 0.62f -> 2
+                    b.phase == 1 && roll < 0.45f -> 2
+                    else -> 1
+                }
                 emitSound(CombatSoundEvent.JumpWhoosh)
-                spawnCallout("ZIPLA!", b.x, 224f, SunsetEmberOrange, 1.12f)
+                val label = if (chainCount > 1) "ZIPLA! x$chainCount" else "ZIPLA!"
+                spawnCallout(label, b.x, 224f, SunsetEmberOrange, 1.14f)
                 state = state.copy(
                     boss = b.copy(
                         facing = dir,
                         action = BossAction.SKY_LEAP_SLAM,
                         activePattern = pattern,
                         skyLeapStage = SkyLeapStage.CROUCH,
+                        skyLeapTotalChain = chainCount,
+                        skyLeapRemainingChain = chainCount - 1,
                         actionTimer = 0f,
-                        actionDuration = 0.20f,
+                        actionDuration = 0.18f,
                         hitEvaluated = false,
                         lastSpecialId = pattern.id
                     )
@@ -1275,15 +1348,24 @@ class CombatEngine(
             }
 
             AttackCategory.CROUCH_BEAM -> {
+                val extended = rng.nextFloat() < (if (b.phase >= 2) 0.62f else 0.48f)
+                val chargeDur = beamChargeDurSec(b.phase)
+                val fireDur = if (extended) {
+                    if (b.phase >= 2) 1.32f else 1.18f
+                } else {
+                    0.68f
+                }
                 emitSound(CombatSoundEvent.BeamCharge)
-                spawnCallout("EĞİL!", b.x, 224f, ArcaneViolet, 1.12f)
+                spawnCallout(if (extended) "UZUN IŞIN — EĞİL!" else "EĞİL!", b.x, 224f, ArcaneViolet, 1.14f)
                 state = state.copy(
                     boss = b.copy(
                         facing = dir,
                         action = BossAction.ARCANE_BEAM,
                         activePattern = pattern,
+                        beamFireDuration = fireDur,
+                        beamExtended = extended,
                         actionTimer = 0f,
-                        actionDuration = 1.54f,
+                        actionDuration = chargeDur + fireDur + 0.30f,
                         hitEvaluated = false,
                         lastSpecialId = pattern.id
                     ),
@@ -1473,9 +1555,9 @@ class CombatEngine(
         val b = state.boss
         val p = state.player
         val timer = b.actionTimer + dt
-        val windup = if (b.phase >= 2) 0.56f else 0.64f
-        val lungeEnd = windup + 0.26f
-        val endTime = lungeEnd + (if (b.phase >= 2) 0.38f else 0.50f)
+        val windup = unblockableWindupSec(b.phase)
+        val lungeEnd = windup + UNBLOCKABLE_LUNGE_DUR_SEC
+        val endTime = lungeEnd + (if (b.phase >= 2) 0.48f else 0.58f)
 
         var nextX = b.x
         var evaluated = b.hitEvaluated
@@ -1483,26 +1565,27 @@ class CombatEngine(
 
         when {
             timer < windup -> {
-                warningAlpha = (0.55f + 0.45f * sin(timer * 26f)).coerceIn(0f, 1f)
-                nextX -= b.facing * 26f * dt
+                warningAlpha = (0.62f + 0.38f * sin(timer * 24f)).coerceIn(0f, 1f)
+                nextX -= b.facing * 24f * dt
             }
             timer < lungeEnd -> {
-                val thrustSpeed = 980f
+                warningAlpha = (1f - ((timer - windup) / UNBLOCKABLE_LUNGE_DUR_SEC)).coerceIn(0f, 1f) * 0.55f
+                val thrustSpeed = 860f
                 nextX += b.facing * thrustSpeed * dt
-                val tipX = nextX + b.facing * 155f
-                val point = SlashTrailPoint(tipX, 110f, nextX + b.facing * 40f, 110f, 0.22f, 0.22f, UnblockableRed)
+                val tipX = nextX + b.facing * 158f
+                val point = SlashTrailPoint(tipX, 110f, nextX + b.facing * 38f, 110f, 0.25f, 0.25f, UnblockableRed)
                 state = state.copy(bossTrail = (state.bossTrail + point).takeLast(20))
 
                 if (!evaluated) {
                     val dist = abs(p.x - nextX)
-                    if (dist <= 165f && p.y < 115f) {
+                    if (dist <= 168f && p.y < 115f) {
                         evaluated = true
                         if (p.iFramesTimer > 0f) {
-                            spawnCallout("MÜKEMMEL KAÇIŞ!", p.x, 195f, SunsetGold, 1.1f)
+                            spawnCallout("MÜKEMMEL KAÇIŞ!", p.x, 195f, SunsetGold, 1.12f)
                             state = state.copy(stats = state.stats.copy(dodges = state.stats.dodges + 1))
                             emitSound(CombatSoundEvent.DodgeWhoosh)
                         } else {
-                            applyDamageToPlayer(24, b.facing)
+                            applyDamageToPlayer(28, b.facing)
                         }
                     }
                 }
@@ -1510,7 +1593,7 @@ class CombatEngine(
         }
 
         if (timer >= endTime) {
-            finishBossPattern(if (b.phase >= 2) 0.18f else 0.30f)
+            finishBossPattern(if (b.phase >= 2) 0.20f else 0.32f)
         } else {
             state = state.copy(
                 boss = state.boss.copy(
@@ -1531,12 +1614,12 @@ class CombatEngine(
 
         when (b.skyLeapStage) {
             SkyLeapStage.CROUCH -> {
-                if (timer >= 0.20f) {
+                if (timer >= 0.18f) {
                     state = state.copy(
                         boss = b.copy(
                             skyLeapStage = SkyLeapStage.ASCEND,
                             actionTimer = 0f,
-                            actionDuration = 0.40f,
+                            actionDuration = 0.38f,
                             hurtFlashTimer = nextHurtFlash
                         )
                     )
@@ -1547,7 +1630,7 @@ class CombatEngine(
             }
 
             SkyLeapStage.ASCEND -> {
-                val t = (timer / 0.40f).coerceIn(0f, 1f)
+                val t = (timer / 0.38f).coerceIn(0f, 1f)
                 val eased = 1f - (1f - t) * (1f - t)
                 val nextY = eased * 335f
                 val targetX = (b.x + (p.x - b.x) * 0.22f * dt * 2.5f).coerceIn(-ARENA_HALF_WIDTH + 90f, ARENA_HALF_WIDTH - 90f)
@@ -1558,7 +1641,7 @@ class CombatEngine(
                             y = 335f,
                             skyLeapStage = SkyLeapStage.APEX,
                             actionTimer = 0f,
-                            actionDuration = 0.22f,
+                            actionDuration = 0.21f,
                             hurtFlashTimer = nextHurtFlash
                         )
                     )
@@ -1570,7 +1653,7 @@ class CombatEngine(
             }
 
             SkyLeapStage.APEX -> {
-                if (timer >= 0.22f) {
+                if (timer >= 0.21f) {
                     state = state.copy(
                         boss = b.copy(
                             skyLeapStage = SkyLeapStage.SLAM,
@@ -1589,7 +1672,7 @@ class CombatEngine(
                 val nextY = 335f * (1f - t * t)
                 if (t >= 1f) {
                     emitSound(CombatSoundEvent.ShockwaveSlam)
-                    val speed = if (b.phase >= 2) 650f else 560f
+                    val speed = if (b.phase >= 2) 640f else 560f
                     val leftWave = Shockwave(id = nextId++, x = b.x - 24f, vx = -speed)
                     val rightWave = Shockwave(id = nextId++, x = b.x + 24f, vx = speed)
 
@@ -1599,12 +1682,17 @@ class CombatEngine(
 
                     spawnDustBurst(b.x, 8f, 26)
                     spawnHitSparks(b.x, 12f, SunsetEmberOrange, 24)
+                    val landDur = if (b.skyLeapRemainingChain > 0) {
+                        if (b.phase >= 2) 0.26f else 0.32f
+                    } else {
+                        if (b.phase >= 2) 0.40f else 0.52f
+                    }
                     state = state.copy(
                         boss = state.boss.copy(
                             y = 0f,
                             skyLeapStage = SkyLeapStage.LANDED,
                             actionTimer = 0f,
-                            actionDuration = if (b.phase >= 2) 0.42f else 0.56f,
+                            actionDuration = landDur,
                             hurtFlashTimer = nextHurtFlash
                         ),
                         shockwaves = state.shockwaves + leftWave + rightWave,
@@ -1617,7 +1705,25 @@ class CombatEngine(
 
             SkyLeapStage.LANDED -> {
                 if (timer >= b.actionDuration) {
-                    finishBossPattern(if (b.phase >= 2) 0.18f else 0.30f)
+                    if (b.skyLeapRemainingChain > 0) {
+                        // Immediately launch consecutive Sky Leap Slam!
+                        val dir = if (p.x >= b.x) 1f else -1f
+                        emitSound(CombatSoundEvent.JumpWhoosh)
+                        val stepNum = b.skyLeapTotalChain - b.skyLeapRemainingChain + 1
+                        spawnCallout("ZIPLA! ($stepNum/${b.skyLeapTotalChain})", b.x, 224f, SunsetEmberOrange, 1.12f)
+                        state = state.copy(
+                            boss = b.copy(
+                                facing = dir,
+                                skyLeapStage = SkyLeapStage.CROUCH,
+                                skyLeapRemainingChain = b.skyLeapRemainingChain - 1,
+                                actionTimer = 0f,
+                                actionDuration = 0.16f,
+                                hurtFlashTimer = nextHurtFlash
+                            )
+                        )
+                    } else {
+                        finishBossPattern(if (b.phase >= 2) 0.18f else 0.28f)
+                    }
                 } else {
                     state = state.copy(boss = b.copy(actionTimer = timer, hurtFlashTimer = nextHurtFlash))
                 }
@@ -1628,9 +1734,9 @@ class CombatEngine(
     private fun updateBossArcaneBeam(dt: Float, nextHurtFlash: Float) {
         val b = state.boss
         val timer = b.actionTimer + dt
-        val chargeDur = if (b.phase >= 2) 0.64f else 0.74f
-        val fireDur = 0.46f
-        val totalDur = chargeDur + fireDur + 0.28f
+        val chargeDur = beamChargeDurSec(b.phase)
+        val fireDur = b.beamFireDuration
+        val totalDur = chargeDur + fireDur + 0.30f
         val originX = b.x + b.facing * 52f
 
         when {
@@ -1653,9 +1759,9 @@ class CombatEngine(
             timer < chargeDur + fireDur -> {
                 val fireProg = ((timer - chargeDur) / fireDur).coerceIn(0f, 1f)
                 if (!state.beam.active) {
-                    emitSound(CombatSoundEvent.BeamFire)
+                    emitSound(if (b.beamExtended) CombatSoundEvent.BeamFireLong else CombatSoundEvent.BeamFire)
                     state = state.copy(
-                        camera = state.camera.copy(shakeIntensity = max(state.camera.shakeIntensity, 14f))
+                        camera = state.camera.copy(shakeIntensity = max(state.camera.shakeIntensity, if (b.beamExtended) 17f else 14f))
                     )
                 }
                 state = state.copy(
@@ -1679,7 +1785,7 @@ class CombatEngine(
 
             else -> {
                 state = state.copy(beam = ArcaneBeamState())
-                finishBossPattern(if (b.phase >= 2) 0.18f else 0.30f)
+                finishBossPattern(if (b.phase >= 2) 0.18f else 0.28f)
             }
         }
     }
@@ -1806,10 +1912,18 @@ class CombatEngine(
 
         val nextHp = max(0, p.hp - damage)
         emitSound(CombatSoundEvent.PlayerHurt)
-        spawnHitSparks(p.x, p.y + 108f, UnblockableRed, if (lightChip) 7 else 16)
+        spawnHitSparks(p.x, p.y + 108f, UnblockableRed, if (lightChip) 5 else 10)
+        spawnBloodBurst(
+            x = p.x,
+            y = p.y + 108f,
+            dirX = knockbackDir,
+            count = if (lightChip) 7 else 22,
+            heavy = !lightChip && damage >= 22
+        )
         if (!lightChip) hitstopTimer = 0.055f
 
         if (nextHp <= 0) {
+            spawnBloodBurst(p.x, p.y + 98f, knockbackDir, count = 34, heavy = true)
             state = state.copy(
                 screenMode = ScreenMode.DEFEAT,
                 pendingImpact = null,
@@ -1885,7 +1999,8 @@ class CombatEngine(
 
         if (nextHp <= 0) {
             emitSound(CombatSoundEvent.SlowMoFinisher)
-            spawnParrySparks(b.x, 120f, 45)
+            spawnParrySparks(b.x, 120f, 38)
+            spawnBloodBurst(b.x, 120f, state.player.facing, count = 42, heavy = true)
             state = state.copy(
                 screenMode = ScreenMode.VICTORY,
                 pendingImpact = null,
@@ -2135,19 +2250,130 @@ class CombatEngine(
         )
     }
 
+    private fun spawnParryMetallicFlash(x: Float, y: Float, scale: Float = 1f) {
+        val flash = ParryMetallicFlash(
+            x = x,
+            y = y,
+            life = 0.20f,
+            maxLife = 0.20f,
+            scale = scale,
+            angleDeg = -28f + rng.nextFloat() * 56f
+        )
+        state = state.copy(parryFlashes = (state.parryFlashes + flash).takeLast(8))
+    }
+
+    private fun spawnBloodBurst(x: Float, y: Float, dirX: Float, count: Int, heavy: Boolean) {
+        val sprayDir = if (dirX == 0f) 1f else sign(dirX)
+        val droplets = List(count) { idx ->
+            val isMist = idx % 5 == 0
+            if (isMist) {
+                val angle = (rng.nextFloat() - 0.5f) * 1.4f
+                val speed = 60f + rng.nextFloat() * 140f
+                Particle(
+                    x = x + (rng.nextFloat() - 0.5f) * 16f,
+                    y = y + (rng.nextFloat() - 0.5f) * 20f,
+                    vx = sprayDir * cos(angle) * speed,
+                    vy = sin(angle) * speed + 45f,
+                    size = (if (heavy) 11f else 8f) + rng.nextFloat() * 8f,
+                    color = Color(0xFF7A0715),
+                    life = 0.26f + rng.nextFloat() * 0.20f,
+                    maxLife = 0.46f,
+                    gravity = 160f,
+                    isSpark = false,
+                    kind = ParticleKind.BLOOD_MIST
+                )
+            } else {
+                // Directional arterial spray arc flying outward from the cut
+                val spreadAngle = (rng.nextFloat() - 0.35f) * 1.55f
+                val speed = (if (heavy) 210f else 150f) + rng.nextFloat() * (if (heavy) 380f else 280f)
+                val tone = when (idx % 3) {
+                    0 -> Color(0xFFCC0D22)
+                    1 -> Color(0xFF960616)
+                    else -> Color(0xFF66030E)
+                }
+                Particle(
+                    x = x + (rng.nextFloat() - 0.5f) * 12f,
+                    y = y + (rng.nextFloat() - 0.5f) * 22f,
+                    vx = sprayDir * cos(spreadAngle) * speed + (rng.nextFloat() - 0.5f) * 90f,
+                    vy = sin(spreadAngle) * speed + 135f + rng.nextFloat() * 110f,
+                    size = (if (heavy) 3.4f else 2.6f) + rng.nextFloat() * 3.8f,
+                    color = tone,
+                    life = 0.38f + rng.nextFloat() * 0.42f,
+                    maxLife = 0.80f,
+                    gravity = 820f,
+                    isSpark = false,
+                    kind = ParticleKind.BLOOD_DROP
+                )
+            }
+        }
+        val stainCount = if (heavy) 2 else 1
+        val newStains = List(stainCount) {
+            BloodStain(
+                x = (x + sprayDir * (14f + rng.nextFloat() * 56f)).coerceIn(-ARENA_HALF_WIDTH, ARENA_HALF_WIDTH),
+                radiusX = (if (heavy) 16f else 10f) + rng.nextFloat() * 16f,
+                life = 11f,
+                maxLife = 11f
+            )
+        }
+        state = state.copy(
+            particles = (state.particles + droplets).takeLast(200),
+            bloodStains = (state.bloodStains + newStains).takeLast(28)
+        )
+    }
+
+    private fun updateParryFlashes(realDt: Float) {
+        if (state.parryFlashes.isEmpty()) return
+        val next = state.parryFlashes.mapNotNull { f ->
+            val l = f.life - realDt
+            if (l <= 0f) null else f.copy(life = l)
+        }
+        state = state.copy(parryFlashes = next)
+    }
+
+    private fun updateBloodStains(dt: Float) {
+        if (state.bloodStains.isEmpty()) return
+        val next = state.bloodStains.mapNotNull { s ->
+            val l = s.life - dt
+            if (l <= 0f) null else s.copy(life = l)
+        }
+        state = state.copy(bloodStains = next)
+    }
+
     private fun updateParticles(dt: Float) {
         if (state.particles.isEmpty()) return
+        val landedStains = mutableListOf<BloodStain>()
         val next = state.particles.mapNotNull { pt ->
             val life = pt.life - dt
             if (life <= 0f) null
-            else pt.copy(
-                x = pt.x + pt.vx * dt,
-                y = max(0f, pt.y + pt.vy * dt),
-                vy = pt.vy - pt.gravity * dt,
-                life = life
-            )
+            else {
+                val nextX = pt.x + pt.vx * dt
+                val rawY = pt.y + pt.vy * dt
+                if (pt.kind == ParticleKind.BLOOD_DROP && rawY <= 0f && pt.y > 0f) {
+                    if (rng.nextFloat() < 0.35f) {
+                        landedStains.add(
+                            BloodStain(
+                                x = nextX.coerceIn(-ARENA_HALF_WIDTH, ARENA_HALF_WIDTH),
+                                radiusX = 6f + pt.size * 2.2f,
+                                life = 10f,
+                                maxLife = 10f
+                            )
+                        )
+                    }
+                    null
+                } else {
+                    pt.copy(
+                        x = nextX,
+                        y = max(0f, rawY),
+                        vy = pt.vy - pt.gravity * dt,
+                        life = life
+                    )
+                }
+            }
         }
-        state = state.copy(particles = next)
+        state = state.copy(
+            particles = next,
+            bloodStains = if (landedStains.isNotEmpty()) (state.bloodStains + landedStains).takeLast(28) else state.bloodStains
+        )
     }
 
     private fun updateTrails(dt: Float) {

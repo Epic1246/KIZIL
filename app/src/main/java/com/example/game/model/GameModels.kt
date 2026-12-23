@@ -167,6 +167,13 @@ data class ArcaneBeamState(
     val hasHitPlayer: Boolean = false
 )
 
+enum class ParticleKind {
+    SPARK,
+    DUST,
+    BLOOD_DROP,
+    BLOOD_MIST
+}
+
 data class Particle(
     val x: Float,
     val y: Float,
@@ -177,7 +184,24 @@ data class Particle(
     val life: Float,
     val maxLife: Float,
     val gravity: Float = 420f,
-    val isSpark: Boolean = true
+    val isSpark: Boolean = true,
+    val kind: ParticleKind = if (isSpark) ParticleKind.SPARK else ParticleKind.DUST
+)
+
+data class ParryMetallicFlash(
+    val x: Float,
+    val y: Float,
+    val life: Float,
+    val maxLife: Float,
+    val scale: Float = 1f,
+    val angleDeg: Float = 0f
+)
+
+data class BloodStain(
+    val x: Float,
+    val radiusX: Float,
+    val life: Float,
+    val maxLife: Float
 )
 
 data class SlashTrailPoint(
@@ -259,6 +283,10 @@ data class BossState(
     val telegraphGlintAlpha: Float = 0f,
     val dangerWarningAlpha: Float = 0f,
     val skyLeapStage: SkyLeapStage = SkyLeapStage.CROUCH,
+    val skyLeapRemainingChain: Int = 0,
+    val skyLeapTotalChain: Int = 1,
+    val beamFireDuration: Float = 0.68f,
+    val beamExtended: Boolean = false,
     val frenzy99Triggered: Boolean = false,
     val frenzyIntroActive: Boolean = false,
     val frenzyIntroTimer: Float = 0f,
@@ -313,6 +341,8 @@ data class CombatSnapshot(
     val beam: ArcaneBeamState = ArcaneBeamState(),
     val particles: List<Particle> = emptyList(),
     val ambientEmbers: List<Particle> = emptyList(),
+    val parryFlashes: List<ParryMetallicFlash> = emptyList(),
+    val bloodStains: List<BloodStain> = emptyList(),
     val playerTrail: List<SlashTrailPoint> = emptyList(),
     val bossTrail: List<SlashTrailPoint> = emptyList(),
     val callouts: List<FloatingCallout> = emptyList(),
@@ -347,6 +377,7 @@ sealed interface CombatSoundEvent {
     data object ShockwaveSlam : CombatSoundEvent
     data object BeamCharge : CombatSoundEvent
     data object BeamFire : CombatSoundEvent
+    data object BeamFireLong : CombatSoundEvent
     data object PlayerHurt : CombatSoundEvent
     data object DodgeWhoosh : CombatSoundEvent
     data object JumpWhoosh : CombatSoundEvent

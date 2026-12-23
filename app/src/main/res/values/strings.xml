@@ -33,4 +33,6 @@
     <string name="label_attack_speed_preset">SALDIRI HIZI (3. KESKİN İVME)</string>
     <string name="frenzy_99_title">SONSUZ KIYAMET</string>
     <string name="frenzy_99_subtitle_intro">99 VURUŞ GELİYOR — HAZIRLAN!</string>
+    <string name="unblockable_dread_title">ÖNLENEMEZ</string>
+    <string name="unblockable_dread_subtitle">BLOKLANAMAZ — KAÇIN</string>
 </resources>

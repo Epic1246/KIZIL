@@ -1,5 +1,6 @@
 package com.example.game.render
 
+import com.example.game.engine.CombatEngine
 import com.example.game.model.*
 import kotlin.math.PI
 import kotlin.math.cos
@@ -486,41 +487,42 @@ object StickmanRig {
             BossAction.FRENZY_99 -> computeBossFrenzyPose(boss, idle, worldTime, preset)
 
             BossAction.UNBLOCKABLE_THRUST -> {
-                val windup = if (boss.phase >= 2) 0.56f else 0.64f
-                val lungeEnd = windup + 0.24f
+                val windup = CombatEngine.unblockableWindupSec(boss.phase)
+                val lungeEnd = windup + CombatEngine.UNBLOCKABLE_LUNGE_DUR_SEC
                 val t = boss.actionTimer
+                val tension = if (t < windup && t > windup * 0.45f) sin(worldTime * 54f) * 2.2f else 0f
                 val coil = idle.copy(
-                    hipOffsetX = -20f,
-                    hipHeight = 78f,
-                    torsoLeanDeg = 28f,
-                    frontShoulderDeg = -138f,
-                    frontElbowDeg = -124f,
-                    backShoulderDeg = -35f,
-                    backElbowDeg = 15f,
-                    frontHipDeg = -46f,
-                    frontKneeDeg = -104f,
-                    backHipDeg = -138f,
-                    backKneeDeg = -148f,
-                    swordAngleDeg = -172f
+                    hipOffsetX = -24f + tension * 0.4f,
+                    hipHeight = 74f,
+                    torsoLeanDeg = 32f + tension * 0.5f,
+                    frontShoulderDeg = -142f + tension,
+                    frontElbowDeg = -128f,
+                    backShoulderDeg = -32f,
+                    backElbowDeg = 18f,
+                    frontHipDeg = -44f,
+                    frontKneeDeg = -106f,
+                    backHipDeg = -140f,
+                    backKneeDeg = -150f,
+                    swordAngleDeg = -174f + tension * 0.7f
                 )
                 val thrust = idle.copy(
-                    hipOffsetX = 28f,
-                    hipHeight = 80f,
-                    torsoLeanDeg = 42f,
+                    hipOffsetX = 30f,
+                    hipHeight = 78f,
+                    torsoLeanDeg = 44f,
                     frontShoulderDeg = 6f,
                     frontElbowDeg = 2f,
                     backShoulderDeg = -155f,
                     backElbowDeg = -165f,
-                    frontHipDeg = -34f,
+                    frontHipDeg = -32f,
                     frontKneeDeg = -96f,
                     backHipDeg = -152f,
                     backKneeDeg = -158f,
                     swordAngleDeg = 0f
                 )
                 when {
-                    t < windup -> lerpPose(idle, coil, easeOutCubic(t / windup))
-                    t < lungeEnd -> lerpPose(coil, thrust, easeOutCubic((t - windup) / 0.14f))
-                    else -> lerpPose(thrust, idle, easeInOutCubic(((t - lungeEnd) / 0.45f).coerceIn(0f, 1f)))
+                    t < windup -> lerpPose(idle, coil, easeOutCubic((t / (windup * 0.78f)).coerceIn(0f, 1f)))
+                    t < lungeEnd -> lerpPose(coil, thrust, easeOutCubic(((t - windup) / 0.16f).coerceIn(0f, 1f)))
+                    else -> lerpPose(thrust, idle, easeInOutCubic(((t - lungeEnd) / 0.48f).coerceIn(0f, 1f)))
                 }
             }
 
@@ -583,8 +585,8 @@ object StickmanRig {
             }
 
             BossAction.ARCANE_BEAM -> {
-                val chargeDur = if (boss.phase >= 2) 0.68f else 0.78f
-                val fireEnd = chargeDur + 0.48f
+                val chargeDur = CombatEngine.beamChargeDurSec(boss.phase)
+                val fireEnd = chargeDur + boss.beamFireDuration
                 val t = boss.actionTimer
                 val castPose = idle.copy(
                     hipOffsetX = -8f,
@@ -610,7 +612,7 @@ object StickmanRig {
                 when {
                     t < chargeDur -> lerpPose(idle, castPose, easeOutCubic((t / 0.28f).coerceIn(0f, 1f)))
                     t < fireEnd -> firePose
-                    else -> lerpPose(firePose, idle, easeInOutCubic(((t - fireEnd) / 0.36f).coerceIn(0f, 1f)))
+                    else -> lerpPose(firePose, idle, easeInOutCubic(((t - fireEnd) / 0.30f).coerceIn(0f, 1f)))
                 }
             }
 
@@ -692,20 +694,35 @@ object StickmanRig {
             return lerpPose(idle, dreadCoil, easeOutCubic(progress * 1.4f))
         }
 
-        val cycleStyle = when (boss.frenzyHitIndex % 8) {
-            0 -> SwordSwingStyle.OVERHEAD_CHOP
-            1 -> SwordSwingStyle.DIAGONAL_DOWN
-            2 -> SwordSwingStyle.HIGH_ARC_CLEAVE
-            3 -> SwordSwingStyle.QUICK_THRUST
-            4 -> SwordSwingStyle.OVERHEAD_CHOP
-            5 -> SwordSwingStyle.DIAGONAL_DOWN
-            6 -> SwordSwingStyle.REVERSE_UP
-            else -> SwordSwingStyle.HEAVY_FINISHER
-        }
+        val cycleStyle = frenzyStyleFor(boss.frenzyHitIndex)
         val (windPose, strikePose) = swordStylePoses(cycleStyle, idle)
         val norm = (boss.frenzyHitTimer / boss.frenzyCurrentStrikeDur.coerceAtLeast(0.05f)).coerceIn(0f, 1f)
-        val curved = preset.applyCurve(norm)
-        return lerpPose(windPose, strikePose, curved)
+
+        return if (norm < CombatEngine.FRENZY_BACKSWING_FRAC) {
+            val prevPose = if (boss.frenzyHitIndex <= 0) {
+                idle
+            } else {
+                swordStylePoses(frenzyStyleFor(boss.frenzyHitIndex - 1), idle).second
+            }
+            val backT = easeOutCubic((norm / CombatEngine.FRENZY_BACKSWING_FRAC).coerceIn(0f, 1f))
+            lerpPose(prevPose, windPose, backT)
+        } else {
+            // Identical Keskin Ivme cubic forward swing synced 1:1 with CombatEngine.FRENZY_IMPACT_NORM!
+            val swingNorm = CombatEngine.frenzySwingNorm(norm)
+            val curved = preset.applyCurve(swingNorm)
+            lerpPose(windPose, strikePose, curved)
+        }
+    }
+
+    private fun frenzyStyleFor(hitIndex: Int): SwordSwingStyle = when (hitIndex % 8) {
+        0 -> SwordSwingStyle.OVERHEAD_CHOP
+        1 -> SwordSwingStyle.DIAGONAL_DOWN
+        2 -> SwordSwingStyle.HIGH_ARC_CLEAVE
+        3 -> SwordSwingStyle.QUICK_THRUST
+        4 -> SwordSwingStyle.OVERHEAD_CHOP
+        5 -> SwordSwingStyle.DIAGONAL_DOWN
+        6 -> SwordSwingStyle.REVERSE_UP
+        else -> SwordSwingStyle.HEAVY_FINISHER
     }
 
     private fun swordStylePoses(style: SwordSwingStyle, idle: StickPose): Pair<StickPose, StickPose> {

@@ -209,19 +209,19 @@ object CrimsonRoninBoss : BossDefinition {
             id = ID_UNBLOCKABLE_THRUST,
             displayName = "Kızıl Deliş",
             category = AttackCategory.UNBLOCKABLE,
-            recoverySec = 0.72f,
+            recoverySec = 0.80f,
             minPhase = 1,
-            weightPhase1 = 1.05f,
-            weightPhase2 = 1.45f
+            weightPhase1 = 1.20f,
+            weightPhase2 = 1.55f
         ),
         BossPattern(
             id = ID_SKY_LEAP_SLAM,
             displayName = "Gökyüzü Çöküşü",
             category = AttackCategory.JUMP_SHOCKWAVE,
-            recoverySec = 0.65f,
+            recoverySec = 0.62f,
             minPhase = 1,
-            weightPhase1 = 1.35f,
-            weightPhase2 = 1.65f
+            weightPhase1 = 2.45f,
+            weightPhase2 = 2.95f
         ),
         BossPattern(
             id = ID_ARCANE_BEAM,
@@ -229,8 +229,8 @@ object CrimsonRoninBoss : BossDefinition {
             category = AttackCategory.CROUCH_BEAM,
             recoverySec = 0.62f,
             minPhase = 1,
-            weightPhase1 = 1.35f,
-            weightPhase2 = 1.65f
+            weightPhase1 = 2.45f,
+            weightPhase2 = 2.95f
         )
     )
 }
