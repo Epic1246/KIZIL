@@ -1,18 +1,18 @@
 # Kombat ve Blok Mekaniği (`docs/combat-mechanics.md`)
 
-## -150ms / +150ms Zamanlamalı Blok Sistemi (Toplam 300ms)
+## -125ms / +125ms Zamanlamalı Blok Sistemi (Toplam 250ms)
 
 Oyuncu ekranın sol yarısına dokunduğunda blok girişimi tetiklenir. Önden basılı tutma veya spam engellenir:
 
-1. **Erken Pencere (`+150ms` — Temastan en fazla 0.15s önce):**
-   - Oyuncu sol yarıya dokunduğunda `parryWindowTimer = 0.155f` (155ms — yarım kare emniyet payı) aktif olur.
+1. **Erken Pencere (`+125ms` — Temastan en fazla 0.125s önce):**
+   - Oyuncu sol yarıya dokunduğunda `parryWindowTimer = 0.130f` (130ms — yarım kare emniyet payı) aktif olur.
    - Bu süre içinde boss'un bloklanabilir kılıç saldırısı temas anına ulaşırsa **Mükemmel Blok** gerçekleşir.
    - Eğer bu pencere içinde temas olmazsa oyuncu kısa bir boşa savunma (`PARRY_WHIFF`, `0.24s`) durumuna girer ve bu sürede tekrar blok başlatamaz (önden basma cezası).
-2. **Geç Pencere (`-150ms` — Temastan en fazla 0.15s sonra):**
-   - Boss'un bloklanabilir kılıç vuruşu temas anına ulaştığında oyuncu henüz bloğa basmamışsa (ve whiff/kaçınma/zıplama içinde değilse), hasar anında uygulanmak yerine `pendingImpact` adlı **`0.150f` (150ms) gecikme tamponuna (grace buffer)** alınır.
-   - Bu `150ms` boyunca darbe kılıç temas noktasında kısa bir gerilim parlamasıyla bekler.
-   - Oyuncu bu `150ms` içinde sol yarıya dokunursa darbe geriye dönük olarak **Mükemmel Blok**'a çevrilir ve oyuncu **0 hasar** alır!
-   - `150ms` dolduğunda hâlâ blok basılmadıysa hasar kesinleşir ve oyuncu sarsılır (`HURT`).
+2. **Geç Pencere (`-125ms` — Temastan en fazla 0.125s sonra):**
+   - Boss'un bloklanabilir kılıç vuruşu temas anına ulaştığında oyuncu henüz bloğa basmamışsa (ve whiff/kaçınma/zıplama içinde değilse), hasar anında uygulanmak yerine `pendingImpact` adlı **`0.125f` (125ms) gecikme tamponuna (grace buffer)** alınır.
+   - Bu `125ms` boyunca darbe kılıç temas noktasında kısa bir gerilim parlamasıyla bekler.
+   - Oyuncu bu `125ms` içinde sol yarıya dokunursa darbe geriye dönük olarak **Mükemmel Blok**'a çevrilir ve oyuncu **0 hasar** alır!
+   - `125ms` dolduğunda hâlâ blok basılmadıysa hasar kesinleşir ve oyuncu sarsılır (`HURT`).
 
 ## Çoklu Vuruş Kombo Bloğu ve Ağır Çekim Karşı Saldırı
 
@@ -82,6 +82,8 @@ Oyuncu ekranın sol yarısına dokunduğunda blok girişimi tetiklenir. Önden b
   - *Hasar Güncellemeleri:* Boss 1 **99-Vuruş** her isabet **`15` HP** (`evaluateFrenzyImpact`), Boss 2 **Yukina** normal `10` / ağır `25` / 100-beden `10` HP olarak ayarlandı.
 - **v1.13 (`-150ms / +150ms` — Toplam `300ms` Blok Penceresi):**
   - *Genişletilmiş Blok Penceresi (`CombatEngine`):* `PARRY_EARLY_WINDOW_SEC = 0.155f` (+150ms + 5ms yarım kare payı), `PARRY_LATE_GRACE_SEC = 0.150f` (-150ms geç tampon) ve hızlı 99-vuruş aktif penceresi `0.175f` (minimum telafi tabanı `0.115f`) olarak güncellendi; toplam zamanlama penceresi tam **`300ms`** oldu. Ana ekran kontrol göstergesi `SOL: BLOK (±150ms)` olarak güncellendi.
+- **v1.14 (`-125ms / +125ms` — Toplam `250ms` Blok Penceresi):**
+  - *Dengeli Blok Penceresi (`CombatEngine`):* `PARRY_EARLY_WINDOW_SEC = 0.130f` (+125ms + 5ms yarım kare payı), `PARRY_LATE_GRACE_SEC = 0.125f` (-125ms geç tampon), hızlı 99-vuruş aktif penceresi `0.150f` ve minimum telafi tabanı `0.095f` olarak ayarlandı; toplam zamanlama penceresi tam **`250ms`** oldu. Ana ekran göstergesi `SOL: BLOK (±125ms)` olarak güncellendi.
 
 
 

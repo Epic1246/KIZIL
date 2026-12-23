@@ -150,7 +150,7 @@ object ArenaRenderer {
         // 10. Arcane Beam (Charging Orb + Targeting Line + Roaring Laser)
         drawArcaneBeam(snapshot.beam, tr, snapshot.worldTime)
 
-        // 11. Pending -150ms Parry Grace Tension Rings (supports simultaneous Twin Clone strikes)
+        // 11. Pending -125ms Parry Grace Tension Rings (supports simultaneous Twin Clone strikes)
         for (pending in snapshot.pendingImpacts) {
             drawPendingImpactRing(pending, tr)
         }

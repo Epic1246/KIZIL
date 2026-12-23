@@ -30,9 +30,9 @@ class CombatEngine(
         const val PLAYER_ATTACK_REACH = 224f
         const val BOSS_SWORD_REACH = 232f
 
-        // Exact -150ms / +150ms (300ms total) parry timing window
-        const val PARRY_EARLY_WINDOW_SEC = 0.155f
-        const val PARRY_LATE_GRACE_SEC = 0.150f
+        // Exact -125ms / +125ms (250ms total) parry timing window
+        const val PARRY_EARLY_WINDOW_SEC = 0.130f
+        const val PARRY_LATE_GRACE_SEC = 0.125f
         const val PARRY_WHIFF_DURATION_SEC = 0.24f
         const val PARRY_HEAL_HP = 5
 
@@ -309,7 +309,7 @@ class CombatEngine(
 
         val isRapidFrenzy = b.action == BossAction.FRENZY_99 && !b.frenzyIntroActive
 
-        // 1. Check LATE (-150ms) grace buffer first! Supports simultaneous/10ms-apart multi-attacker impacts
+        // 1. Check LATE (-125ms) grace buffer first! Supports simultaneous/10ms-apart multi-attacker impacts
         //    with automatic facing adjustment and zero cooldown between properly timed consecutive parries.
         val pending = state.pendingImpacts
             .filter { (it.remainingSec + tapLatencyCompensationSec) >= 0f }
@@ -333,9 +333,9 @@ class CombatEngine(
         // Auto-face nearest imminent threat (Twin Clone or Boss) when raising guard!
         val autoFace = computeAutoParryFacing(p)
 
-        // 2. Enter +150ms EARLY active parry window (immediately cancels any ongoing attack before or after contact!)
-        val baseWindow = if (isRapidFrenzy && b.frenzyCurrentStrikeDur < 0.24f) 0.175f else PARRY_EARLY_WINDOW_SEC
-        val effectiveWindow = max(0.115f, baseWindow - tapLatencyCompensationSec * 0.5f)
+        // 2. Enter +125ms EARLY active parry window (immediately cancels any ongoing attack before or after contact!)
+        val baseWindow = if (isRapidFrenzy && b.frenzyCurrentStrikeDur < 0.24f) 0.150f else PARRY_EARLY_WINDOW_SEC
+        val effectiveWindow = max(0.095f, baseWindow - tapLatencyCompensationSec * 0.5f)
         state = state.copy(
             player = p.copy(
                 facing = autoFace,
@@ -1756,7 +1756,7 @@ class CombatEngine(
             return
         }
 
-        // Hold in 150ms late grace buffer (if a previous frenzy hit was still pending, resolve it first)
+        // Hold in 125ms late grace buffer (if a previous frenzy hit was still pending, resolve it first)
         state.pendingImpacts.firstOrNull { it.isFrenzyHit }?.let { prev ->
             state = state.copy(pendingImpacts = state.pendingImpacts.filterNot { it.sourceId == prev.sourceId })
             applyDamageToPlayer(prev.damage, prev.knockbackDir, lightChip = true)

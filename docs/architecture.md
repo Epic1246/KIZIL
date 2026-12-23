@@ -8,7 +8,7 @@
 
 - **`com.example.game.model`**: Oyun durumları (`GameUiState`, `PlayerData`, `BossData`, `BossPattern`, `Projectile`, `Particle`, `SlashTrail`, `FloatingCallout`).
 - **`com.example.game.boss`**: Boss veri şablonları ve AI davranışları (`BossDefinition`, `CrimsonRoninBoss`). Yeni boss'lar ekleneceğinde bu paket altına yeni `BossDefinition` implementasyonları eklenir.
-- **`com.example.game.engine`**: Ana dövüş motoru (`CombatEngine`). Sabit zaman adımı, hitstop, ağır çekim zaman ölçeği (`timeScale`), `-150ms/+150ms` blok penceresi çözümü, zıplama/eğilme/kaçınma fiziği ve çarpışma kontrolü burada yürütülür.
+- **`com.example.game.engine`**: Ana dövüş motoru (`CombatEngine`). Sabit zaman adımı, hitstop, ağır çekim zaman ölçeği (`timeScale`), `-125ms/+125ms` blok penceresi çözümü, zıplama/eğilme/kaçınma fiziği ve çarpışma kontrolü burada yürütülür.
 - **`com.example.game.audio`**: Prosedürel PCM ses sentezleyici (`CombatSoundEngine`). Kılıç çarpışması, savurma, uyarı çanı, şok dalgası, büyü ışını ve ağır çekim darbe seslerini harici ses dosyası gerektirmeden düşük gecikmeyle üretir.
 - **`com.example.game.render`**: İskelet poz hesaplayıcı (`StickmanRig`) ve tam ekran arena/efekt çizicisi (`ArenaRenderer`).
 - **`com.example.game.input`**: Sol/sağ dokunma ve 4 yönlü kaydırmayı sıfır algılanabilir gecikmeyle ayıran özel `Modifier` (`CombatGestureModifier`).
