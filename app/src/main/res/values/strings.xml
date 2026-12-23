@@ -1,0 +1,33 @@
+<resources>
+    <string name="app_name">Kızıl Kılıç</string>
+    <string name="game_subtitle">ALACAKARANLIK DÜELLOSU</string>
+    <string name="boss_1_title">KIZIL RONİN</string>
+    <string name="boss_1_name">KARAN</string>
+    <string name="boss_1_phase2_banner">FAZ II — KIZIL TUTULMA</string>
+    <string name="btn_start_battle">SAVAŞA BAŞLA</string>
+    <string name="btn_rematch">TEKRAR DENE</string>
+    <string name="btn_resume">DEVAM ET</string>
+    <string name="btn_restart">BAŞTAN BAŞLA</string>
+    <string name="btn_main_menu">ANA EKRAN</string>
+    <string name="status_paused">DURAKLATILDI</string>
+    <string name="status_victory">ZAFER</string>
+    <string name="status_defeat">YENİLGİ</string>
+    <string name="victory_subtitle">Kızıl Ronin Karan yenildi. Sonraki rakip ufukta bekliyor.</string>
+    <string name="defeat_subtitle">Kılıcın ritmini oku. Blokları tam temas anında yakala.</string>
+    <string name="stat_duration">Süre</string>
+    <string name="stat_parries">Mükemmel Blok</string>
+    <string name="stat_counters">Ağır Çekim Karşı</string>
+    <string name="stat_max_streak">En İyi Blok Serisi</string>
+    <string name="hint_left_parry">SOL DOKUN: BLOK</string>
+    <string name="hint_right_attack">SAĞ DOKUN: SALDIRI</string>
+    <string name="hint_swipes">YUKARI: ZIPLA  •  AŞAĞI: EĞİL  •  SOL/SAĞ: KAÇIN</string>
+    <string name="callout_perfect_parry">MÜKEMMEL BLOK</string>
+    <string name="callout_slowmo_counter">KIZIL KARŞI DARBE!</string>
+    <string name="callout_unblockable">KAÇIN!</string>
+    <string name="callout_jump">ZIPLA!</string>
+    <string name="callout_duck">EĞİL!</string>
+    <string name="callout_dodge">KAÇIŞ!</string>
+    <string name="cd_pause_button">Oyunu duraklat</string>
+    <string name="cd_sound_toggle">Sesi aç veya kapat</string>
+    <string name="cd_arena_backdrop">Gün batımı düello arenası</string>
+</resources>

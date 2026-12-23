@@ -1,0 +1,34 @@
+# İskelet Animasyon ve Sahne Çizimi (`docs/animation-rendering.md`)
+
+## Estetik Çöp Adam İskelet Sistemi (`StickmanRig`)
+
+Kaba tek çizgi çöp adamlar yerine her karakter **12 eklemli + silah + kumaş fizikli** bir prosedürel iskeletle 60 FPS akıcılıkta çizilir:
+
+- **Eklemler:** `pelvis` (kalça merkezi), `spineMid`, `neck`, `head`, `shoulderL/R`, `elbowL/R`, `handL/R`, `kneeL/R`, `footL/R`.
+- **Anatomik Kalınlık ve Kontur:** Gövde, üst/alt kollar ve uyluk/baldırlarda dinamik incelen (tapered) hatlar ve güneşe bakan kenarlarda sıcak altın **rim-light** parlak kenar çizgisi bulunur.
+- **Silüet Karakter Ayrımı:**
+  - **Kahraman:** Kıvrak duruş, rüzgâr ve hareket hızına bağlı çok boğumlu (Verlet/zincir takip) **dalgalanan kızıl atkı**, keskin kavisli katana ve parlayan kehribar göz çizgisi.
+  - **Boss 1 (Kızıl Ronin Karan):** Daha iri heybetli silüet (`1.18x` ölçek), geniş omuz zırhı silüeti, hilal/boynuzlu ronin kabuto başlığı, rüzgârda savrulan yırtık savaş pelerini, uzun nodachi kılıcı ve Faz 2'de alevlenen kor gözler.
+
+## Animasyon Okunabilirliği ve Anahtar Kare (Keyframe) Interpolasyonu
+
+Her saldırı 3 aşamalı pürüzsüz eğri (cubic/ease-in-out) interpolasyonuyla 60 FPS'de akar:
+1. **Hazırlık (Wind-up / Anticipation):** Kılıç belirgin şekilde geriye çekilir, omuzlar ve gövde bükülür. Temas anından ~`220ms` önce kılıç ucunda keskin bir **parıltı çakması (glint star)** belirir; bu, oyuncuya tam blok ritmini gözle okuma imkânı verir.
+2. **Aktif Kesik (Active Slash):** Hızlı gövde dönüşü ve kılıç ucunun son 8-12 karelik geçmişinden üretilen parlak degrade **kılıç izi şeridi (slash ribbon)**.
+3. **Takip ve Toparlanma (Follow-through / Recovery):** Ağırlık aktarımı ve kılıcın doğal sönümlenmesi.
+
+## Yakın Plan Kamera ve Gün Batımı Atmosferi
+
+- **Yakın Plan Çerçeve:** Karakterler dikey ekran yüksekliğinin ~`%56 - %64`'ünü kaplar. Kamera iki karakterin orta noktasını yumuşak yaylanma (`lerp`) ile izler.
+- **Dinamik Yakınlaştırma:**
+  - Normal düello: `1.0f` (yakın plan).
+  - Boss gökyüzüne sıçradığında: `0.86f` (boss'un iniş açısını rahat görmek için hafif geri çekilme).
+  - Mükemmel blok: anlık `1.06f` darbe yakınlaşması.
+  - Ağır çekim karşı saldırı: `1.32f` sinematik yakın plan + koyu vinyet + radyal hız çizgileri.
+- **Katmanlı Arka Plan:** `img_sunset_arena_bg` statik gün batımı silüet sanatı, üzerine Faz 2'de devreye giren **Kızıl Tutulma** renk katmanı, sürüklenen kor tanecikleri ve taş zeminde yansıyan güneş parıltısı.
+
+---
+
+## Ayrıntılı Değişiklik ve Hata Kayıtları
+
+- **v1.0**: 12 eklemli interpolasyonlu iskelet sistemi, kumaş/atkı kuyruk fiziği, kılıç izi şeritleri ve yakın plan dinamik kamera eklendi.

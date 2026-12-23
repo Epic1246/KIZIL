@@ -1,0 +1,774 @@
+package com.example.ui
+
+import android.graphics.BitmapFactory
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.SportsMartialArts
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.R
+import com.example.game.input.combatControls
+import com.example.game.model.BossAction
+import com.example.game.model.CombatSnapshot
+import com.example.game.model.ScreenMode
+import com.example.game.render.ArenaRenderer.renderArena
+import com.example.ui.theme.*
+import kotlin.math.roundToInt
+
+@Composable
+fun CombatScreen(
+    viewModel: CombatViewModel = viewModel()
+) {
+    val snapshot by viewModel.snapshot.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+
+    val backdropBitmap: ImageBitmap? = remember(context) {
+        runCatching {
+            BitmapFactory.decodeResource(context.resources, R.drawable.img_sunset_arena_bg_1798035507454)
+                ?.asImageBitmap()
+        }.getOrNull()
+    }
+
+    // 60+ FPS frame-synced combat loop
+    LaunchedEffect(Unit) {
+        var lastFrameNanos = 0L
+        while (true) {
+            withFrameNanos { frameNanos ->
+                if (lastFrameNanos != 0L) {
+                    val dt = (frameNanos - lastFrameNanos) / 1_000_000_000f
+                    viewModel.tick(dt)
+                }
+                lastFrameNanos = frameNanos
+            }
+        }
+    }
+
+    // Handle system Back button cleanly across sub-states
+    BackHandler(enabled = snapshot.screenMode != ScreenMode.TITLE) {
+        when (snapshot.screenMode) {
+            ScreenMode.PLAYING -> viewModel.togglePause()
+            ScreenMode.PAUSED -> viewModel.togglePause()
+            ScreenMode.VICTORY, ScreenMode.DEFEAT -> viewModel.returnToTitle()
+            ScreenMode.TITLE -> Unit
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(DuskDeepVoid)
+    ) {
+        // 1. Live Interactive Sunset Silhouette Arena Canvas
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("combat_arena_canvas")
+                .combatControls(
+                    enabled = snapshot.screenMode == ScreenMode.PLAYING,
+                    onLeftParryTap = { comp -> viewModel.onParryTap(comp) },
+                    onRightAttackTap = { viewModel.onAttackTap() },
+                    onSwipeUp = { viewModel.onJumpSwipe() },
+                    onSwipeDown = { viewModel.onCrouchSwipe() },
+                    onSwipeLeft = { viewModel.onDodgeLeft() },
+                    onSwipeRight = { viewModel.onDodgeRight() }
+                )
+        ) {
+            renderArena(snapshot = snapshot, backdropBitmap = backdropBitmap)
+        }
+
+        // 2. Floating World-Space Callouts (MÜKEMMEL BLOK, KAÇIN!, ZIPLA!, EĞİL!, KIZIL KARŞI DARBE!)
+        if (snapshot.callouts.isNotEmpty() && snapshot.screenMode != ScreenMode.TITLE) {
+            FloatingCalloutsLayer(snapshot = snapshot)
+        }
+
+        // 3. In-Combat Cinematic HUD
+        if (snapshot.screenMode != ScreenMode.TITLE) {
+            CombatHudOverlay(
+                snapshot = snapshot,
+                onPauseClick = { viewModel.togglePause() },
+                onSoundToggle = { viewModel.toggleSound() }
+            )
+        }
+
+        // 4. Phase II Enrage Banner
+        AnimatedVisibility(
+            visible = snapshot.phase2BannerTimer > 0f && snapshot.screenMode == ScreenMode.PLAYING,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.Center)
+        ) {
+            Phase2Banner()
+        }
+
+        // 5. Title Overlay
+        AnimatedVisibility(
+            visible = snapshot.screenMode == ScreenMode.TITLE,
+            enter = fadeIn(),
+            exit = fadeOut()
+        ) {
+            TitleScreenOverlay(
+                soundEnabled = snapshot.soundEnabled,
+                onStartBattle = { viewModel.startBattle() },
+                onToggleSound = { viewModel.toggleSound() }
+            )
+        }
+
+        // 6. Pause Overlay
+        AnimatedVisibility(
+            visible = snapshot.screenMode == ScreenMode.PAUSED,
+            enter = fadeIn(),
+            exit = fadeOut()
+        ) {
+            PauseOverlay(
+                onResume = { viewModel.togglePause() },
+                onRestart = { viewModel.startBattle() },
+                onMainMenu = { viewModel.returnToTitle() }
+            )
+        }
+
+        // 7. Victory / Defeat Overlay
+        AnimatedVisibility(
+            visible = snapshot.screenMode == ScreenMode.VICTORY || snapshot.screenMode == ScreenMode.DEFEAT,
+            enter = fadeIn(),
+            exit = fadeOut()
+        ) {
+            DuelResultOverlay(
+                snapshot = snapshot,
+                isVictory = snapshot.screenMode == ScreenMode.VICTORY,
+                onRematch = { viewModel.startBattle() },
+                onMainMenu = { viewModel.returnToTitle() }
+            )
+        }
+    }
+}
+
+@Composable
+private fun FloatingCalloutsLayer(snapshot: CombatSnapshot) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val wPx = constraints.maxWidth.toFloat()
+        val hPx = constraints.maxHeight.toFloat()
+        val cam = snapshot.camera
+        val baseScale = (hPx / 320f) * cam.zoom
+        val groundY = hPx * 0.82f + (cam.y - 102f) * baseScale * 0.45f
+
+        for (c in snapshot.callouts) {
+            val sx = wPx * 0.5f + (c.x - cam.x) * baseScale
+            val sy = groundY - c.y * baseScale
+            val alpha = (c.life / c.maxLife).coerceIn(0f, 1f)
+
+            Text(
+                text = c.text,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontSize = (16f * c.scale).sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 2.sp
+                ),
+                color = c.color.copy(alpha = alpha),
+                modifier = Modifier
+                    .offset { IntOffset((sx - 90f).roundToInt(), (sy - 18f).roundToInt()) }
+                    .widthIn(min = 180.dp)
+                    .alpha(alpha),
+                textAlign = TextAlign.Center
+            )
+        }
+    }
+}
+
+@Composable
+private fun CombatHudOverlay(
+    snapshot: CombatSnapshot,
+    onPauseClick: () -> Unit,
+    onSoundToggle: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .padding(horizontal = 16.dp, vertical = 10.dp)
+    ) {
+        // TOP BAR: Player HP (Left) + Boss 1 HP & Combo Parry Pips (Right) + Utility Buttons
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.TopCenter),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Top
+        ) {
+            // Left: Player Vitality + Quick Controls
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                IconButton(
+                    onClick = onPauseClick,
+                    modifier = Modifier
+                        .testTag("pause_button")
+                        .background(DuskDeepVoid.copy(alpha = 0.55f), CircleShape)
+                        .border(1.dp, SunsetGold.copy(alpha = 0.35f), CircleShape)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Pause,
+                        contentDescription = stringResource(R.string.cd_pause_button),
+                        tint = SunsetCreamText,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                IconButton(
+                    onClick = onSoundToggle,
+                    modifier = Modifier
+                        .testTag("sound_toggle_button")
+                        .background(DuskDeepVoid.copy(alpha = 0.55f), CircleShape)
+                        .border(1.dp, SunsetGold.copy(alpha = 0.35f), CircleShape)
+                ) {
+                    Icon(
+                        imageVector = if (snapshot.soundEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
+                        contentDescription = stringResource(R.string.cd_sound_toggle),
+                        tint = SunsetGold,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(4.dp))
+
+                Column(modifier = Modifier.width(178.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "SAVAŞÇI",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = SunsetPaleGold
+                        )
+                        Text(
+                            text = "${snapshot.player.hp}/${snapshot.player.maxHp}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = SunsetCreamText
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(10.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(DuskDeepVoid.copy(alpha = 0.85f))
+                            .border(1.dp, SunsetGold.copy(alpha = 0.55f), RoundedCornerShape(3.dp))
+                    ) {
+                        val ratio = (snapshot.player.hp.toFloat() / snapshot.player.maxHp).coerceIn(0f, 1f)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(ratio)
+                                .background(
+                                    Brush.horizontalGradient(
+                                        listOf(SunsetCrimsonDark, PlayerHpCrimson, SunsetEmberOrange)
+                                    )
+                                )
+                        )
+                    }
+                }
+            }
+
+            // Right: Boss 1 Nameplate, 2-Phase Health Bar, and Active Combo Parry Chain Pips
+            Column(
+                modifier = Modifier.widthIn(min = 250.dp, max = 360.dp),
+                horizontalAlignment = Alignment.End
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (snapshot.boss.phase >= 2) {
+                        Text(
+                            text = "FAZ II",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = DuskDeepVoid,
+                            modifier = Modifier
+                                .background(BossPhase2Flame, RoundedCornerShape(4.dp))
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                    Text(
+                        text = "${snapshot.bossTitle} — ${snapshot.bossName}",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = SunsetPaleGold
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(5.dp))
+
+                // Boss HP Bar with 50% Phase II notch
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(13.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(DuskDeepVoid.copy(alpha = 0.88f))
+                        .border(
+                            1.dp,
+                            if (snapshot.boss.phase >= 2) BossPhase2Flame else SunsetGold.copy(alpha = 0.65f),
+                            RoundedCornerShape(4.dp)
+                        )
+                ) {
+                    val bossRatio = (snapshot.boss.hp.toFloat() / snapshot.boss.maxHp).coerceIn(0f, 1f)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .fillMaxWidth(bossRatio)
+                            .align(Alignment.CenterEnd)
+                            .background(
+                                Brush.horizontalGradient(
+                                    if (snapshot.boss.phase >= 2) {
+                                        listOf(SunsetGold, BossPhase2Flame, SunsetCrimson)
+                                    } else {
+                                        listOf(SunsetEmberOrange, BossHpCrimson, SunsetCrimsonDark)
+                                    }
+                                )
+                            )
+                    )
+                    // 50% Phase II threshold notch
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .width(2.dp)
+                            .fillMaxHeight()
+                            .background(SunsetPaleGold.copy(alpha = 0.85f))
+                    )
+                }
+
+                // Multi-hit Combo Parry Chain Indicator (shows progress to Slow-Mo Counter!)
+                val activePattern = snapshot.boss.activePattern
+                if (snapshot.boss.action == BossAction.SWORD_COMBO && activePattern != null && activePattern.hits.size >= 2) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "KOMBO BLOĞU",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = SunsetGold.copy(alpha = 0.9f)
+                        )
+                        repeat(activePattern.hits.size) { index ->
+                            val parried = index < snapshot.boss.comboParriedCount
+                            Box(
+                                modifier = Modifier
+                                    .size(12.dp)
+                                    .background(
+                                        color = if (parried) ParryFlashGold else DuskDeepVoid.copy(alpha = 0.7f),
+                                        shape = RoundedCornerShape(3.dp)
+                                    )
+                                    .border(
+                                        width = 1.5.dp,
+                                        color = if (parried) Color.White else SunsetGold.copy(alpha = 0.5f),
+                                        shape = RoundedCornerShape(3.dp)
+                                    )
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // BOTTOM FADING SPLIT-ZONE & SWIPE HINTS (fades away cleanly after opening seconds)
+        if (snapshot.controlHintAlpha > 0.02f) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .alpha(snapshot.controlHintAlpha * 0.85f),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    ControlChip(
+                        icon = Icons.Filled.Shield,
+                        label = stringResource(R.string.hint_left_parry),
+                        accent = ParryFlashGold
+                    )
+                    ControlChip(
+                        icon = Icons.Filled.SportsMartialArts,
+                        label = stringResource(R.string.hint_right_attack),
+                        accent = SunsetEmberOrange
+                    )
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = stringResource(R.string.hint_swipes),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = SunsetPaleGold.copy(alpha = 0.85f),
+                    modifier = Modifier
+                        .background(DuskDeepVoid.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 12.dp, vertical = 4.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ControlChip(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    accent: Color
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier
+            .background(DuskDeepVoid.copy(alpha = 0.62f), RoundedCornerShape(10.dp))
+            .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+    ) {
+        Icon(imageVector = icon, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
+        Text(text = label, style = MaterialTheme.typography.labelSmall, color = SunsetCreamText)
+    }
+}
+
+@Composable
+private fun Phase2Banner() {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .background(
+                Brush.horizontalGradient(
+                    listOf(Color.Transparent, DuskDeepVoid.copy(alpha = 0.86f), Color.Transparent)
+                )
+            )
+            .padding(horizontal = 48.dp, vertical = 14.dp)
+    ) {
+        Text(
+            text = stringResource(R.string.boss_1_phase2_banner),
+            style = MaterialTheme.typography.headlineSmall.copy(letterSpacing = 4.sp),
+            color = BossPhase2Flame
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+            text = "KILIÇLAR HIZLANDI — DÖRTLÜ FIRTINA AÇILDI",
+            style = MaterialTheme.typography.labelSmall,
+            color = SunsetPaleGold
+        )
+    }
+}
+
+@Composable
+private fun TitleScreenOverlay(
+    soundEnabled: Boolean,
+    onStartBattle: () -> Unit,
+    onToggleSound: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        DuskDeepVoid.copy(alpha = 0.58f),
+                        DuskDeepVoid.copy(alpha = 0.25f),
+                        DuskDeepVoid.copy(alpha = 0.82f)
+                    )
+                )
+            )
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .padding(horizontal = 24.dp, vertical = 16.dp)
+    ) {
+        // Sound toggle top-right
+        IconButton(
+            onClick = onToggleSound,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .testTag("title_sound_button")
+                .background(DuskDeepVoid.copy(alpha = 0.6f), CircleShape)
+                .border(1.dp, SunsetGold.copy(alpha = 0.4f), CircleShape)
+        ) {
+            Icon(
+                imageVector = if (soundEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
+                contentDescription = stringResource(R.string.cd_sound_toggle),
+                tint = SunsetGold,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+
+        Column(
+            modifier = Modifier.align(Alignment.Center),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = stringResource(R.string.game_subtitle),
+                style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 5.sp),
+                color = SunsetGold
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = stringResource(R.string.app_name).uppercase(),
+                style = MaterialTheme.typography.displayLarge,
+                color = SunsetPaleGold
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // Boss 1 Badge
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .background(DuskSurfaceDark.copy(alpha = 0.82f), RoundedCornerShape(20.dp))
+                    .border(1.dp, SunsetCrimson.copy(alpha = 0.7f), RoundedCornerShape(20.dp))
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
+            ) {
+                Text(
+                    text = "BOSS I",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = SunsetEmberOrange
+                )
+                Text(
+                    text = "•",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = SunsetMutedText
+                )
+                Text(
+                    text = "KIZIL RONİN KARAN",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = SunsetCreamText
+                )
+            }
+
+            Spacer(modifier = Modifier.height(22.dp))
+
+            Button(
+                onClick = onStartBattle,
+                modifier = Modifier
+                    .testTag("start_battle_button")
+                    .height(52.dp)
+                    .widthIn(min = 220.dp),
+                shape = RoundedCornerShape(8.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = SunsetCrimson,
+                    contentColor = SunsetPaleGold
+                ),
+                elevation = ButtonDefaults.buttonElevation(defaultElevation = 8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.PlayArrow,
+                    contentDescription = null,
+                    modifier = Modifier.size(22.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.btn_start_battle),
+                    style = MaterialTheme.typography.titleMedium
+                )
+            }
+        }
+
+        // Compact Control Legend along bottom edge
+        Row(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .background(DuskDeepVoid.copy(alpha = 0.74f), RoundedCornerShape(12.dp))
+                .border(1.dp, SunsetGold.copy(alpha = 0.28f), RoundedCornerShape(12.dp))
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("SOL: BLOK (±100ms)", style = MaterialTheme.typography.labelSmall, color = ParryFlashGold)
+            Text("SAĞ: SALDIRI", style = MaterialTheme.typography.labelSmall, color = SunsetEmberOrange)
+            Text("↑: ZIPLA", style = MaterialTheme.typography.labelSmall, color = SunsetCreamText)
+            Text("↓: EĞİL", style = MaterialTheme.typography.labelSmall, color = ArcaneViolet)
+            Text("←/→: KAÇIN", style = MaterialTheme.typography.labelSmall, color = UnblockableRed)
+        }
+    }
+}
+
+@Composable
+private fun PauseOverlay(
+    onResume: () -> Unit,
+    onRestart: () -> Unit,
+    onMainMenu: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(DuskDeepVoid.copy(alpha = 0.78f))
+            .windowInsetsPadding(WindowInsets.safeDrawing),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            modifier = Modifier
+                .widthIn(min = 280.dp, max = 360.dp)
+                .background(DuskSurfaceDark.copy(alpha = 0.95f), RoundedCornerShape(14.dp))
+                .border(1.dp, SunsetGold.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.status_paused),
+                style = MaterialTheme.typography.headlineSmall,
+                color = SunsetPaleGold
+            )
+            Button(
+                onClick = onResume,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("resume_button"),
+                colors = ButtonDefaults.buttonColors(containerColor = SunsetCrimson, contentColor = SunsetPaleGold)
+            ) {
+                Text(stringResource(R.string.btn_resume), style = MaterialTheme.typography.labelLarge)
+            }
+            OutlinedButton(
+                onClick = onRestart,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("pause_restart_button")
+            ) {
+                Text(stringResource(R.string.btn_restart), style = MaterialTheme.typography.labelLarge, color = SunsetGold)
+            }
+            TextButton(
+                onClick = onMainMenu,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("pause_menu_button")
+            ) {
+                Text(stringResource(R.string.btn_main_menu), style = MaterialTheme.typography.labelLarge, color = SunsetMutedText)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DuelResultOverlay(
+    snapshot: CombatSnapshot,
+    isVictory: Boolean,
+    onRematch: () -> Unit,
+    onMainMenu: () -> Unit
+) {
+    val accent = if (isVictory) SunsetGold else SunsetCrimson
+    val seconds = snapshot.stats.elapsedSec.toInt()
+    val formattedTime = "%02d:%02d".format(seconds / 60, seconds % 60)
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(DuskDeepVoid.copy(alpha = 0.78f))
+            .windowInsetsPadding(WindowInsets.safeDrawing),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            modifier = Modifier
+                .widthIn(min = 340.dp, max = 460.dp)
+                .background(DuskSurfaceDark.copy(alpha = 0.94f), RoundedCornerShape(16.dp))
+                .border(1.5.dp, accent.copy(alpha = 0.7f), RoundedCornerShape(16.dp))
+                .padding(horizontal = 28.dp, vertical = 22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = stringResource(if (isVictory) R.string.status_victory else R.string.status_defeat),
+                style = MaterialTheme.typography.displayMedium,
+                color = accent
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = stringResource(if (isVictory) R.string.victory_subtitle else R.string.defeat_subtitle),
+                style = MaterialTheme.typography.bodyMedium,
+                color = SunsetCreamText,
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                StatPill(stringResource(R.string.stat_duration), formattedTime)
+                StatPill(stringResource(R.string.stat_parries), snapshot.stats.perfectParries.toString())
+                StatPill(stringResource(R.string.stat_counters), snapshot.stats.slowMoCounters.toString())
+                StatPill(stringResource(R.string.stat_max_streak), snapshot.stats.maxParryStreak.toString())
+            }
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onMainMenu,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("result_menu_button")
+                ) {
+                    Text(stringResource(R.string.btn_main_menu), style = MaterialTheme.typography.labelLarge, color = SunsetCreamText)
+                }
+                Button(
+                    onClick = onRematch,
+                    modifier = Modifier
+                        .weight(1.3f)
+                        .height(48.dp)
+                        .testTag("rematch_button"),
+                    colors = ButtonDefaults.buttonColors(containerColor = SunsetCrimson, contentColor = SunsetPaleGold)
+                ) {
+                    Icon(imageVector = Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(stringResource(R.string.btn_rematch), style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatPill(label: String, value: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            text = value,
+            style = MaterialTheme.typography.headlineSmall,
+            color = SunsetPaleGold
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = SunsetMutedText
+        )
+    }
+}

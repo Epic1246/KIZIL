@@ -1,0 +1,857 @@
+package com.example.game.render
+
+import com.example.game.model.*
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+
+data class Vec2(val x: Float, val y: Float)
+
+/**
+ * Local-space pose parameters (facing = +1 means right; renderer mirrors horizontally for -1).
+ * All angles are in degrees where 0 = pointing right, +90 = pointing up, -90 = pointing down.
+ */
+data class StickPose(
+    val hipOffsetX: Float = 0f,
+    val hipHeight: Float = 84f,
+    val torsoLeanDeg: Float = 8f,        // forward lean from vertical
+    val headTiltDeg: Float = 0f,
+    val frontShoulderDeg: Float = -35f,
+    val frontElbowDeg: Float = 20f,
+    val backShoulderDeg: Float = -115f,
+    val backElbowDeg: Float = -45f,
+    val frontHipDeg: Float = -68f,
+    val frontKneeDeg: Float = -95f,
+    val backHipDeg: Float = -118f,
+    val backKneeDeg: Float = -132f,
+    val swordAngleDeg: Float = 25f,      // blade direction from front hand
+    val swordHeldByTwoHands: Boolean = false,
+    val swordPlantedInGround: Boolean = false
+)
+
+data class SkeletonJoints(
+    val pelvis: Vec2,
+    val torsoMid: Vec2,
+    val neck: Vec2,
+    val head: Vec2,
+    val frontElbow: Vec2,
+    val frontHand: Vec2,
+    val backElbow: Vec2,
+    val backHand: Vec2,
+    val frontKnee: Vec2,
+    val frontFoot: Vec2,
+    val backKnee: Vec2,
+    val backFoot: Vec2,
+    val swordHilt: Vec2,
+    val swordTip: Vec2
+)
+
+object StickmanRig {
+
+    private fun lerp(a: Float, b: Float, t: Float): Float = a + (b - a) * t
+    private fun easeOutCubic(t: Float): Float {
+        val c = t.coerceIn(0f, 1f)
+        val inv = 1f - c
+        return 1f - inv * inv * inv
+    }
+
+    private fun easeInOutCubic(t: Float): Float {
+        val c = t.coerceIn(0f, 1f)
+        return if (c < 0.5f) 4f * c * c * c else 1f - (-2f * c + 2f).let { it * it * it } / 2f
+    }
+
+    private fun lerpPose(a: StickPose, b: StickPose, t: Float): StickPose {
+        val c = t.coerceIn(0f, 1f)
+        return StickPose(
+            hipOffsetX = lerp(a.hipOffsetX, b.hipOffsetX, c),
+            hipHeight = lerp(a.hipHeight, b.hipHeight, c),
+            torsoLeanDeg = lerp(a.torsoLeanDeg, b.torsoLeanDeg, c),
+            headTiltDeg = lerp(a.headTiltDeg, b.headTiltDeg, c),
+            frontShoulderDeg = lerp(a.frontShoulderDeg, b.frontShoulderDeg, c),
+            frontElbowDeg = lerp(a.frontElbowDeg, b.frontElbowDeg, c),
+            backShoulderDeg = lerp(a.backShoulderDeg, b.backShoulderDeg, c),
+            backElbowDeg = lerp(a.backElbowDeg, b.backElbowDeg, c),
+            frontHipDeg = lerp(a.frontHipDeg, b.frontHipDeg, c),
+            frontKneeDeg = lerp(a.frontKneeDeg, b.frontKneeDeg, c),
+            backHipDeg = lerp(a.backHipDeg, b.backHipDeg, c),
+            backKneeDeg = lerp(a.backKneeDeg, b.backKneeDeg, c),
+            swordAngleDeg = lerp(a.swordAngleDeg, b.swordAngleDeg, c),
+            swordHeldByTwoHands = if (c < 0.5f) a.swordHeldByTwoHands else b.swordHeldByTwoHands,
+            swordPlantedInGround = if (c < 0.5f) a.swordPlantedInGround else b.swordPlantedInGround
+        )
+    }
+
+    // ------------------------------------------------------------------------
+    // HERO POSES
+    // ------------------------------------------------------------------------
+
+    private val heroIdleBase = StickPose(
+        hipHeight = 82f,
+        torsoLeanDeg = 12f,
+        frontShoulderDeg = -32f,
+        frontElbowDeg = 18f,
+        backShoulderDeg = -135f,
+        backElbowDeg = -70f,
+        frontHipDeg = -64f,
+        frontKneeDeg = -96f,
+        backHipDeg = -120f,
+        backKneeDeg = -128f,
+        swordAngleDeg = 42f
+    )
+
+    private val heroParryGuard = StickPose(
+        hipOffsetX = -6f,
+        hipHeight = 76f,
+        torsoLeanDeg = -4f,
+        frontShoulderDeg = 22f,
+        frontElbowDeg = 82f,
+        backShoulderDeg = 12f,
+        backElbowDeg = 68f,
+        frontHipDeg = -58f,
+        frontKneeDeg = -94f,
+        backHipDeg = -124f,
+        backKneeDeg = -132f,
+        swordAngleDeg = 112f,
+        swordHeldByTwoHands = true
+    )
+
+    private val heroParrySuccess = StickPose(
+        hipOffsetX = -12f,
+        hipHeight = 74f,
+        torsoLeanDeg = -10f,
+        frontShoulderDeg = 35f,
+        frontElbowDeg = 96f,
+        backShoulderDeg = 24f,
+        backElbowDeg = 82f,
+        frontHipDeg = -52f,
+        frontKneeDeg = -92f,
+        backHipDeg = -130f,
+        backKneeDeg = -136f,
+        swordAngleDeg = 124f,
+        swordHeldByTwoHands = true
+    )
+
+    private val heroParryWhiff = StickPose(
+        hipOffsetX = 4f,
+        hipHeight = 80f,
+        torsoLeanDeg = 20f,
+        frontShoulderDeg = -68f,
+        frontElbowDeg = -44f,
+        backShoulderDeg = -128f,
+        backElbowDeg = -105f,
+        frontHipDeg = -70f,
+        frontKneeDeg = -92f,
+        backHipDeg = -112f,
+        backKneeDeg = -122f,
+        swordAngleDeg = -55f
+    )
+
+    private val heroCrouch = StickPose(
+        hipOffsetX = 6f,
+        hipHeight = 44f,
+        torsoLeanDeg = 46f,
+        headTiltDeg = -14f,
+        frontShoulderDeg = -42f,
+        frontElbowDeg = 14f,
+        backShoulderDeg = -152f,
+        backElbowDeg = -105f,
+        frontHipDeg = -22f,
+        frontKneeDeg = -114f,
+        backHipDeg = -142f,
+        backKneeDeg = -162f,
+        swordAngleDeg = 12f
+    )
+
+    private val heroJumpRise = StickPose(
+        hipHeight = 86f,
+        torsoLeanDeg = 16f,
+        frontShoulderDeg = 34f,
+        frontElbowDeg = 72f,
+        backShoulderDeg = -145f,
+        backElbowDeg = -115f,
+        frontHipDeg = -28f,
+        frontKneeDeg = -124f,
+        backHipDeg = -85f,
+        backKneeDeg = -148f,
+        swordAngleDeg = 140f
+    )
+
+    private val heroJumpFall = StickPose(
+        hipHeight = 86f,
+        torsoLeanDeg = 10f,
+        frontShoulderDeg = 60f,
+        frontElbowDeg = 95f,
+        backShoulderDeg = 135f,
+        backElbowDeg = 155f,
+        frontHipDeg = -52f,
+        frontKneeDeg = -112f,
+        backHipDeg = -114f,
+        backKneeDeg = -138f,
+        swordAngleDeg = 155f
+    )
+
+    private val heroDodgeForward = StickPose(
+        hipOffsetX = 14f,
+        hipHeight = 66f,
+        torsoLeanDeg = 38f,
+        frontShoulderDeg = -145f,
+        frontElbowDeg = -160f,
+        backShoulderDeg = -155f,
+        backElbowDeg = -168f,
+        frontHipDeg = -34f,
+        frontKneeDeg = -104f,
+        backHipDeg = -144f,
+        backKneeDeg = -154f,
+        swordAngleDeg = -160f
+    )
+
+    private val heroDodgeBack = StickPose(
+        hipOffsetX = -14f,
+        hipHeight = 70f,
+        torsoLeanDeg = -16f,
+        frontShoulderDeg = -18f,
+        frontElbowDeg = 22f,
+        backShoulderDeg = -138f,
+        backElbowDeg = -152f,
+        frontHipDeg = -45f,
+        frontKneeDeg = -96f,
+        backHipDeg = -138f,
+        backKneeDeg = -152f,
+        swordAngleDeg = 28f
+    )
+
+    private val heroHurt = StickPose(
+        hipOffsetX = -16f,
+        hipHeight = 76f,
+        torsoLeanDeg = -26f,
+        headTiltDeg = -22f,
+        frontShoulderDeg = -12f,
+        frontElbowDeg = -52f,
+        backShoulderDeg = -160f,
+        backElbowDeg = -125f,
+        frontHipDeg = -64f,
+        frontKneeDeg = -84f,
+        backHipDeg = -126f,
+        backKneeDeg = -134f,
+        swordAngleDeg = -45f
+    )
+
+    private val heroDead = StickPose(
+        hipOffsetX = -24f,
+        hipHeight = 20f,
+        torsoLeanDeg = -78f,
+        headTiltDeg = -15f,
+        frontShoulderDeg = -160f,
+        frontElbowDeg = -175f,
+        backShoulderDeg = -145f,
+        backElbowDeg = -160f,
+        frontHipDeg = -12f,
+        frontKneeDeg = -28f,
+        backHipDeg = -20f,
+        backKneeDeg = -10f,
+        swordAngleDeg = -170f
+    )
+
+    fun computePlayerPose(player: PlayerState, worldTime: Float): StickPose {
+        val breathe = sin(worldTime * 3.8f)
+        val idle = heroIdleBase.copy(
+            hipHeight = heroIdleBase.hipHeight + breathe * 2.5f,
+            torsoLeanDeg = heroIdleBase.torsoLeanDeg + breathe * 2f,
+            frontShoulderDeg = heroIdleBase.frontShoulderDeg + breathe * 4f,
+            swordAngleDeg = heroIdleBase.swordAngleDeg + breathe * 3.5f
+        )
+
+        val t = (player.actionTimer / player.actionDuration.coerceAtLeast(0.01f)).coerceIn(0f, 1f)
+
+        return when (player.action) {
+            PlayerAction.IDLE -> idle
+            PlayerAction.PARRY_STANCE -> lerpPose(idle, heroParryGuard, easeOutCubic(t * 2.5f))
+            PlayerAction.PARRY_SUCCESS -> lerpPose(heroParrySuccess, idle, easeInOutCubic(t))
+            PlayerAction.PARRY_WHIFF -> lerpPose(heroParryGuard, heroParryWhiff, easeOutCubic(t * 1.4f))
+            PlayerAction.CROUCH -> {
+                val enter = easeOutCubic((player.actionTimer / 0.11f).coerceIn(0f, 1f))
+                val exit = if (t > 0.84f) (t - 0.84f) / 0.16f else 0f
+                val crouched = lerpPose(idle, heroCrouch, enter)
+                lerpPose(crouched, idle, exit)
+            }
+            PlayerAction.JUMP -> {
+                val airPose = if (player.vy > 0f) heroJumpRise else heroJumpFall
+                lerpPose(heroJumpRise, airPose, 0.65f)
+            }
+            PlayerAction.DODGE_LEFT -> {
+                val isForward = player.facing < 0f
+                val target = if (isForward) heroDodgeForward else heroDodgeBack
+                lerpPose(target, idle, if (t > 0.72f) (t - 0.72f) / 0.28f else 0f)
+            }
+            PlayerAction.DODGE_RIGHT -> {
+                val isForward = player.facing > 0f
+                val target = if (isForward) heroDodgeForward else heroDodgeBack
+                lerpPose(target, idle, if (t > 0.72f) (t - 0.72f) / 0.28f else 0f)
+            }
+            PlayerAction.ATTACK_1, PlayerAction.AIR_SLASH -> {
+                val wind = idle.copy(
+                    torsoLeanDeg = -6f,
+                    frontShoulderDeg = 135f,
+                    frontElbowDeg = 160f,
+                    swordAngleDeg = 172f
+                )
+                val strike = idle.copy(
+                    hipOffsetX = 14f,
+                    hipHeight = 76f,
+                    torsoLeanDeg = 28f,
+                    frontShoulderDeg = -18f,
+                    frontElbowDeg = -12f,
+                    backShoulderDeg = -150f,
+                    backElbowDeg = -120f,
+                    frontHipDeg = -46f,
+                    frontKneeDeg = -96f,
+                    backHipDeg = -136f,
+                    backKneeDeg = -142f,
+                    swordAngleDeg = -32f
+                )
+                when {
+                    t < 0.30f -> lerpPose(idle, wind, easeOutCubic(t / 0.30f))
+                    t < 0.65f -> lerpPose(wind, strike, easeOutCubic((t - 0.30f) / 0.35f))
+                    else -> lerpPose(strike, idle, easeInOutCubic((t - 0.65f) / 0.35f))
+                }
+            }
+            PlayerAction.ATTACK_2 -> {
+                val wind = idle.copy(
+                    torsoLeanDeg = 18f,
+                    frontShoulderDeg = -55f,
+                    frontElbowDeg = -70f,
+                    swordAngleDeg = -110f
+                )
+                val strike = idle.copy(
+                    hipOffsetX = 16f,
+                    hipHeight = 82f,
+                    torsoLeanDeg = 10f,
+                    frontShoulderDeg = 68f,
+                    frontElbowDeg = 55f,
+                    frontHipDeg = -50f,
+                    frontKneeDeg = -92f,
+                    backHipDeg = -132f,
+                    backKneeDeg = -140f,
+                    swordAngleDeg = 76f
+                )
+                when {
+                    t < 0.28f -> lerpPose(idle, wind, easeOutCubic(t / 0.28f))
+                    t < 0.66f -> lerpPose(wind, strike, easeOutCubic((t - 0.28f) / 0.38f))
+                    else -> lerpPose(strike, idle, easeInOutCubic((t - 0.66f) / 0.34f))
+                }
+            }
+            PlayerAction.ATTACK_3 -> {
+                val wind = idle.copy(
+                    hipHeight = 74f,
+                    torsoLeanDeg = -14f,
+                    frontShoulderDeg = 118f,
+                    frontElbowDeg = 148f,
+                    swordAngleDeg = 168f,
+                    swordHeldByTwoHands = true
+                )
+                val strike = idle.copy(
+                    hipOffsetX = 22f,
+                    hipHeight = 68f,
+                    torsoLeanDeg = 38f,
+                    frontShoulderDeg = -28f,
+                    frontElbowDeg = -22f,
+                    frontHipDeg = -36f,
+                    frontKneeDeg = -98f,
+                    backHipDeg = -144f,
+                    backKneeDeg = -152f,
+                    swordAngleDeg = -40f,
+                    swordHeldByTwoHands = true
+                )
+                when {
+                    t < 0.32f -> lerpPose(idle, wind, easeOutCubic(t / 0.32f))
+                    t < 0.64f -> lerpPose(wind, strike, easeOutCubic((t - 0.32f) / 0.32f))
+                    else -> lerpPose(strike, idle, easeInOutCubic((t - 0.64f) / 0.36f))
+                }
+            }
+            PlayerAction.SLOWMO_COUNTER -> {
+                val coil = heroCrouch.copy(
+                    hipHeight = 56f,
+                    torsoLeanDeg = 34f,
+                    frontShoulderDeg = -115f,
+                    frontElbowDeg = -45f,
+                    swordAngleDeg = -165f
+                )
+                val dash = heroDodgeForward.copy(
+                    hipOffsetX = 18f,
+                    torsoLeanDeg = 42f,
+                    frontShoulderDeg = 10f,
+                    frontElbowDeg = 8f,
+                    swordAngleDeg = 18f
+                )
+                val sheath = idle.copy(
+                    hipHeight = 78f,
+                    torsoLeanDeg = 6f,
+                    frontShoulderDeg = -42f,
+                    frontElbowDeg = 12f,
+                    swordAngleDeg = -155f
+                )
+                when {
+                    t < 0.30f -> lerpPose(heroParrySuccess, coil, easeOutCubic(t / 0.30f))
+                    t < 0.72f -> lerpPose(coil, dash, easeOutCubic((t - 0.30f) / 0.25f))
+                    else -> lerpPose(dash, sheath, easeInOutCubic((t - 0.72f) / 0.28f))
+                }
+            }
+            PlayerAction.HURT -> lerpPose(heroHurt, idle, easeInOutCubic(t))
+            PlayerAction.DEAD -> lerpPose(heroHurt, heroDead, easeOutCubic((player.actionTimer / 0.55f).coerceIn(0f, 1f)))
+        }
+    }
+
+    // ------------------------------------------------------------------------
+    // BOSS 1 (CRIMSON RONIN KARAN) POSES
+    // ------------------------------------------------------------------------
+
+    private val bossIdleBase = StickPose(
+        hipHeight = 96f,
+        torsoLeanDeg = 8f,
+        frontShoulderDeg = -40f,
+        frontElbowDeg = -12f,
+        backShoulderDeg = -128f,
+        backElbowDeg = -80f,
+        frontHipDeg = -68f,
+        frontKneeDeg = -96f,
+        backHipDeg = -116f,
+        backKneeDeg = -126f,
+        swordAngleDeg = -32f
+    )
+
+    private val bossStaggered = StickPose(
+        hipOffsetX = -18f,
+        hipHeight = 88f,
+        torsoLeanDeg = -28f,
+        headTiltDeg = -18f,
+        frontShoulderDeg = 122f,
+        frontElbowDeg = 105f,
+        backShoulderDeg = -155f,
+        backElbowDeg = -120f,
+        frontHipDeg = -62f,
+        frontKneeDeg = -84f,
+        backHipDeg = -132f,
+        backKneeDeg = -140f,
+        swordAngleDeg = 104f
+    )
+
+    private val bossDefeated = StickPose(
+        hipOffsetX = -8f,
+        hipHeight = 52f,
+        torsoLeanDeg = 32f,
+        headTiltDeg = -28f,
+        frontShoulderDeg = -68f,
+        frontElbowDeg = -76f,
+        backShoulderDeg = -110f,
+        backElbowDeg = -92f,
+        frontHipDeg = -20f,
+        frontKneeDeg = -116f,
+        backHipDeg = -124f,
+        backKneeDeg = -172f,
+        swordAngleDeg = -88f,
+        swordPlantedInGround = true
+    )
+
+    fun computeBossPose(boss: BossState, worldTime: Float): StickPose {
+        val breathe = sin(worldTime * (if (boss.phase >= 2) 4.8f else 3.1f))
+        val idle = bossIdleBase.copy(
+            hipHeight = bossIdleBase.hipHeight + breathe * 3f,
+            torsoLeanDeg = bossIdleBase.torsoLeanDeg + breathe * 2.2f,
+            frontShoulderDeg = bossIdleBase.frontShoulderDeg + breathe * 3.5f,
+            swordAngleDeg = bossIdleBase.swordAngleDeg + breathe * 3f
+        )
+
+        return when (boss.action) {
+            BossAction.IDLE -> idle
+
+            BossAction.APPROACH, BossAction.RETREAT -> {
+                val stride = sin(worldTime * (if (boss.phase >= 2) 9.5f else 7.2f))
+                idle.copy(
+                    hipHeight = 94f + absSin(worldTime * 7.2f) * 4f,
+                    torsoLeanDeg = 16f,
+                    frontHipDeg = -76f + stride * 28f,
+                    frontKneeDeg = -96f + stride * 18f,
+                    backHipDeg = -104f - stride * 28f,
+                    backKneeDeg = -124f - stride * 18f,
+                    swordAngleDeg = -46f + stride * 6f
+                )
+            }
+
+            BossAction.SWORD_COMBO -> computeBossSwordPose(boss, idle)
+
+            BossAction.UNBLOCKABLE_THRUST -> {
+                val windup = if (boss.phase >= 2) 0.62f else 0.70f
+                val lungeEnd = windup + 0.26f
+                val t = boss.actionTimer
+                val coil = idle.copy(
+                    hipOffsetX = -20f,
+                    hipHeight = 78f,
+                    torsoLeanDeg = 28f,
+                    frontShoulderDeg = -138f,
+                    frontElbowDeg = -124f,
+                    backShoulderDeg = -35f,
+                    backElbowDeg = 15f,
+                    frontHipDeg = -46f,
+                    frontKneeDeg = -104f,
+                    backHipDeg = -138f,
+                    backKneeDeg = -148f,
+                    swordAngleDeg = -172f
+                )
+                val thrust = idle.copy(
+                    hipOffsetX = 28f,
+                    hipHeight = 80f,
+                    torsoLeanDeg = 42f,
+                    frontShoulderDeg = 6f,
+                    frontElbowDeg = 2f,
+                    backShoulderDeg = -155f,
+                    backElbowDeg = -165f,
+                    frontHipDeg = -34f,
+                    frontKneeDeg = -96f,
+                    backHipDeg = -152f,
+                    backKneeDeg = -158f,
+                    swordAngleDeg = 0f
+                )
+                when {
+                    t < windup -> lerpPose(idle, coil, easeOutCubic(t / windup))
+                    t < lungeEnd -> lerpPose(coil, thrust, easeOutCubic((t - windup) / 0.14f))
+                    else -> lerpPose(thrust, idle, easeInOutCubic(((t - lungeEnd) / 0.55f).coerceIn(0f, 1f)))
+                }
+            }
+
+            BossAction.SKY_LEAP_SLAM -> {
+                val crouch = idle.copy(
+                    hipHeight = 62f,
+                    torsoLeanDeg = 38f,
+                    frontShoulderDeg = -60f,
+                    frontElbowDeg = -25f,
+                    frontHipDeg = -28f,
+                    frontKneeDeg = -118f,
+                    backHipDeg = -136f,
+                    backKneeDeg = -156f,
+                    swordAngleDeg = -130f
+                )
+                val ascend = idle.copy(
+                    hipHeight = 96f,
+                    torsoLeanDeg = 12f,
+                    frontShoulderDeg = 105f,
+                    frontElbowDeg = 132f,
+                    frontHipDeg = -36f,
+                    frontKneeDeg = -126f,
+                    backHipDeg = -102f,
+                    backKneeDeg = -146f,
+                    swordAngleDeg = 118f,
+                    swordHeldByTwoHands = true
+                )
+                val plunge = idle.copy(
+                    hipHeight = 92f,
+                    torsoLeanDeg = 24f,
+                    frontShoulderDeg = -76f,
+                    frontElbowDeg = -84f,
+                    frontHipDeg = -64f,
+                    frontKneeDeg = -118f,
+                    backHipDeg = -112f,
+                    backKneeDeg = -138f,
+                    swordAngleDeg = -90f,
+                    swordHeldByTwoHands = true
+                )
+                val landed = idle.copy(
+                    hipHeight = 58f,
+                    torsoLeanDeg = 46f,
+                    frontShoulderDeg = -64f,
+                    frontElbowDeg = -74f,
+                    frontHipDeg = -24f,
+                    frontKneeDeg = -112f,
+                    backHipDeg = -142f,
+                    backKneeDeg = -156f,
+                    swordAngleDeg = -90f,
+                    swordHeldByTwoHands = true,
+                    swordPlantedInGround = true
+                )
+                when (boss.skyLeapStage) {
+                    SkyLeapStage.CROUCH -> lerpPose(idle, crouch, easeOutCubic(boss.actionTimer / 0.22f))
+                    SkyLeapStage.ASCEND -> lerpPose(crouch, ascend, easeOutCubic(boss.actionTimer / 0.30f))
+                    SkyLeapStage.APEX -> lerpPose(ascend, plunge, easeInOutCubic(boss.actionTimer / 0.24f))
+                    SkyLeapStage.SLAM -> plunge
+                    SkyLeapStage.LANDED -> lerpPose(landed, idle, easeInOutCubic((boss.actionTimer / boss.actionDuration).coerceIn(0f, 1f)))
+                }
+            }
+
+            BossAction.ARCANE_BEAM -> {
+                val chargeDur = if (boss.phase >= 2) 0.68f else 0.78f
+                val fireEnd = chargeDur + 0.48f
+                val t = boss.actionTimer
+                // Special casting animation: nodachi planted in earth, open palm raised projecting beam!
+                val castPose = idle.copy(
+                    hipOffsetX = -8f,
+                    hipHeight = 88f,
+                    torsoLeanDeg = -6f,
+                    frontShoulderDeg = 6f,
+                    frontElbowDeg = 4f,
+                    backShoulderDeg = -84f,
+                    backElbowDeg = -86f,
+                    frontHipDeg = -58f,
+                    frontKneeDeg = -96f,
+                    backHipDeg = -124f,
+                    backKneeDeg = -132f,
+                    swordAngleDeg = -90f,
+                    swordPlantedInGround = true
+                )
+                val firePose = castPose.copy(
+                    hipOffsetX = -14f,
+                    torsoLeanDeg = -14f,
+                    frontShoulderDeg = 8f + sin(worldTime * 45f) * 3f,
+                    frontElbowDeg = 4f
+                )
+                when {
+                    t < chargeDur -> lerpPose(idle, castPose, easeOutCubic((t / 0.28f).coerceIn(0f, 1f)))
+                    t < fireEnd -> firePose
+                    else -> lerpPose(firePose, idle, easeInOutCubic(((t - fireEnd) / 0.36f).coerceIn(0f, 1f)))
+                }
+            }
+
+            BossAction.PHASE_TRANSITION -> {
+                val t = (boss.actionTimer / boss.actionDuration.coerceAtLeast(0.01f)).coerceIn(0f, 1f)
+                val powerSlam = idle.copy(
+                    hipHeight = 70f,
+                    torsoLeanDeg = -12f,
+                    frontShoulderDeg = -66f,
+                    frontElbowDeg = -76f,
+                    backShoulderDeg = 140f,
+                    backElbowDeg = 115f,
+                    frontHipDeg = -46f,
+                    frontKneeDeg = -102f,
+                    backHipDeg = -132f,
+                    backKneeDeg = -144f,
+                    swordAngleDeg = -90f,
+                    swordPlantedInGround = true
+                )
+                if (t < 0.72f) lerpPose(idle, powerSlam, easeOutCubic(t / 0.35f))
+                else lerpPose(powerSlam, idle, easeInOutCubic((t - 0.72f) / 0.28f))
+            }
+
+            BossAction.STAGGERED -> {
+                val t = (boss.actionTimer / boss.actionDuration.coerceAtLeast(0.01f)).coerceIn(0f, 1f)
+                if (t < 0.75f) bossStaggered
+                else lerpPose(bossStaggered, idle, easeInOutCubic((t - 0.75f) / 0.25f))
+            }
+
+            BossAction.DEFEATED -> lerpPose(bossStaggered, bossDefeated, easeOutCubic((boss.actionTimer / 0.75f).coerceIn(0f, 1f)))
+        }
+    }
+
+    private fun computeBossSwordPose(boss: BossState, idle: StickPose): StickPose {
+        val pattern = boss.activePattern ?: return idle
+        val hit = pattern.hits.getOrNull(boss.currentHitIndex) ?: return idle
+        val speedMul = if (boss.phase >= 2) 0.90f else 1.0f
+
+        val (windPose, strikePose) = when (hit.style) {
+            SwordSwingStyle.OVERHEAD_CHOP, SwordSwingStyle.HEAVY_FINISHER -> {
+                val wind = idle.copy(
+                    hipOffsetX = -10f,
+                    hipHeight = 92f,
+                    torsoLeanDeg = -16f,
+                    frontShoulderDeg = 112f,
+                    frontElbowDeg = 140f,
+                    backShoulderDeg = 104f,
+                    backElbowDeg = 132f,
+                    frontHipDeg = -62f,
+                    frontKneeDeg = -94f,
+                    backHipDeg = -124f,
+                    backKneeDeg = -132f,
+                    swordAngleDeg = 152f,
+                    swordHeldByTwoHands = true
+                )
+                val strike = idle.copy(
+                    hipOffsetX = 24f,
+                    hipHeight = 76f,
+                    torsoLeanDeg = 38f,
+                    frontShoulderDeg = -34f,
+                    frontElbowDeg = -32f,
+                    frontHipDeg = -38f,
+                    frontKneeDeg = -98f,
+                    backHipDeg = -144f,
+                    backKneeDeg = -152f,
+                    swordAngleDeg = -46f,
+                    swordHeldByTwoHands = true
+                )
+                wind to strike
+            }
+
+            SwordSwingStyle.DIAGONAL_DOWN -> {
+                val wind = idle.copy(
+                    hipOffsetX = -10f,
+                    torsoLeanDeg = -10f,
+                    frontShoulderDeg = 128f,
+                    frontElbowDeg = 156f,
+                    swordAngleDeg = 170f,
+                    swordHeldByTwoHands = true
+                )
+                val strike = idle.copy(
+                    hipOffsetX = 20f,
+                    hipHeight = 82f,
+                    torsoLeanDeg = 30f,
+                    frontShoulderDeg = -28f,
+                    frontElbowDeg = -18f,
+                    frontHipDeg = -44f,
+                    frontKneeDeg = -98f,
+                    backHipDeg = -136f,
+                    backKneeDeg = -144f,
+                    swordAngleDeg = -36f,
+                    swordHeldByTwoHands = true
+                )
+                wind to strike
+            }
+
+            SwordSwingStyle.REVERSE_UP -> {
+                val wind = idle.copy(
+                    hipOffsetX = -6f,
+                    hipHeight = 78f,
+                    torsoLeanDeg = 24f,
+                    frontShoulderDeg = -66f,
+                    frontElbowDeg = -84f,
+                    swordAngleDeg = -126f
+                )
+                val strike = idle.copy(
+                    hipOffsetX = 20f,
+                    hipHeight = 96f,
+                    torsoLeanDeg = 4f,
+                    frontShoulderDeg = 76f,
+                    frontElbowDeg = 64f,
+                    frontHipDeg = -50f,
+                    frontKneeDeg = -92f,
+                    backHipDeg = -132f,
+                    backKneeDeg = -140f,
+                    swordAngleDeg = 86f
+                )
+                wind to strike
+            }
+
+            SwordSwingStyle.HORIZONTAL_SWEEP -> {
+                val wind = idle.copy(
+                    hipOffsetX = -14f,
+                    torsoLeanDeg = -8f,
+                    frontShoulderDeg = -138f,
+                    frontElbowDeg = -122f,
+                    swordAngleDeg = -168f
+                )
+                val strike = idle.copy(
+                    hipOffsetX = 22f,
+                    hipHeight = 84f,
+                    torsoLeanDeg = 28f,
+                    frontShoulderDeg = 14f,
+                    frontElbowDeg = 10f,
+                    frontHipDeg = -44f,
+                    frontKneeDeg = -96f,
+                    backHipDeg = -138f,
+                    backKneeDeg = -146f,
+                    swordAngleDeg = 6f
+                )
+                wind to strike
+            }
+        }
+
+        return when (boss.hitSubPhase) {
+            HitSubPhase.WINDUP -> {
+                val dur = (hit.windupSec * speedMul).coerceAtLeast(0.05f)
+                val t = easeOutCubic((boss.hitSubTimer / dur).coerceIn(0f, 1f))
+                lerpPose(idle, windPose, t)
+            }
+            HitSubPhase.ACTIVE -> {
+                val t = easeOutCubic((boss.hitSubTimer / hit.activeSec.coerceAtLeast(0.04f)).coerceIn(0f, 1f))
+                lerpPose(windPose, strikePose, t)
+            }
+            HitSubPhase.RECOVERY -> {
+                val dur = (pattern.recoverySec * speedMul).coerceAtLeast(0.1f)
+                val t = easeInOutCubic((boss.hitSubTimer / dur).coerceIn(0f, 1f))
+                lerpPose(strikePose, idle, t)
+            }
+        }
+    }
+
+    private fun absSin(v: Float): Float = kotlin.math.abs(sin(v))
+
+    // ------------------------------------------------------------------------
+    // FORWARD KINEMATICS (World-Space Joint Calculation)
+    // ------------------------------------------------------------------------
+
+    fun buildSkeleton(
+        rootX: Float,
+        rootY: Float,
+        facing: Float,
+        scale: Float,
+        pose: StickPose,
+        swordLength: Float
+    ): SkeletonJoints {
+        fun dir(deg: Float): Vec2 {
+            val rad = deg * (PI / 180.0)
+            return Vec2((cos(rad) * facing).toFloat(), sin(rad).toFloat())
+        }
+
+        val torsoLen = 54f * scale
+        val neckLen = 14f * scale
+        val upperArmLen = 30f * scale
+        val lowerArmLen = 28f * scale
+        val upperLegLen = 44f * scale
+        val lowerLegLen = 42f * scale
+
+        val pelvis = Vec2(rootX + pose.hipOffsetX * facing * scale, rootY + pose.hipHeight * scale)
+        val spineDir = dir(90f - pose.torsoLeanDeg)
+        val torsoMid = Vec2(pelvis.x + spineDir.x * (torsoLen * 0.52f), pelvis.y + spineDir.y * (torsoLen * 0.52f))
+        val neck = Vec2(pelvis.x + spineDir.x * torsoLen, pelvis.y + spineDir.y * torsoLen)
+        val headDir = dir(90f - pose.torsoLeanDeg + pose.headTiltDeg)
+        val head = Vec2(neck.x + headDir.x * neckLen, neck.y + headDir.y * neckLen)
+
+        val fArm1 = dir(pose.frontShoulderDeg)
+        val frontElbow = Vec2(neck.x + fArm1.x * upperArmLen, neck.y + fArm1.y * upperArmLen)
+        val fArm2 = dir(pose.frontElbowDeg)
+        val frontHand = Vec2(frontElbow.x + fArm2.x * lowerArmLen, frontElbow.y + fArm2.y * lowerArmLen)
+
+        val bArm1 = dir(pose.backShoulderDeg)
+        val backElbow = Vec2(neck.x + bArm1.x * upperArmLen, neck.y + bArm1.y * upperArmLen)
+        val bArm2 = dir(pose.backElbowDeg)
+        val backHand = if (pose.swordHeldByTwoHands) {
+            Vec2(frontHand.x - facing * 4f * scale, frontHand.y - 3f * scale)
+        } else {
+            Vec2(backElbow.x + bArm2.x * lowerArmLen, backElbow.y + bArm2.y * lowerArmLen)
+        }
+
+        val fLeg1 = dir(pose.frontHipDeg)
+        val frontKnee = Vec2(pelvis.x + fLeg1.x * upperLegLen, pelvis.y + fLeg1.y * upperLegLen)
+        val fLeg2 = dir(pose.frontKneeDeg)
+        val frontFoot = Vec2(frontKnee.x + fLeg2.x * lowerLegLen, (frontKnee.y + fLeg2.y * lowerLegLen).coerceAtLeast(rootY))
+
+        val bLeg1 = dir(pose.backHipDeg)
+        val backKnee = Vec2(pelvis.x + bLeg1.x * upperLegLen, pelvis.y + bLeg1.y * upperLegLen)
+        val bLeg2 = dir(pose.backKneeDeg)
+        val backFoot = Vec2(backKnee.x + bLeg2.x * lowerLegLen, (backKnee.y + bLeg2.y * lowerLegLen).coerceAtLeast(rootY))
+
+        val swordHilt: Vec2
+        val swordTip: Vec2
+        if (pose.swordPlantedInGround) {
+            val plantX = rootX + facing * 14f * scale
+            swordTip = Vec2(plantX, rootY + 2f)
+            swordHilt = Vec2(plantX, rootY + swordLength * 0.92f)
+        } else {
+            swordHilt = frontHand
+            val sDir = dir(pose.swordAngleDeg)
+            swordTip = Vec2(swordHilt.x + sDir.x * swordLength, swordHilt.y + sDir.y * swordLength)
+        }
+
+        return SkeletonJoints(
+            pelvis = pelvis,
+            torsoMid = torsoMid,
+            neck = neck,
+            head = head,
+            frontElbow = frontElbow,
+            frontHand = frontHand,
+            backElbow = backElbow,
+            backHand = backHand,
+            frontKnee = frontKnee,
+            frontFoot = frontFoot,
+            backKnee = backKnee,
+            backFoot = backFoot,
+            swordHilt = swordHilt,
+            swordTip = swordTip
+        )
+    }
+}

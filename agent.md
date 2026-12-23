@@ -1,0 +1,28 @@
+# Kızıl Kılıç — Kök Ajan Rehberi (`agent.md`)
+
+Bu dosya, **Kızıl Kılıç** (Sinematik Gün Batımı Silüeti — Boss Rush Aksiyon Oyunu) projesi üzerinde herhangi bir değişiklik, yeni boss ekleme veya hata düzeltmesi yapmadan önce okunması gereken dokümanları yönlendiren merkezi indekstir.
+
+## Değişiklik Yönlendirme Tablosu
+
+Bir alt sistemde düzenleme yapmadan önce ilgili dokümanları **mutlaka** okuyun:
+
+| Yapılacak Değişiklik Alanı | Okunması Gereken Dokümanlar |
+| :--- | :--- |
+| Yeni ekran, genel paket yapısı, oyun döngüsü, ses veya durum akışı | `docs/architecture.md` |
+| Blok penceresi (`-100ms / +100ms`), hasar, kombo blok sayacı, ağır çekim karşı saldırı | `docs/combat-mechanics.md` |
+| Çöp adam iskeleti, 60 FPS animasyon pozları, kılıç izi, kamera ve gün batımı sahnesi | `docs/animation-rendering.md` |
+| Boss 1 (**Kızıl Ronin Karan**) saldırıları, Faz 2 dengesi veya yeni Boss ekleme | `docs/boss-design.md`, `docs/combat-mechanics.md` |
+| Sol/Sağ dokunma bölgeleri, 4 yönlü kaydırma eşikleri, gecikmesiz giriş sistemi | `docs/controls-input.md` |
+
+## Güncelleme Kuralı
+
+- Önemli bir mimari değişiklik yapıldığında veya bir bug çözüldüğünde:
+  1. Kısa tek satırlık özetini aşağıdaki **Önemli Değişiklikler ve Çözülen Buglar** bölümüne ekleyin.
+  2. Teknik neden, çözüm ve etkilenen parametreleri ayrıntılı olarak ilgili `docs/*.md` dosyasının altındaki kayıt bölümüne yazın.
+
+---
+
+## Önemli Değişiklikler ve Çözülen Buglar (Özet)
+
+- **[v1.0 — İlk Kurulum]** Yatay (`sensorLandscape`) gün batımı silüet estetiği, 12+ eklemli 60 FPS çöp adam iskelet motoru, `-100ms / +100ms` gecikme tamponlu blok mekaniği, tam-kombo blok sonrası ağır çekim karşı saldırı, dokunmatik/kaydırma kontrol sistemi, prosedürel ses motoru ve 2 fazlı Boss 1 (**Kızıl Ronin Karan**) eklendi.
+- **[Bug Fix — Başlatma Sırası NPE]** `CombatEngine` kurulumunda `rng` ve `state` başlatma sırasından kaynaklanan `NullPointerException` giderildi (ayrıntı: `docs/architecture.md`).

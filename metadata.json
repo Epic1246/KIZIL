@@ -1,0 +1,6 @@
+{
+  "name": "Kızıl Kılıç",
+  "description": "Sinematik gün batımı silüet estetiğinde hızlı kombat odaklı çöp adam boss rush aksiyon oyunu.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

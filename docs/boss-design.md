@@ -1,0 +1,34 @@
+# Boss 1 Tasarımı — Kızıl Ronin Karan (`docs/boss-design.md`)
+
+## Kimlik ve Denge
+
+- **Adı:** Kızıl Ronin — Karan
+- **Can:** `1600 HP` (Faz 2 geçişi `800 HP` / `%50` sınırında)
+- **Tasarım Felsefesi:** Ağırlıklı olarak okunabilir ve ritmik kılıç saldırıları yapar; oyuncuyu blok ritmini öğrenmeye ve çoklu komboların tamamını bloklayarak ağır çekim karşı saldırı açmaya teşvik eder. Nadir bloklanamayan saldırı, sıçrayıp yer şok dalgası yaratma ve büyümsü ışın saldırılarıyla tüm hareket repertuvarını (Kaçınma, Zıplama, Eğilme) test eder.
+
+## Saldırı Repertuvarı
+
+| Saldırı Adı | Tip | Vuruş | Karşı Hamle | Hazırlık / Ritim Özeti |
+| :--- | :--- | :---: | :--- | :--- |
+| **Dikey Kesik** | Kılıç | 1 | Sol Dokun (Blok) | Belirgin baş üstü kaldırma (`0.56s`), tek net iniş. |
+| **Çifte Çapraz** | Kılıç Kombo | 2 | 2x Blok -> **Ağır Çekim Karşı** | İlk vuruş `0.52s`, ikinci çapraz dönüş `0.42s` sonra. |
+| **Üçlü Kasırga** | Kılıç Kombo | 3 | 3x Blok -> **Ağır Çekim Karşı** | `0.54s` -> `0.40s` -> `0.48s` (son vuruş gecikmeli ağır kesik). |
+| **Kızıl Deliş** *(Nadir)* | Bloklanamaz `[!]` | 1 | Sol/Sağ Kaydır (Kaçın) | Kırmızı uyarı işareti + karanlık alevle geriye eğilme (`0.68s`), uzun delici hamle. |
+| **Gökyüzü Çöküşü** | Sıçrama + Şok Dalga | 1 | Yukarı Kaydır (Uzun Zıpla) | Havaya yüksek sıçrayış (`0.52s`), tepede kısa asılı kalma (`0.22s`), yere sert saplama -> zeminde ilerleyen alev dalgası. |
+| **Kızıl Işın** | Büyü Işını | 1 | Aşağı Kaydır (Eğil) | Özel büyü animasyonu: kılıcı yere saplar, göğüs hizasında mor-altın küre ve yatay nişan lazeri (`0.72s`), ardından kalın yatay ışın (`0.46s`). |
+| **Dörtlü Kızıl Fırtına** *(Faz 2)* | Kılıç Kombo | 4 | 4x Blok -> **Büyük Ağır Çekim İnfaz** | `0.48s` -> `0.36s` -> `0.36s` -> `0.50s` ritmik 4'lü fırtına. |
+
+## Faz 2 — Kızıl Tutulma (`<= %50 Can`)
+
+- Boss canı `%50` sınırına indiğinde hasar anlık sınırda durur ve `1.25s`'lik dramatik **Kızıl Tutulma** geçişi oynar (boss kılıcını yere vurur, gökyüzü kan kızılına döner, korlar hızlanır).
+- Saldırılar arası bekleme süresi `%26` kısalır, **Dörtlü Kızıl Fırtına** açılır ve Gökyüzü Çöküşü veya Kızıl Işın saldırılarının ardından daha hızlı kılıç baskısı uygulanır.
+
+## Yeni Boss Ekleme Rehberi (Gelecek Sürümler İçin)
+
+Yeni bir boss eklerken `BossDefinition` yapısını kullanarak saldırı listesini, faz eşiklerini, görsel stil bayraklarını (silüet aksesuarları, silah tipi, renk vurguları) ve AI ağırlık tablosunu tanımlamak yeterlidir; motor ve blok sistemi doğrudan yeni boss ile uyumlu çalışır.
+
+---
+
+## Ayrıntılı Değişiklik ve Hata Kayıtları
+
+- **v1.0**: Boss 1 (**Kızıl Ronin Karan**) 2 fazlı saldırı tablosu, özel büyü ışını ve sıçrama şok dalgası akışıyla oluşturuldu.
