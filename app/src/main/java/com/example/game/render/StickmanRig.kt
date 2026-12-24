@@ -237,6 +237,54 @@ object StickmanRig {
         swordAngleDeg = -45f
     )
 
+    private val heroKnockdownFall = StickPose(
+        hipOffsetX = -20f,
+        hipHeight = 36f,
+        torsoLeanDeg = -64f,
+        headTiltDeg = -24f,
+        frontShoulderDeg = -135f,
+        frontElbowDeg = -155f,
+        backShoulderDeg = -152f,
+        backElbowDeg = -168f,
+        frontHipDeg = -26f,
+        frontKneeDeg = -58f,
+        backHipDeg = -44f,
+        backKneeDeg = -84f,
+        swordAngleDeg = -152f
+    )
+
+    private val heroKnockdownGround = StickPose(
+        hipOffsetX = -24f,
+        hipHeight = 20f,
+        torsoLeanDeg = -74f,
+        headTiltDeg = -16f,
+        frontShoulderDeg = -112f,
+        frontElbowDeg = -96f,
+        backShoulderDeg = -158f,
+        backElbowDeg = -142f,
+        frontHipDeg = -18f,
+        frontKneeDeg = -44f,
+        backHipDeg = -28f,
+        backKneeDeg = -18f,
+        swordAngleDeg = -162f
+    )
+
+    private val heroKnockdownRise = StickPose(
+        hipOffsetX = -4f,
+        hipHeight = 52f,
+        torsoLeanDeg = 38f,
+        headTiltDeg = -12f,
+        frontShoulderDeg = -56f,
+        frontElbowDeg = -78f,
+        backShoulderDeg = -128f,
+        backElbowDeg = -102f,
+        frontHipDeg = -28f,
+        frontKneeDeg = -112f,
+        backHipDeg = -138f,
+        backKneeDeg = -158f,
+        swordAngleDeg = -72f
+    )
+
     private val heroDead = StickPose(
         hipOffsetX = -24f,
         hipHeight = 20f,
@@ -485,6 +533,15 @@ object StickmanRig {
                 }
             }
             PlayerAction.HURT -> lerpPose(heroHurt, idle, easeInOutCubic(t))
+            PlayerAction.KNOCKDOWN_STUN -> {
+                // Short knockdown stun: slammed down onto the floor, brief grounded stun, then snappy kip-up!
+                when {
+                    t < 0.24f -> lerpPose(heroHurt, heroKnockdownFall, easeOutCubic(t / 0.24f))
+                    t < 0.54f -> lerpPose(heroKnockdownFall, heroKnockdownGround, easeOutCubic((t - 0.24f) / 0.30f))
+                    t < 0.80f -> lerpPose(heroKnockdownGround, heroKnockdownRise, easeInOutCubic((t - 0.54f) / 0.26f))
+                    else -> lerpPose(heroKnockdownRise, idle, easeOutCubic((t - 0.80f) / 0.20f))
+                }
+            }
             PlayerAction.DEAD -> lerpPose(heroHurt, heroDead, easeOutCubic((player.actionTimer / 0.55f).coerceIn(0f, 1f)))
         }
     }
@@ -505,6 +562,20 @@ object StickmanRig {
         backHipDeg = -116f,
         backKneeDeg = -126f,
         swordAngleDeg = -32f
+    )
+
+    private val kunoichiIdleBase = StickPose(
+        hipHeight = 82f,
+        torsoLeanDeg = 14f,
+        frontShoulderDeg = -34f,
+        frontElbowDeg = 16f,
+        backShoulderDeg = -140f,
+        backElbowDeg = -102f,
+        frontHipDeg = -60f,
+        frontKneeDeg = -98f,
+        backHipDeg = -124f,
+        backKneeDeg = -134f,
+        swordAngleDeg = 34f
     )
 
     private val bossStaggered = StickPose(
@@ -547,11 +618,12 @@ object StickmanRig {
         bossType: BossType = BossType.CRIMSON_RONIN
     ): StickPose {
         val breathe = sin(worldTime * (if (boss.phase >= 2) 4.8f else 3.1f))
-        val idle = bossIdleBase.copy(
-            hipHeight = bossIdleBase.hipHeight + breathe * 3f,
-            torsoLeanDeg = bossIdleBase.torsoLeanDeg + breathe * 2.2f,
-            frontShoulderDeg = bossIdleBase.frontShoulderDeg + breathe * 3.5f,
-            swordAngleDeg = bossIdleBase.swordAngleDeg + breathe * 3f
+        val template = if (bossType == BossType.WHITE_KUNOICHI) kunoichiIdleBase else bossIdleBase
+        val idle = template.copy(
+            hipHeight = template.hipHeight + breathe * 2.6f,
+            torsoLeanDeg = template.torsoLeanDeg + breathe * 2.2f,
+            frontShoulderDeg = template.frontShoulderDeg + breathe * 3.5f,
+            swordAngleDeg = template.swordAngleDeg + breathe * 3f
         )
 
         if (boss.slideDashTimer > 0f) {
@@ -694,9 +766,9 @@ object StickmanRig {
                     swordPlantedInGround = true
                 )
                 when (boss.skyLeapStage) {
-                    SkyLeapStage.CROUCH -> lerpPose(idle, crouch, easeOutCubic(boss.actionTimer / 0.22f))
-                    SkyLeapStage.ASCEND -> lerpPose(crouch, ascend, easeOutCubic(boss.actionTimer / 0.30f))
-                    SkyLeapStage.APEX -> lerpPose(ascend, plunge, easeInOutCubic(boss.actionTimer / 0.24f))
+                    SkyLeapStage.CROUCH -> lerpPose(idle, crouch, easeOutCubic(boss.actionTimer / 0.15f))
+                    SkyLeapStage.ASCEND -> lerpPose(crouch, ascend, easeOutCubic(boss.actionTimer / 0.28f))
+                    SkyLeapStage.APEX -> lerpPose(ascend, plunge, easeInOutCubic(boss.actionTimer / 0.17f))
                     SkyLeapStage.SLAM -> plunge
                     SkyLeapStage.LANDED -> lerpPose(landed, idle, easeInOutCubic((boss.actionTimer / boss.actionDuration).coerceIn(0f, 1f)))
                 }
@@ -1142,18 +1214,11 @@ object StickmanRig {
         splitProgress: Float = 1f
     ): StickPose {
         val breathe = sin(worldTime * 5.2f + 1.1f)
-        val idle = StickPose(
-            hipHeight = 86f + breathe * 2.8f,
-            torsoLeanDeg = 16f + breathe * 2.2f,
-            frontShoulderDeg = -34f + breathe * 3.5f,
-            frontElbowDeg = 16f,
-            backShoulderDeg = -142f,
-            backElbowDeg = -104f,
-            frontHipDeg = -58f,
-            frontKneeDeg = -100f,
-            backHipDeg = -126f,
-            backKneeDeg = -136f,
-            swordAngleDeg = 32f + breathe * 3f
+        val idle = kunoichiIdleBase.copy(
+            hipHeight = kunoichiIdleBase.hipHeight + breathe * 2.4f,
+            torsoLeanDeg = kunoichiIdleBase.torsoLeanDeg + breathe * 2.2f,
+            frontShoulderDeg = kunoichiIdleBase.frontShoulderDeg + breathe * 3.5f,
+            swordAngleDeg = kunoichiIdleBase.swordAngleDeg + breathe * 3f
         )
 
         if (isPhase2Split) {
@@ -1289,13 +1354,13 @@ object StickmanRig {
             )
 
             FlyingKickType.SIDE_LOW_SWEEP, FlyingKickType.SIDE_HIGH_KICK -> {
-                // Animated 60 FPS high-speed shinobi sprint across the stone floor!
-                val stride = sin(worldTime * 36f + clone.index * 1.9f)
-                val hipBob = kotlin.math.abs(stride) * 7f
+                // Expressive 60 FPS anime shinobi sprint across the stone floor!
+                val stride = sin(worldTime * 34f + clone.index * 1.9f)
+                val hipBob = kotlin.math.abs(stride) * 8.5f
                 Triple(
                     // Explosive low shinobi sprinter start at ground level (y = 0)
                     StickPose(
-                        hipHeight = 68f,
+                        hipHeight = 64f,
                         torsoLeanDeg = 46f,
                         headTiltDeg = -14f,
                         frontShoulderDeg = -136f,
@@ -1308,24 +1373,24 @@ object StickmanRig {
                         backKneeDeg = -154f,
                         swordAngleDeg = -164f
                     ),
-                    // Blazing full-body ninja sprint: pumping legs, forward lean, ninjato swept sleekly behind!
+                    // Full-body anime ninja sprint: high-drive pumping knees, rhythmic bob, ninjato swept sleekly behind!
                     StickPose(
-                        hipHeight = 78f + hipBob,
-                        torsoLeanDeg = 42f + stride * 4f,
+                        hipHeight = 76f + hipBob,
+                        torsoLeanDeg = 44f + stride * 5f,
                         headTiltDeg = -12f,
-                        frontShoulderDeg = -142f + stride * 12f,
-                        frontElbowDeg = -124f,
-                        backShoulderDeg = -156f - stride * 14f,
-                        backElbowDeg = -136f,
-                        frontHipDeg = -64f + stride * 44f,
-                        frontKneeDeg = -112f + stride * 28f,
-                        backHipDeg = -64f - stride * 44f,
-                        backKneeDeg = -112f - stride * 28f,
-                        swordAngleDeg = -168f
+                        frontShoulderDeg = -144f + stride * 14f,
+                        frontElbowDeg = -126f,
+                        backShoulderDeg = -158f - stride * 18f,
+                        backElbowDeg = -138f,
+                        frontHipDeg = -58f + stride * 52f,
+                        frontKneeDeg = -108f + stride * 34f,
+                        backHipDeg = -58f - stride * 52f,
+                        backKneeDeg = -108f - stride * 34f,
+                        swordAngleDeg = -168f + stride * 4f
                     ),
                     // Crisp skidding ninja braking stance
                     StickPose(
-                        hipHeight = 66f,
+                        hipHeight = 64f,
                         torsoLeanDeg = 22f,
                         frontShoulderDeg = -38f,
                         frontElbowDeg = -12f,

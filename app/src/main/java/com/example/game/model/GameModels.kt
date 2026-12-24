@@ -79,6 +79,7 @@ enum class PlayerAction {
     DODGE_RIGHT,
     SLOWMO_COUNTER,
     HURT,
+    KNOCKDOWN_STUN,
     DEAD
 }
 
@@ -405,7 +406,9 @@ data class CombatSnapshot(
     val bossType: BossType = BossType.CRIMSON_RONIN,
     val bossTitle: String = "KIZIL RONİN",
     val bossName: String = "KARAN",
-    val bossTotalPhases: Int = 2,
+    val bossTotalPhases: Int = 3,
+    val bossPhase2ThresholdRatio: Float = 0.56f,
+    val bossPhase3ThresholdRatio: Float? = 0.18f,
     val player: PlayerState = PlayerState(),
     val boss: BossState = BossState(),
     val pendingImpacts: List<PendingImpact> = emptyList(),

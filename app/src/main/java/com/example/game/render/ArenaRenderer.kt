@@ -100,9 +100,9 @@ object ArenaRenderer {
                     rootX = clone.x,
                     rootY = clone.y,
                     facing = clone.facing,
-                    scale = 1.00f,
+                    scale = KunoichiRenderer.YUKINA_SCALE,
                     pose = clonePose,
-                    swordLength = 122f
+                    swordLength = KunoichiRenderer.YUKINA_SWORD_LEN
                 )
                 with(KunoichiRenderer) {
                     drawTwinClone(clone, cloneJoints, tr, snapshot.worldTime, spriteBank)
@@ -134,9 +134,9 @@ object ArenaRenderer {
                 rootX = snapshot.boss.x,
                 rootY = snapshot.boss.y,
                 facing = snapshot.boss.facing,
-                scale = 1.02f,
+                scale = KunoichiRenderer.YUKINA_SCALE,
                 pose = bossPose,
-                swordLength = 126f
+                swordLength = KunoichiRenderer.YUKINA_SWORD_LEN
             )
             with(KunoichiRenderer) {
                 drawKunoichiBoss(
@@ -435,12 +435,12 @@ object ArenaRenderer {
         // Contact shadows beneath Player, Boss & Phase 2 Twin Clone
         drawContactShadow(tr.toScreen(snapshot.player.x, 0f), tr.len(42f), snapshot.player.y)
         if (snapshot.boss.y < 380f) {
-            val bossShadowRadius = if (snapshot.bossType == BossType.WHITE_KUNOICHI) 44f else 54f
+            val bossShadowRadius = if (snapshot.bossType == BossType.WHITE_KUNOICHI) 36f else 54f
             drawContactShadow(tr.toScreen(snapshot.boss.x, 0f), tr.len(bossShadowRadius), snapshot.boss.y)
         }
         snapshot.twinClone?.let { clone ->
             if (clone.active) {
-                drawContactShadow(tr.toScreen(clone.x, 0f), tr.len(42f), clone.y)
+                drawContactShadow(tr.toScreen(clone.x, 0f), tr.len(36f), clone.y)
             }
         }
     }

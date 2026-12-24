@@ -34,9 +34,9 @@ object CrimsonRoninBoss : BossDefinition {
     override val title: String = "KIZIL RONİN"
     override val name: String = "KARAN"
     override val maxHp: Int = 1600
-    override val totalPhases: Int = 2
-    override val phase2HpThresholdRatio: Float = 0.50f
-    override val phase3HpThresholdRatio: Float? = null
+    override val totalPhases: Int = 3
+    override val phase2HpThresholdRatio: Float = 0.56f
+    override val phase3HpThresholdRatio: Float? = 0.18f
 
     const val ID_OVERHEAD_CLEAVE = "overhead_cleave"
     const val ID_TWIN_CROSS = "twin_cross"
@@ -228,37 +228,37 @@ object CrimsonRoninBoss : BossDefinition {
             id = ID_UNBLOCKABLE_THRUST,
             displayName = "Kızıl İnfaz",
             category = AttackCategory.UNBLOCKABLE,
-            recoverySec = 0.56f,
+            recoverySec = 0.48f,
             minPhase = 1,
-            weightPhase1 = 3.15f,
-            weightPhase2 = 3.75f
+            weightPhase1 = 4.20f,
+            weightPhase2 = 4.85f
         ),
         BossPattern(
             id = ID_SKY_LEAP_SLAM,
             displayName = "Gökyüzü Çöküşü",
             category = AttackCategory.JUMP_SHOCKWAVE,
-            recoverySec = 0.34f,
+            recoverySec = 0.30f,
             minPhase = 1,
-            weightPhase1 = 3.45f,
-            weightPhase2 = 4.05f
+            weightPhase1 = 4.45f,
+            weightPhase2 = 5.10f
         ),
         BossPattern(
             id = ID_ARCANE_BEAM,
             displayName = "Kızıl Işın",
             category = AttackCategory.CROUCH_BEAM,
-            recoverySec = 0.34f,
+            recoverySec = 0.30f,
             minPhase = 1,
-            weightPhase1 = 3.45f,
-            weightPhase2 = 4.05f
+            weightPhase1 = 4.45f,
+            weightPhase2 = 5.10f
         )
     )
 }
 
 /**
  * Boss 2: Beyaz Gölge — Yukina (Agile White-Clad Kunoichi with Crimson Waist Sash)
- * - Phase 1 (100% -> 66% HP): Nimble solo kunoichi blade flurry & Kanji lotus cleave
- * - Phase 2 (66% -> 33% HP): Splits into 2 flanking clones (left + right pincer attacks with rapid overlapping parries)
- * - Phase 3 (<= 33% HP): Splits into 100 clones in massive camera zoom-out for asynchronous flying kick storm -> 10s stagger!
+ * - Phase 1 (100% -> 60% HP): Nimble solo kunoichi blade flurry & Kanji lotus cleave
+ * - Phase 2 (60% -> 18% HP): Splits into 2 flanking clones (left + right pincer attacks with rapid overlapping parries)
+ * - Phase 3 (<= 18% HP — truly low HP): Splits into 100 clones for slower overhead leaps & frequent alternating side sprints -> 10s stagger!
  */
 object WhiteShadowKunoichiBoss : BossDefinition {
     override val id: String = "boss_2_white_kunoichi"
@@ -267,8 +267,8 @@ object WhiteShadowKunoichiBoss : BossDefinition {
     override val name: String = "YUKİNA"
     override val maxHp: Int = 1800
     override val totalPhases: Int = 3
-    override val phase2HpThresholdRatio: Float = 0.66f
-    override val phase3HpThresholdRatio: Float = 0.33f
+    override val phase2HpThresholdRatio: Float = 0.60f
+    override val phase3HpThresholdRatio: Float = 0.18f
 
     const val ID_SILK_TWIN_SLASH = "kunoichi_silk_twin"
     const val ID_CRIMSON_SASH_TRIPLE = "kunoichi_sash_triple"
@@ -478,18 +478,18 @@ object WhiteShadowKunoichiBoss : BossDefinition {
             id = ID_KUNOICHI_UNBLOCKABLE,
             displayName = "Kızıl Nilüfer İnfazı",
             category = AttackCategory.UNBLOCKABLE,
-            recoverySec = 0.44f,
+            recoverySec = 0.38f,
             minPhase = 1,
-            weightPhase1 = 2.0f,
+            weightPhase1 = 3.60f,
             weightPhase2 = 0f
         ),
         BossPattern(
             id = ID_KUNOICHI_MOON_LEAP,
             displayName = "Ay Sıçrayışı",
             category = AttackCategory.JUMP_SHOCKWAVE,
-            recoverySec = 0.30f,
+            recoverySec = 0.26f,
             minPhase = 1,
-            weightPhase1 = 1.75f,
+            weightPhase1 = 3.20f,
             weightPhase2 = 0f
         )
     )

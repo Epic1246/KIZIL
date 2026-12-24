@@ -63,11 +63,12 @@ internal object CharacterRenderer {
             else -> Color(0xFFFFF2C6).copy(alpha = 0.88f)
         }
 
-        // Dodge / Slow-Mo / Stylish ATTACK_3 Lunge afterimage ghosts
+        // Dodge / Slow-Mo / Stylish ATTACK_3 Lunge afterimage ghosts (NOT shown during knockdown stun!)
         val isStylishFinisher = player.action == PlayerAction.ATTACK_3 &&
             player.actionTimer >= player.actionDuration * 0.25f &&
             player.actionTimer <= player.actionDuration * 0.90f
-        if (player.iFramesTimer > 0f || player.action == PlayerAction.SLOWMO_COUNTER || isStylishFinisher) {
+        val showDodgeAfterimage = player.iFramesTimer > 0f && player.action != PlayerAction.KNOCKDOWN_STUN
+        if (showDodgeAfterimage || player.action == PlayerAction.SLOWMO_COUNTER || isStylishFinisher) {
             for (ghost in 1..2) {
                 val offsetWorldX = if (isStylishFinisher) {
                     -player.facing * 18f * ghost
@@ -164,7 +165,7 @@ internal object CharacterRenderer {
         // Hybrid Hand-Drawn 2D Anime Sprite Rig — consistent uniform scale across all strikes (no fire VFX / no size jumps)
         if (spriteBank != null && spriteBank.hasHeroRig) {
             val heroHeadBmp = when {
-                isHurt || player.action == PlayerAction.HURT || player.action == PlayerAction.DEAD ->
+                isHurt || player.action == PlayerAction.HURT || player.action == PlayerAction.KNOCKDOWN_STUN || player.action == PlayerAction.DEAD ->
                     spriteBank.heroHeadHurt ?: spriteBank.heroHeadIdle
                 player.action == PlayerAction.PARRY_STANCE || player.action == PlayerAction.PARRY_SUCCESS ->
                     spriteBank.heroHeadParry ?: spriteBank.heroHeadIdle
@@ -353,6 +354,30 @@ internal object CharacterRenderer {
                 radius = tr.len(44f),
                 center = mid
             )
+        }
+
+        // Brief knockdown-stun impact shock ring & orbiting gold stun sparks while downed on the stone terrace
+        if (player.action == PlayerAction.KNOCKDOWN_STUN) {
+            val kdT = (player.actionTimer / player.actionDuration.coerceAtLeast(0.01f)).coerceIn(0f, 1f)
+            if (kdT in 0.14f..0.72f) {
+                val sparkAlpha = sin(((kdT - 0.14f) / 0.58f) * PI.toFloat()).coerceIn(0f, 1f)
+                val haloY = pHead.y - tr.len(20f)
+                for (i in 0 until 3) {
+                    val ang = worldTime * 8.5f + i * (PI.toFloat() * 2f / 3f)
+                    val sx = pHead.x + cos(ang) * tr.len(20f)
+                    val sy = haloY + sin(ang) * tr.len(6.5f)
+                    drawCircle(
+                        color = SunsetGold.copy(alpha = 0.90f * sparkAlpha),
+                        radius = tr.len(3.4f),
+                        center = Offset(sx, sy)
+                    )
+                    drawCircle(
+                        color = Color.White.copy(alpha = 0.92f * sparkAlpha),
+                        radius = tr.len(1.5f),
+                        center = Offset(sx, sy)
+                    )
+                }
+            }
         }
     }
 

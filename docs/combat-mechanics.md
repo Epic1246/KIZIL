@@ -83,7 +83,11 @@ Oyuncu ekranın sol yarısına dokunduğunda blok girişimi tetiklenir. Önden b
 - **v1.13 (`-150ms / +150ms` — Toplam `300ms` Blok Penceresi):**
   - *Genişletilmiş Blok Penceresi (`CombatEngine`):* `PARRY_EARLY_WINDOW_SEC = 0.155f` (+150ms + 5ms yarım kare payı), `PARRY_LATE_GRACE_SEC = 0.150f` (-150ms geç tampon) ve hızlı 99-vuruş aktif penceresi `0.175f` (minimum telafi tabanı `0.115f`) olarak güncellendi; toplam zamanlama penceresi tam **`300ms`** oldu. Ana ekran kontrol göstergesi `SOL: BLOK (±150ms)` olarak güncellendi.
 - **v1.14 (`-125ms / +125ms` — Toplam `250ms` Blok Penceresi):**
-  - *Dengeli Blok Penceresi (`CombatEngine`):* `PARRY_EARLY_WINDOW_SEC = 0.130f` (+125ms + 5ms yarım kare payı), `PARRY_LATE_GRACE_SEC = 0.125f` (-125ms geç tampon), hızlı 99-vuruş aktif penceresi `0.150f` ve minimum telafi tabanı `0.095f` olarak ayarlandı; toplam zamanlama penceresi tam **`250ms`** oldu. Ana ekran göstergesi `SOL: BLOK (±125ms)` olarak güncellendi.
+  - *Dengeli Blok Penceresi (`CombatEngine`):* `PARRY_EARLY_WINDOW_SEC = 0.130f` (+125ms + 5ms yarım kare payı), `PARRY_LATE_GRACE_SEC = 0.125f` (-125ms geç tampon), hızlı 99-vuruş aktif penceresi `0.150f` ve minimum telafi tabanı `0.095f` olarak ayarlandı; toplam zamanlama penceresi tam **`250ms`** oldu. Ana ekran göstergesi `SOL: BLOK (±125ms)` oldu.
+- **v1.17 (`1.25s` Tam Blok Sersemlemesi, Yere Düşmeli Ağır Saldırı Stunu & Yukina Faz 2 Sağ/Sol Yön Dönüşü):**
+  - *`1.25s` Tam Blok Sersemlemesi:* `BOSS_FULL_PARRY_STAGGER_SEC = 1.25f` olarak güncellendi (`SLOWMO_COUNTER` sonrası Boss `1.25` saniye sersemler; 99-vuruş ve 100-beden sonu `10.0s` sersemleme aynen korunur).
+  - *Yere Düşmeli Kısa Stun (`PlayerAction.KNOCKDOWN_STUN`, `0.66s`):* Tüm boss ağır saldırıları (`UNBLOCKABLE_THRUST`, `SKY_LEAP_SLAM` inişi/şok dalgası, `ARCANE_BEAM`) artık `applyDamageToPlayer(..., knockdownStun = true)` ile kahramanı yere düşüp hızlıca kalkan kısa bir `KNOCKDOWN_STUN` durumuna (`0.66s` süre, `0.52s` kalkış koruma i-frames) sokar.
+  - *Yukina Faz 2'ye Özel Sol/Sağ Yön Dönüşü:* Yalnızca `BossType.WHITE_KUNOICHI && boss.phase == 2` iken `onDodgeSwipe` kahramanın yüzünü hareket yönüne çevirir ve `IDLE` bu yönü korur; diğer fazlarda/bosslarda genel yön kuralı değişmez.
 
 
 

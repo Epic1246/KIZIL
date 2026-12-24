@@ -30,6 +30,10 @@ import kotlin.math.sin
  */
 internal object KunoichiRenderer {
 
+    /** Sleek feminine combat scale — visibly smaller than the Hero (1.0f), uniform across all Yukina phases! */
+    const val YUKINA_SCALE = 0.88f
+    const val YUKINA_SWORD_LEN = 104f
+
     private val WhiteSilkBright = Color(0xFFFAFBFD)
     private val WhiteSilkMid = Color(0xFFE6EBF3)
     private val WhiteSilkShade = Color(0xFFB8C2D4)
@@ -56,7 +60,7 @@ internal object KunoichiRenderer {
 
         val hurtFlash = boss.hurtFlashTimer > 0f
         val phase2Or3 = boss.phase >= 2
-        val scale = 1.02f
+        val scale = YUKINA_SCALE
 
         val pPelvis = tr.toScreen(joints.pelvis)
         val pNeck = tr.toScreen(joints.neck)
@@ -92,7 +96,7 @@ internal object KunoichiRenderer {
                     facing = boss.facing,
                     scale = scale,
                     pose = slidePose,
-                    swordLength = 120f
+                    swordLength = YUKINA_SWORD_LEN
                 )
                 with(CharacterRenderer) {
                     drawGhostSilhouette(
@@ -131,7 +135,7 @@ internal object KunoichiRenderer {
                     bitmap = kfKujiin,
                     anchorScreen = tr.toScreen(boss.x, boss.y),
                     facing = boss.facing,
-                    heightPx = tr.len(232f),
+                    heightPx = tr.len(182f),
                     hurtFlash = hurtFlash
                 )
             }
@@ -269,7 +273,7 @@ internal object KunoichiRenderer {
                 joints = joints,
                 facing = clone.facing,
                 tr = tr,
-                scale = 1.00f,
+                scale = YUKINA_SCALE,
                 hurtFlash = clone.hurtFlashTimer > 0f,
                 alpha = 0.94f,
                 isClone = true,
@@ -282,7 +286,7 @@ internal object KunoichiRenderer {
                 facing = clone.facing,
                 tr = tr,
                 worldTime = worldTime,
-                scale = 1.00f,
+                scale = YUKINA_SCALE,
                 hurtFlash = clone.hurtFlashTimer > 0f,
                 alpha = 0.94f,
                 isClone = true,
@@ -392,16 +396,16 @@ internal object KunoichiRenderer {
                     rootX = boss.x + side * peelDist,
                     rootY = boss.y,
                     facing = boss.facing,
-                    scale = 1.02f,
+                    scale = YUKINA_SCALE,
                     pose = basePose,
-                    swordLength = 110f
+                    swordLength = YUKINA_SWORD_LEN
                 )
                 with(CharacterRenderer) {
                     drawGhostSilhouette(
                         joints = echoJoints,
                         tr = tr,
                         color = (if (side < 0f) ObiCrimsonBright else Color.White).copy(alpha = 0.38f * sealP * sealFade),
-                        scale = 1.02f
+                        scale = YUKINA_SCALE
                     )
                 }
             }
@@ -460,16 +464,16 @@ internal object KunoichiRenderer {
                         rootX = clone.x - dx * 0.12f * g,
                         rootY = max(0f, clone.y - 10f * g),
                         facing = clone.facing,
-                        scale = 1.0f,
+                        scale = YUKINA_SCALE,
                         pose = clonePose,
-                        swordLength = 110f
+                        swordLength = YUKINA_SWORD_LEN
                     )
                     with(CharacterRenderer) {
                         drawGhostSilhouette(
                             joints = gJoints,
                             tr = tr,
                             color = (if (g == 1) ObiCrimsonBright else Color.White).copy(alpha = 0.32f / g),
-                            scale = 1.0f
+                            scale = YUKINA_SCALE
                         )
                     }
                 }
@@ -556,9 +560,9 @@ internal object KunoichiRenderer {
             if (perchedSprite != null) {
                 val drawSize = tr.len(
                     when (slot.kickType) {
-                        FlyingKickType.OVERHEAD_DIVE -> 96f
-                        FlyingKickType.SIDE_HIGH_KICK -> 108f
-                        FlyingKickType.SIDE_LOW_SWEEP -> 106f
+                        FlyingKickType.OVERHEAD_DIVE -> 80f
+                        FlyingKickType.SIDE_HIGH_KICK -> 88f
+                        FlyingKickType.SIDE_LOW_SWEEP -> 86f
                     }
                 ).roundToInt().coerceAtLeast(12)
                 val half = drawSize / 2
@@ -692,9 +696,9 @@ internal object KunoichiRenderer {
                         rootX = clone.x + coilJitterX,
                         rootY = clone.y,
                         facing = clone.facing,
-                        scale = 1.02f,
+                        scale = YUKINA_SCALE,
                         pose = pose,
-                        swordLength = 110f
+                        swordLength = YUKINA_SWORD_LEN
                     )
                     drawFlyingKickCloneFigure(clone, joints, tr, worldTime, alpha = 1.0f, isDiving = false, spriteBank = spriteBank)
 
@@ -735,16 +739,35 @@ internal object KunoichiRenderer {
                             style = Stroke(width = 3f)
                         )
                     } else {
-                        // Ground sprint dust & stone-friction sparks kicking off her sprinting heels!
-                        val heelPt = tr.toScreen(clone.x - clone.facing * 26f, 4f)
-                        for (sp in 0..4) {
-                            val spBack = tr.len(20f + sp * 26f)
-                            val spRise = tr.len(10f + (sp % 3) * 14f)
+                        // Light billowing ninja sprint smoke puffs + crisp heel friction sparks!
+                        val heelPt = tr.toScreen(clone.x - clone.facing * 22f, 6f)
+                        for (sm in 0..3) {
+                            val smBack = tr.len(14f + sm * 24f)
+                            val smLift = tr.len(6f + sm * 8f + sin(worldTime * 18f + sm * 1.4f) * 3f)
+                            val smR = tr.len(10f + sm * 4.5f)
+                            val smAlpha = (0.34f - sm * 0.07f).coerceAtLeast(0.06f)
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(
+                                        Color(0xFFF4F6FA).copy(alpha = smAlpha),
+                                        Color(0xFFD5DCE8).copy(alpha = smAlpha * 0.45f),
+                                        Color.Transparent
+                                    ),
+                                    center = Offset(heelPt.x - clone.facing * smBack, heelPt.y - smLift),
+                                    radius = smR
+                                ),
+                                radius = smR,
+                                center = Offset(heelPt.x - clone.facing * smBack, heelPt.y - smLift)
+                            )
+                        }
+                        for (sp in 0..3) {
+                            val spBack = tr.len(18f + sp * 22f)
+                            val spRise = tr.len(8f + (sp % 3) * 12f)
                             drawLine(
                                 color = if (sp % 2 == 0) SunsetGold else Color.White.copy(alpha = 0.85f),
                                 start = heelPt,
                                 end = Offset(heelPt.x - clone.facing * spBack, heelPt.y - spRise),
-                                strokeWidth = max(2.0f, tr.len(3.4f)),
+                                strokeWidth = max(1.8f, tr.len(3.0f)),
                                 cap = StrokeCap.Round
                             )
                         }
@@ -775,16 +798,16 @@ internal object KunoichiRenderer {
                         rootX = clone.x - dirX * 26f,
                         rootY = max(0f, clone.y - dirY * 26f),
                         facing = clone.facing,
-                        scale = 1.02f,
+                        scale = YUKINA_SCALE,
                         pose = pose,
-                        swordLength = 110f
+                        swordLength = YUKINA_SWORD_LEN
                     )
                     with(CharacterRenderer) {
                         drawGhostSilhouette(
                             joints = echoJoints,
                             tr = tr,
                             color = (if (isOverhead) Color.White else SunsetGold).copy(alpha = 0.24f),
-                            scale = 1.02f
+                            scale = YUKINA_SCALE
                         )
                     }
 
@@ -792,9 +815,9 @@ internal object KunoichiRenderer {
                         rootX = clone.x,
                         rootY = clone.y,
                         facing = clone.facing,
-                        scale = 1.02f,
+                        scale = YUKINA_SCALE,
                         pose = pose,
-                        swordLength = 110f
+                        swordLength = YUKINA_SWORD_LEN
                     )
                     drawFlyingKickCloneFigure(clone, joints, tr, worldTime, alpha = 1.0f, isDiving = true, spriteBank = spriteBank)
                 }
@@ -808,9 +831,9 @@ internal object KunoichiRenderer {
                         rootX = clone.x,
                         rootY = clone.y,
                         facing = clone.facing,
-                        scale = 1.02f,
+                        scale = YUKINA_SCALE,
                         pose = pose,
-                        swordLength = 110f
+                        swordLength = YUKINA_SWORD_LEN
                     )
                     drawFlyingKickCloneFigure(clone, joints, tr, worldTime, alpha = alpha * 0.75f, isDiving = false, spriteBank = spriteBank)
 
@@ -1101,7 +1124,7 @@ internal object KunoichiRenderer {
                 joints = joints,
                 facing = clone.facing,
                 tr = tr,
-                scale = 1.02f,
+                scale = YUKINA_SCALE,
                 hurtFlash = false,
                 alpha = alpha,
                 isClone = false,
@@ -1114,7 +1137,7 @@ internal object KunoichiRenderer {
                 facing = clone.facing,
                 tr = tr,
                 worldTime = worldTime,
-                scale = 1.02f,
+                scale = YUKINA_SCALE,
                 hurtFlash = false,
                 alpha = alpha,
                 isClone = false,
@@ -1165,41 +1188,41 @@ internal object KunoichiRenderer {
         with(AnimeBoneDrawer) {
             // 1. Back Leg
             spriteBank.yukinaThigh?.let {
-                drawBoneSprite(it, pPelvis, pBKnee, facing, thicknessScale = 1.04f, overlapRatio = 0.16f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = backLimbDepthFilter)
+                drawBoneSprite(it, pPelvis, pBKnee, facing, thicknessScale = 0.98f, overlapRatio = 0.16f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = backLimbDepthFilter)
             }
             spriteBank.yukinaShin?.let {
-                drawBoneSprite(it, pBKnee, pBFoot, facing, thicknessScale = 1.04f, overlapRatio = 0.16f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = backLimbDepthFilter)
+                drawBoneSprite(it, pBKnee, pBFoot, facing, thicknessScale = 0.98f, overlapRatio = 0.16f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = backLimbDepthFilter)
             }
             // 2. Back Arm
             spriteBank.yukinaUpperArm?.let {
-                drawBoneSprite(it, pNeck, pBElbow, facing, thicknessScale = 1.02f, overlapRatio = 0.17f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = backLimbDepthFilter)
+                drawBoneSprite(it, pNeck, pBElbow, facing, thicknessScale = 0.96f, overlapRatio = 0.17f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = backLimbDepthFilter)
             }
             spriteBank.yukinaForearm?.let {
-                drawBoneSprite(it, pBElbow, pBHand, facing, thicknessScale = 1.02f, overlapRatio = 0.16f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = backLimbDepthFilter)
+                drawBoneSprite(it, pBElbow, pBHand, facing, thicknessScale = 0.96f, overlapRatio = 0.16f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = backLimbDepthFilter)
             }
-            // 3. Pearl-White Tunic + Vivid Crimson Obi Torso
+            // 3. Pearl-White Tunic + Vivid Crimson Obi Torso (slender feminine proportions)
             spriteBank.yukinaTorso?.let {
-                drawBoneSprite(it, pNeck, pPelvis, facing, thicknessScale = 1.18f, overlapRatio = 0.18f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = frontFilter)
+                drawBoneSprite(it, pNeck, pPelvis, facing, thicknessScale = 1.04f, overlapRatio = 0.18f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = frontFilter)
             }
             // 4. Front Leg
             spriteBank.yukinaThigh?.let {
-                drawBoneSprite(it, pPelvis, pFKnee, facing, thicknessScale = 1.06f, overlapRatio = 0.17f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = frontFilter)
+                drawBoneSprite(it, pPelvis, pFKnee, facing, thicknessScale = 1.00f, overlapRatio = 0.17f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = frontFilter)
             }
             spriteBank.yukinaShin?.let {
-                drawBoneSprite(it, pFKnee, pFFoot, facing, thicknessScale = 1.06f, overlapRatio = 0.16f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = frontFilter)
+                drawBoneSprite(it, pFKnee, pFFoot, facing, thicknessScale = 1.00f, overlapRatio = 0.16f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = frontFilter)
             }
-            // 5. Masked Kunoichi Head + Sweeping Obsidian High Ponytail (face centered on pHead)
+            // 5. Masked Kunoichi Head + Sweeping Obsidian High Ponytail (sized proportionally smaller than Hero!)
             headBmp?.let {
                 drawHeadSprite(
                     bitmap = it,
                     neckPos = pNeck,
                     headPos = pHead,
                     facing = facing,
-                    heightPx = tr.len(54f * scale),
+                    heightPx = tr.len(40f * scale),
                     alpha = alpha,
                     hurtFlash = hurtFlash,
                     colorFilterOverride = frontFilter,
-                    offsetYLocalPx = -tr.len(6f * scale)
+                    offsetYLocalPx = -tr.len(4f * scale)
                 )
             }
             // 6. Silver-White Ninjato Blade
@@ -1210,7 +1233,7 @@ internal object KunoichiRenderer {
                         a = pSwordHilt,
                         b = pSwordTip,
                         facing = facing,
-                        thicknessScale = 1.24f,
+                        thicknessScale = 1.15f,
                         overlapRatio = 0.12f,
                         horizontalBoneAxis = true,
                         handlePivotFrac = 0.30f,
@@ -1222,10 +1245,10 @@ internal object KunoichiRenderer {
             }
             // 7. Front Sword Arm
             spriteBank.yukinaUpperArm?.let {
-                drawBoneSprite(it, pNeck, pFElbow, facing, thicknessScale = 1.05f, overlapRatio = 0.17f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = frontFilter)
+                drawBoneSprite(it, pNeck, pFElbow, facing, thicknessScale = 0.98f, overlapRatio = 0.17f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = frontFilter)
             }
             spriteBank.yukinaForearm?.let {
-                drawBoneSprite(it, pFElbow, pFHand, facing, thicknessScale = 1.04f, overlapRatio = 0.16f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = frontFilter)
+                drawBoneSprite(it, pFElbow, pFHand, facing, thicknessScale = 0.98f, overlapRatio = 0.16f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = frontFilter)
             }
         }
     }

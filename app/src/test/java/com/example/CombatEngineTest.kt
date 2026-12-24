@@ -95,22 +95,22 @@ class CombatEngineTest {
         assertEquals(100, counterSnap.player.hp)
         assertEquals("Slow-mo counter must NOT deal damage at trigger", initialBossHp, counterSnap.boss.hp)
 
-        // Complete the full slow-mo counter animation -> STILL 0 damage, Boss now STAGGERED for 2.0s!
+        // Complete the full slow-mo counter animation -> STILL 0 damage, Boss now STAGGERED for 1.25s!
         advance(engine, CombatEngine.SLOWMO_COUNTER_DURATION_SEC + 0.12f)
         val staggeredSnap = engine.getSnapshot()
         assertEquals(PlayerAction.IDLE, staggeredSnap.player.action)
         assertEquals(BossAction.STAGGERED, staggeredSnap.boss.action)
-        assertEquals(2.0f, CombatEngine.BOSS_FULL_PARRY_STAGGER_SEC, 0.001f)
+        assertEquals(1.25f, CombatEngine.BOSS_FULL_PARRY_STAGGER_SEC, 0.001f)
         assertEquals(CombatEngine.BOSS_FULL_PARRY_STAGGER_SEC, staggeredSnap.boss.actionDuration, 0.001f)
         assertEquals("Slow-mo counter must deal ZERO automatic damage to Boss", initialBossHp, staggeredSnap.boss.hp)
         assertEquals(100, staggeredSnap.player.hp)
 
-        // Boss stays staggered for 2 seconds while player lands fast 2.50x punish slashes!
+        // Boss stays staggered for 1.25 seconds while player lands fast 2.50x punish slashes!
         advance(engine, 0.08f)
         engine.onAttackInput()
         advance(engine, 0.40f)
         assertTrue(
-            "Player should damage staggered Boss during the 2s stun window",
+            "Player should damage staggered Boss during the 1.25s stun window",
             engine.getSnapshot().boss.hp < initialBossHp
         )
         assertEquals(100, engine.getSnapshot().player.hp)
@@ -265,7 +265,10 @@ class CombatEngineTest {
     }
 
     @Test
-    fun `phase 2 low HP triggers terrifying 99-hit frenzy climax followed by 10s stagger`() {
+    fun `boss 1 has 3 phases and low HP triggers terrifying 99-hit frenzy climax followed by 10s stagger`() {
+        assertEquals(3, CrimsonRoninBoss.totalPhases)
+        assertEquals(0.18f, CrimsonRoninBoss.phase3HpThresholdRatio!!, 0.001f)
+
         val engine = CombatEngine()
         engine.selectAttackSpeedPreset(AttackSpeedPreset.VERY_FAST)
         engine.startNewBattle()
@@ -277,7 +280,7 @@ class CombatEngineTest {
             if (snap.boss.action == BossAction.FRENZY_99) {
                 frenzyObserved = true
                 assertEquals(99, snap.boss.frenzyTotalHits)
-                assertEquals(2, snap.boss.phase)
+                assertEquals(3, snap.boss.phase)
             }
             if (frenzyObserved &&
                 snap.boss.action == BossAction.STAGGERED &&
@@ -301,7 +304,7 @@ class CombatEngineTest {
             }
             engine.tick(1f / 60f)
         }
-        assertTrue("Boss should trigger 99-hit FRENZY_99 climax near death in Phase 2", frenzyObserved)
+        assertTrue("Boss 1 should trigger 99-hit FRENZY_99 Phase 3 climax at truly low HP", frenzyObserved)
         assertTrue("Boss 1 must stagger for 10 seconds after completing the 99-hit Frenzy", postFrenzy10sStaggerObserved)
     }
 
@@ -373,17 +376,18 @@ class CombatEngineTest {
             CrimsonRoninBoss.patterns.flatMap { it.hits }.all { it.damage == 10 }
         )
         assertTrue(
-            "Unblockable overhead execution Phase 1 windup should feel heavy (>= 0.85s)",
-            CombatEngine.unblockableWindupSec(1) >= 0.85f
+            "Unblockable overhead execution Phase 1 windup should be brisk yet readable (0.70s..0.82s)",
+            CombatEngine.unblockableWindupSec(1) in 0.70f..0.82f
         )
         assertTrue(
-            "Unblockable overhead execution should trigger frequently (weightPhase1 >= 3.0f)",
-            CrimsonRoninBoss.patterns.first { it.id == CrimsonRoninBoss.ID_UNBLOCKABLE_THRUST }.weightPhase1 >= 3.0f
+            "Unblockable overhead execution should trigger very frequently across bosses (weightPhase1 >= 4.0f)",
+            CrimsonRoninBoss.patterns.first { it.id == CrimsonRoninBoss.ID_UNBLOCKABLE_THRUST }.weightPhase1 >= 4.0f &&
+                WhiteShadowKunoichiBoss.patterns.first { it.id == WhiteShadowKunoichiBoss.ID_KUNOICHI_UNBLOCKABLE }.weightPhase1 >= 3.4f
         )
         assertTrue(
             "Sky Leap Slam and Arcane Beam should have heavily elevated Phase 1 selection weights",
-            CrimsonRoninBoss.patterns.first { it.id == CrimsonRoninBoss.ID_SKY_LEAP_SLAM }.weightPhase1 >= 3.4f &&
-                CrimsonRoninBoss.patterns.first { it.id == CrimsonRoninBoss.ID_ARCANE_BEAM }.weightPhase1 >= 3.4f
+            CrimsonRoninBoss.patterns.first { it.id == CrimsonRoninBoss.ID_SKY_LEAP_SLAM }.weightPhase1 >= 4.2f &&
+                CrimsonRoninBoss.patterns.first { it.id == CrimsonRoninBoss.ID_ARCANE_BEAM }.weightPhase1 >= 4.2f
         )
     }
 
@@ -418,11 +422,17 @@ class CombatEngineTest {
             CombatEngine.KUNOICHI_PHASE2_SPLIT_SEC >= 2.0f
         )
 
-        // Verify 100-slot storm formation has 64 overhead leaps + 36 ground sprints + 0 crouch attacks!
+        // Verify Yukina Phase 3 triggers only at truly low HP (<= 20%, NOT equal 33% third!)
+        assertTrue(
+            "Yukina Phase 3 must trigger at truly low HP (<= 0.20), was ${WhiteShadowKunoichiBoss.phase3HpThresholdRatio}",
+            WhiteShadowKunoichiBoss.phase3HpThresholdRatio <= 0.20f
+        )
+
+        // Verify 100-slot storm formation has 48 slower overhead leaps + 52 frequent side sprints + 0 crouch attacks!
         assertEquals(100, CombatEngine.CLONE_STORM_SLOTS.size)
         assertEquals(100, CombatEngine.CLONE_STORM_LAUNCH_ORDER.toSet().size)
-        assertEquals(64, CombatEngine.CLONE_STORM_SLOTS.count { it.kickType == FlyingKickType.OVERHEAD_DIVE })
-        assertEquals(36, CombatEngine.CLONE_STORM_SLOTS.count { it.kickType == FlyingKickType.SIDE_LOW_SWEEP })
+        assertEquals(48, CombatEngine.CLONE_STORM_SLOTS.count { it.kickType == FlyingKickType.OVERHEAD_DIVE })
+        assertEquals(52, CombatEngine.CLONE_STORM_SLOTS.count { it.kickType == FlyingKickType.SIDE_LOW_SWEEP })
         assertEquals(0, CombatEngine.CLONE_STORM_SLOTS.count { it.kickType == FlyingKickType.SIDE_HIGH_KICK })
 
         val engine = CombatEngine()
@@ -601,7 +611,7 @@ class CombatEngineTest {
         assertTrue("100-Body Storm overhead drops must occasionally drop 2 at once (max=$maxConcurrentOverhead)", maxConcurrentOverhead in 1..2)
         assertEquals("100-Body Storm side sprints must attack strictly ONE body at a time", 1, maxConcurrentSide)
         assertEquals("100-Body Storm side sprints must never overlap with another active attacker", 1, maxActiveWhenSidePresent)
-        assertTrue("100-Body Storm side sprints must have a visible coil wind-up (>= 0.30s)", minSideCoilTelegraph >= 0.30f)
+        assertTrue("100-Body Storm side sprints must have a visible coil wind-up (>= 0.26s)", minSideCoilTelegraph >= 0.26f)
         assertEquals(
             "100-Body Storm must ONLY use overhead leaps & ground side sprints (NO crouch high-kick)",
             setOf(FlyingKickType.OVERHEAD_DIVE, FlyingKickType.SIDE_LOW_SWEEP),
@@ -610,12 +620,12 @@ class CombatEngineTest {
         val overheadAvg = kickTotalDurations[FlyingKickType.OVERHEAD_DIVE]!!.average()
         val sideSprintAvg = kickTotalDurations[FlyingKickType.SIDE_LOW_SWEEP]!!.average()
         assertTrue(
-            "100-Body Storm overhead leaps (avg=${overheadAvg}s) must be smoothly trackable (0.42s..0.62s)",
-            overheadAvg in 0.42..0.62
+            "100-Body Storm overhead leaps (avg=${overheadAvg}s) must fall slower and smoothly trackable (0.64s..0.82s)",
+            overheadAvg in 0.64..0.82
         )
         assertTrue(
-            "100-Body Storm ground sprints (avg=${sideSprintAvg}s) must include coil wind-up + crisp dash (0.55s..0.75s)",
-            sideSprintAvg in 0.55..0.75
+            "100-Body Storm ground sprints (avg=${sideSprintAvg}s) must include crisp coil wind-up + brisk run (0.50s..0.68s)",
+            sideSprintAvg in 0.50..0.68
         )
         assertTrue("Boss 2 must stagger for 10 seconds after all 100 bodies finish", sawPostStorm10sStagger)
         assertTrue("Phase 2 must record multiple Real & Clone impacts", phase2ImpactEvents.size >= 4)
@@ -704,6 +714,98 @@ class CombatEngineTest {
             engine1.tick(1f / 60f)
         }
         assertTrue("Boss 1 99-strike frenzy must trigger and queue 15-damage strikes", verifiedFrenzy15Damage)
+    }
+
+    @Test
+    fun `yukina phase 1 crosses behind hero without sliding hero, phase 2 turns hero on left right dodge only, and heavy hits trigger knockdown stun`() {
+        // 1. Yukina Phase 1 cross-behind dash MUST NOT slide or push the player!
+        val engine = CombatEngine()
+        engine.startBattleForBoss(BossType.WHITE_KUNOICHI)
+        var verifiedCrossBehindWithoutMovingHero = false
+        for (frame in 0 until 600) {
+            val before = engine.getSnapshot()
+            if (before.boss.slideDashTimer > 0f && before.player.action == PlayerAction.IDLE) {
+                val playerXBefore = before.player.x
+                engine.tick(1f / 60f)
+                val after = engine.getSnapshot()
+                assertEquals(
+                    "Yukina Phase 1 crossing behind Hero must NEVER slide or push player.x",
+                    playerXBefore,
+                    after.player.x,
+                    0.01f
+                )
+                verifiedCrossBehindWithoutMovingHero = true
+                break
+            }
+            engine.tick(1f / 60f)
+        }
+        assertTrue("Must observe Yukina Phase 1 cross-behind dash without moving Hero", verifiedCrossBehindWithoutMovingHero)
+
+        // 2. General game rule (Boss 1): Left/Right dodge does NOT flip facing away from Boss!
+        val boss1Engine = CombatEngine()
+        boss1Engine.startBattleForBoss(BossType.CRIMSON_RONIN)
+        val initialFacingBoss1 = boss1Engine.getSnapshot().player.facing
+        boss1Engine.onDodgeSwipe(-initialFacingBoss1)
+        assertEquals(
+            "General game rule: dodging away from Boss 1 must NOT flip player facing",
+            initialFacingBoss1,
+            boss1Engine.getSnapshot().player.facing,
+            0.001f
+        )
+
+        // 3. Heavy boss attack MUST inflict KNOCKDOWN_STUN (not regular HURT) and recover cleanly!
+        var sawKnockdownStun = false
+        var recoveredFromKnockdown = false
+        for (frame in 0 until 2400) {
+            val snap = boss1Engine.getSnapshot()
+            if (snap.player.action == PlayerAction.KNOCKDOWN_STUN) {
+                sawKnockdownStun = true
+                assertEquals(CombatEngine.KNOCKDOWN_STUN_DURATION_SEC, snap.player.actionDuration, 0.001f)
+                // Advance past knockdown stun duration and confirm recovery to IDLE
+                advance(boss1Engine, CombatEngine.KNOCKDOWN_STUN_DURATION_SEC + 0.12f)
+                assertEquals(PlayerAction.IDLE, boss1Engine.getSnapshot().player.action)
+                recoveredFromKnockdown = true
+                break
+            }
+            // Parry normal sword hits so we stay alive until a heavy attack (Unblockable / SkyLeap / Beam) lands!
+            if (snap.pendingImpacts.isNotEmpty()) {
+                boss1Engine.onParryInput()
+            }
+            boss1Engine.tick(1f / 60f)
+        }
+        assertTrue("Heavy boss attacks must put Hero into KNOCKDOWN_STUN", sawKnockdownStun)
+        assertTrue("Hero must recover swiftly from KNOCKDOWN_STUN back to IDLE", recoveredFromKnockdown)
+
+        // 4. Yukina Phase 2 ONLY: Left/Right dodge turns Hero's facing direction and preserves it!
+        val yukinaEngine = CombatEngine()
+        yukinaEngine.startBattleForBoss(BossType.WHITE_KUNOICHI)
+        var verifiedPhase2DodgeTurn = false
+        for (frame in 0 until 12000) {
+            val snap = yukinaEngine.getSnapshot()
+            if (snap.boss.phase == 2 && snap.twinClone?.active == true && snap.boss.action != BossAction.PHASE_TRANSITION) {
+                if (snap.player.action == PlayerAction.IDLE) {
+                    yukinaEngine.onDodgeSwipe(-1f)
+                    assertEquals("Yukina Phase 2 left dodge must face Left (-1)", -1f, yukinaEngine.getSnapshot().player.facing, 0.001f)
+                    advance(yukinaEngine, CombatEngine.DODGE_DURATION_SEC + 0.05f)
+                    if (yukinaEngine.getSnapshot().player.action == PlayerAction.IDLE) {
+                        assertEquals("Yukina Phase 2 must preserve Left facing after dodge", -1f, yukinaEngine.getSnapshot().player.facing, 0.001f)
+                    }
+                    yukinaEngine.onDodgeSwipe(1f)
+                    assertEquals("Yukina Phase 2 right dodge must face Right (+1)", 1f, yukinaEngine.getSnapshot().player.facing, 0.001f)
+                    verifiedPhase2DodgeTurn = true
+                    break
+                }
+            }
+            when {
+                snap.pendingImpacts.isNotEmpty() -> yukinaEngine.onParryInput()
+                snap.boss.action == BossAction.UNBLOCKABLE_THRUST && snap.boss.dangerWarningAlpha > 0.2f -> yukinaEngine.onDodgeSwipe(-1f)
+                snap.shockwaves.isNotEmpty() && snap.player.y == 0f -> yukinaEngine.onJumpSwipe()
+                snap.player.action == PlayerAction.IDLE && (snap.boss.action == BossAction.STAGGERED || snap.boss.action == BossAction.IDLE || snap.boss.action == BossAction.APPROACH) ->
+                    yukinaEngine.onAttackInput()
+            }
+            yukinaEngine.tick(1f / 60f)
+        }
+        assertTrue("Yukina Phase 2 must turn Hero's facing direction on Left/Right swipe", verifiedPhase2DodgeTurn)
     }
 }
 
