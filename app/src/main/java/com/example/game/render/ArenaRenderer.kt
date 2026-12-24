@@ -11,21 +11,28 @@ import com.example.game.model.*
 import com.example.ui.theme.*
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 object ArenaRenderer {
 
+    private const val ON_TWOS_FPS = 16f
+
+    private fun quantizeOnTwos(t: Float): Float = floor(t * ON_TWOS_FPS) / ON_TWOS_FPS
+
     fun DrawScope.renderArena(
         snapshot: CombatSnapshot,
-        backdropBitmap: ImageBitmap?
+        backdropBitmap: ImageBitmap?,
+        spriteBank: AnimeSpriteBank? = null
     ) {
         val tr = WorldTransform(size.width, size.height, snapshot.camera)
 
-        // 1. Sunny Daytime Backdrop (same mountain/torii artwork transformed to bright daylight + god rays + Frenzy 99 terror storm)
-        drawDaylightBackdrop(snapshot, backdropBitmap, tr)
+        // 1. Hand-Painted Multi-Layer Parallax Anime Backdrop (or safe fallback to daylight bitmap)
+        drawDaylightBackdrop(snapshot, backdropBitmap, spriteBank, tr)
 
         // 2. Ambient Rising Sunlit Motes / Embers (behind fighters)
         drawParticles(snapshot.ambientEmbers, tr, alphaScale = 0.72f)
@@ -46,7 +53,7 @@ object ArenaRenderer {
             (snapshot.boss.action == BossAction.CLONE_STORM_100 || snapshot.flyingKickClones.isNotEmpty())
         ) {
             with(KunoichiRenderer) {
-                drawCloneStorm100(snapshot, tr)
+                drawCloneStorm100(snapshot, tr, spriteBank)
             }
         }
 
@@ -76,9 +83,15 @@ object ArenaRenderer {
         snapshot.twinClone?.let { clone ->
             val showClone = clone.active && (!isKunoichiPhase2Split || phase2SplitT >= 0.34f)
             if (showClone) {
+                val cloneRenderState = if (clone.attacking) {
+                    clone.copy(hitSubTimer = quantizeOnTwos(clone.hitSubTimer))
+                } else {
+                    clone
+                }
+                val cloneWorldTime = if (clone.attacking) quantizeOnTwos(snapshot.worldTime) else snapshot.worldTime
                 val clonePose = StickmanRig.computeTwinClonePose(
-                    clone = clone,
-                    worldTime = snapshot.worldTime,
+                    clone = cloneRenderState,
+                    worldTime = cloneWorldTime,
                     preset = snapshot.attackSpeedPreset,
                     isPhase2Split = isKunoichiPhase2Split,
                     splitProgress = phase2SplitT
@@ -92,15 +105,27 @@ object ArenaRenderer {
                     swordLength = 122f
                 )
                 with(KunoichiRenderer) {
-                    drawTwinClone(clone, cloneJoints, tr, snapshot.worldTime)
+                    drawTwinClone(clone, cloneJoints, tr, snapshot.worldTime, spriteBank)
                 }
             }
         }
 
         // 7b. Active Boss Rig (Boss 1: Kızıl Ronin Karan / Boss 2: Beyaz Gölge Yukina)
+        // Anime "On Twos" (16 FPS) pose quantization strictly during sword & execution strikes
+        val bossAttackQuantized = snapshot.boss.action == BossAction.SWORD_COMBO ||
+            snapshot.boss.action == BossAction.UNBLOCKABLE_THRUST
+        val bossRenderState = if (bossAttackQuantized) {
+            snapshot.boss.copy(
+                actionTimer = quantizeOnTwos(snapshot.boss.actionTimer),
+                hitSubTimer = quantizeOnTwos(snapshot.boss.hitSubTimer)
+            )
+        } else {
+            snapshot.boss
+        }
+        val bossPoseWorldTime = if (bossAttackQuantized) quantizeOnTwos(snapshot.worldTime) else snapshot.worldTime
         val bossPose = StickmanRig.computeBossPose(
-            boss = snapshot.boss,
-            worldTime = snapshot.worldTime,
+            boss = bossRenderState,
+            worldTime = bossPoseWorldTime,
             preset = snapshot.attackSpeedPreset,
             bossType = snapshot.bossType
         )
@@ -114,7 +139,14 @@ object ArenaRenderer {
                 swordLength = 126f
             )
             with(KunoichiRenderer) {
-                drawKunoichiBoss(snapshot.boss, kunoichiJoints, tr, snapshot.worldTime)
+                drawKunoichiBoss(
+                    boss = snapshot.boss,
+                    joints = kunoichiJoints,
+                    tr = tr,
+                    worldTime = snapshot.worldTime,
+                    spriteBank = spriteBank,
+                    phase2SplitT = phase2SplitT
+                )
             }
         } else {
             val bossJoints = StickmanRig.buildSkeleton(
@@ -126,12 +158,22 @@ object ArenaRenderer {
                 swordLength = 152f
             )
             with(CharacterRenderer) {
-                drawBossCharacter(snapshot.boss, bossJoints, tr, snapshot.worldTime)
+                drawBossCharacter(snapshot.boss, bossJoints, tr, snapshot.worldTime, spriteBank)
             }
         }
 
-        // 8. Hero Detailed Ronin Samurai Rig (+ Dodge / SlowMo afterimages)
-        val heroPose = StickmanRig.computePlayerPose(snapshot.player, snapshot.worldTime)
+        // 8. Hero Detailed Ronin Samurai Rig (+ Dodge / SlowMo afterimages + Anime On Twos strikes)
+        val heroAttackQuantized = snapshot.player.action == PlayerAction.ATTACK_1 ||
+            snapshot.player.action == PlayerAction.ATTACK_2 ||
+            snapshot.player.action == PlayerAction.ATTACK_3 ||
+            snapshot.player.action == PlayerAction.AIR_SLASH
+        val playerRenderState = if (heroAttackQuantized) {
+            snapshot.player.copy(actionTimer = quantizeOnTwos(snapshot.player.actionTimer))
+        } else {
+            snapshot.player
+        }
+        val heroPoseWorldTime = if (heroAttackQuantized) quantizeOnTwos(snapshot.worldTime) else snapshot.worldTime
+        val heroPose = StickmanRig.computePlayerPose(playerRenderState, heroPoseWorldTime)
         val heroJoints = StickmanRig.buildSkeleton(
             rootX = snapshot.player.x,
             rootY = snapshot.player.y,
@@ -141,7 +183,7 @@ object ArenaRenderer {
             swordLength = 114f
         )
         with(CharacterRenderer) {
-            drawHeroCharacter(snapshot.player, heroJoints, tr, snapshot.worldTime)
+            drawHeroCharacter(snapshot.player, heroJoints, tr, snapshot.worldTime, spriteBank)
         }
 
         // 9. Ground Shockwaves (Sky-Leap Slam)
@@ -163,7 +205,7 @@ object ArenaRenderer {
         // 13. Combat Sparks, Blood Spray & Dust Particles (foreground)
         drawParticles(snapshot.particles, tr, alphaScale = 1f)
 
-        // 14. Full-Screen Cinematic Flashes, Damage Vignette & Subtle Zone Feedback
+        // 14. Full-Screen Cinematic Flashes, 2-Frame B&W Anime Impact Frame, Damage Vignette & Zone Feedback
         drawScreenOverlays(snapshot)
     }
 
@@ -185,9 +227,50 @@ object ArenaRenderer {
     private fun DrawScope.drawDaylightBackdrop(
         snapshot: CombatSnapshot,
         backdropBitmap: ImageBitmap?,
+        spriteBank: AnimeSpriteBank?,
         tr: WorldTransform
     ) {
-        if (backdropBitmap != null) {
+        if (spriteBank != null && spriteBank.hasParallaxBackdrop) {
+            val camX = snapshot.camera.x
+            val padX = (size.width * 0.14f).roundToInt()
+            val padY = (size.height * 0.06f).roundToInt()
+            val dstW = size.width.roundToInt() + padX * 2
+            val dstH = size.height.roundToInt() + padY * 2
+
+            // Layer 1: Hand-painted Makoto Shinkai / Ufotable sunlit sky & anime clouds
+            val skyShift = (-camX * 0.03f).roundToInt().coerceIn(-padX, padX)
+            spriteBank.bgSky?.let { sky ->
+                drawImage(
+                    image = sky,
+                    dstOffset = IntOffset(-padX + skyShift, -padY),
+                    dstSize = IntSize(dstW, dstH),
+                    filterQuality = FilterQuality.Medium
+                )
+            }
+
+            // Layer 2: Transparent distant Japanese mountains & misty pines (slow parallax cam.x * 0.12f)
+            val mtnShift = (-camX * 0.12f).roundToInt().coerceIn(-padX, padX)
+            spriteBank.bgMountains?.let { mountains ->
+                drawImage(
+                    image = mountains,
+                    dstOffset = IntOffset(-padX + mtnShift, -padY),
+                    dstSize = IntSize(dstW, dstH),
+                    filterQuality = FilterQuality.Medium
+                )
+            }
+
+            // Layer 3: Transparent vermilion Torii gate, stone lanterns & cherry blossom branches (cam.x * 0.30f)
+            val toriiPadX = (size.width * 0.22f).roundToInt()
+            val toriiShift = (-camX * 0.30f).roundToInt().coerceIn(-toriiPadX, toriiPadX)
+            spriteBank.bgToriiMid?.let { torii ->
+                drawImage(
+                    image = torii,
+                    dstOffset = IntOffset(-toriiPadX + toriiShift, -padY),
+                    dstSize = IntSize(size.width.roundToInt() + toriiPadX * 2, dstH),
+                    filterQuality = FilterQuality.Medium
+                )
+            }
+        } else if (backdropBitmap != null) {
             val parallaxX = (-snapshot.camera.x * 0.14f).toInt()
             val padX = (size.width * 0.08f).toInt()
             val padY = (size.height * 0.06f).toInt()
@@ -197,6 +280,17 @@ object ArenaRenderer {
                 dstSize = IntSize(size.width.toInt() + padX * 2, size.height.toInt() + padY * 2),
                 colorFilter = sunnyDaylightFilter
             )
+            // Crisp sunny azure sky wash so fallback also reads as a bright sunny day
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colorStops = arrayOf(
+                        0.0f to Color(0xFF2FA4F8).copy(alpha = 0.42f),
+                        0.34f to Color(0xFF7FD2FF).copy(alpha = 0.28f),
+                        0.66f to Color(0xFFFFF8DF).copy(alpha = 0.22f),
+                        1.0f to Color(0xFFFFF3CE).copy(alpha = 0.10f)
+                    )
+                )
+            )
         } else {
             drawRect(
                 brush = Brush.verticalGradient(
@@ -204,18 +298,6 @@ object ArenaRenderer {
                 )
             )
         }
-
-        // Crisp sunny azure sky wash so the scene unmistakably reads as a bright sunny day
-        drawRect(
-            brush = Brush.verticalGradient(
-                colorStops = arrayOf(
-                    0.0f to Color(0xFF2FA4F8).copy(alpha = 0.42f),
-                    0.34f to Color(0xFF7FD2FF).copy(alpha = 0.28f),
-                    0.66f to Color(0xFFFFF8DF).copy(alpha = 0.22f),
-                    1.0f to Color(0xFFFFF3CE).copy(alpha = 0.10f)
-                )
-            )
-        )
 
         // Bright high daytime sun + radiant white-gold glow
         val sunCenter = Offset(size.width * 0.50f - snapshot.camera.x * 0.08f, size.height * 0.21f)
@@ -843,6 +925,29 @@ object ArenaRenderer {
     }
 
     private fun DrawScope.drawScreenOverlays(snapshot: CombatSnapshot) {
+        // 2-Frame (~0.032s) High-Contrast Black-and-White Anime Impact Frame (Sakuga Hitstop Flash)
+        val freshParryFlash = snapshot.parryFlashes.firstOrNull {
+            it.scale >= 1.05f && (it.maxLife - it.life) in 0f..0.022f
+        }
+        val impactFrameElapsed: Float? = when {
+            freshParryFlash != null -> (freshParryFlash.maxLife - freshParryFlash.life) / 0.45f
+            snapshot.playerDamageVignette in 0.77f..0.85f -> (0.85f - snapshot.playerDamageVignette) / 2.4f
+            snapshot.playerDamageVignette >= 0.92f -> (1.0f - snapshot.playerDamageVignette) / 2.4f
+            snapshot.boss.hurtFlashTimer >= 0.185f &&
+                (snapshot.player.action == PlayerAction.ATTACK_3 || snapshot.player.action == PlayerAction.SLOWMO_COUNTER) -> 0.008f
+            else -> null
+        }
+        if (impactFrameElapsed != null && impactFrameElapsed in 0f..0.032f) {
+            drawAnimeImpactFrame(
+                elapsedSec = impactFrameElapsed,
+                worldTime = snapshot.worldTime,
+                impactCenter = freshParryFlash?.let {
+                    val tr = WorldTransform(size.width, size.height, snapshot.camera)
+                    tr.toScreen(it.x, it.y)
+                } ?: Offset(size.width * 0.5f, size.height * 0.48f)
+            )
+        }
+
         // Subtle crisp metallic parry gleam wash (keeps localized parry flash prominent)
         if (snapshot.parryFlashAlpha > 0.01f) {
             drawRect(color = Color(0xFFFFF8E6).copy(alpha = snapshot.parryFlashAlpha * 0.13f))
@@ -881,5 +986,54 @@ object ArenaRenderer {
                 size = Size(size.width * 0.25f, size.height)
             )
         }
+    }
+
+    /**
+     * Authentic 2-frame (~0.032s) hand-drawn Japanese anime B&W Impact Frame:
+     * Frame 1 (0..16ms): Stark white wash + razor-sharp black sumi-e radial speedlines.
+     * Frame 2 (16..32ms): Inverted high-contrast ink-black flash + blinding white radial streaks.
+     */
+    private fun DrawScope.drawAnimeImpactFrame(
+        elapsedSec: Float,
+        worldTime: Float,
+        impactCenter: Offset
+    ) {
+        val isFrame1 = elapsedSec < 0.016f
+        val washColor = if (isFrame1) Color.White.copy(alpha = 0.56f) else Color(0xFF09090D).copy(alpha = 0.48f)
+        val lineColor = if (isFrame1) Color(0xFF0A0A0F).copy(alpha = 0.90f) else Color.White.copy(alpha = 0.92f)
+        val accentRingColor = if (isFrame1) Color(0xFF0A0A0F).copy(alpha = 0.85f) else Color.White.copy(alpha = 0.88f)
+
+        drawRect(color = washColor)
+
+        val outerR = hypot(size.width, size.height) * 0.85f
+        val innerR = min(size.width, size.height) * (if (isFrame1) 0.16f else 0.22f)
+        val rayCount = 32
+        for (i in 0 until rayCount) {
+            val ang = (i.toFloat() / rayCount) * (PI * 2.0) + worldTime * 1.3 + (if (isFrame1) 0.0 else 0.09)
+            val jitter = 0.78f + 0.44f * sin(i * 4.3f + worldTime * 19f)
+            val start = Offset(
+                impactCenter.x + (cos(ang) * innerR * jitter).toFloat(),
+                impactCenter.y + (sin(ang) * innerR * jitter).toFloat()
+            )
+            val end = Offset(
+                impactCenter.x + (cos(ang) * outerR).toFloat(),
+                impactCenter.y + (sin(ang) * outerR).toFloat()
+            )
+            drawLine(
+                color = lineColor,
+                start = start,
+                end = end,
+                strokeWidth = if (i % 3 == 0) 6.5f else if (i % 2 == 0) 3.6f else 2.0f,
+                cap = StrokeCap.Butt
+            )
+        }
+
+        // Sharp concentric ink shock ring framing the clash point
+        drawCircle(
+            color = accentRingColor,
+            radius = innerR * 0.85f,
+            center = impactCenter,
+            style = Stroke(width = if (isFrame1) 6.0f else 4.2f)
+        )
     }
 }

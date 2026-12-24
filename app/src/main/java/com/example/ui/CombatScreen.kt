@@ -48,6 +48,7 @@ import com.example.game.model.BossAction
 import com.example.game.model.BossType
 import com.example.game.model.CombatSnapshot
 import com.example.game.model.ScreenMode
+import com.example.game.render.AnimeSpriteBank
 import com.example.game.render.ArenaRenderer.renderArena
 import com.example.ui.theme.*
 import kotlinx.coroutines.Dispatchers
@@ -69,6 +70,14 @@ fun CombatScreen(
             runCatching {
                 BitmapFactory.decodeResource(context.resources, R.drawable.img_sunset_arena_bg_1798035507454)
                     ?.asImageBitmap()
+            }.getOrNull()
+        }
+    }
+
+    val spriteBank: AnimeSpriteBank? by produceState<AnimeSpriteBank?>(initialValue = null, key1 = context) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                AnimeSpriteBank.loadFromResources(context.resources)
             }.getOrNull()
         }
     }
@@ -117,7 +126,11 @@ fun CombatScreen(
                     onSwipeRight = { viewModel.onDodgeRight() }
                 )
         ) {
-            renderArena(snapshot = snapshot, backdropBitmap = backdropBitmap)
+            renderArena(
+                snapshot = snapshot,
+                backdropBitmap = backdropBitmap,
+                spriteBank = spriteBank
+            )
         }
 
         // 2. Floating World-Space Callouts + Compact Overhead Boss Combo Box (1/3) + 3s Stagger Bar

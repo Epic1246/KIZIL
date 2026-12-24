@@ -4,18 +4,23 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import com.example.game.model.*
 import com.example.ui.theme.*
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
@@ -42,7 +47,9 @@ internal object KunoichiRenderer {
         boss: BossState,
         joints: SkeletonJoints,
         tr: WorldTransform,
-        worldTime: Float
+        worldTime: Float,
+        spriteBank: AnimeSpriteBank? = null,
+        phase2SplitT: Float = 1f
     ) {
         // During the 100-clone storm once Yukina leaps high off-screen, only the clones & telegraphs draw
         if (boss.action == BossAction.CLONE_STORM_100 && boss.y > 420f) return
@@ -89,22 +96,55 @@ internal object KunoichiRenderer {
             )
         }
 
-        drawKunoichiBody(
-            joints = joints,
-            facing = boss.facing,
-            tr = tr,
-            worldTime = worldTime,
-            scale = scale,
-            hurtFlash = hurtFlash,
-            alpha = 1f,
-            isClone = false,
-            swordEdgeColor = when {
-                boss.action == BossAction.UNBLOCKABLE_THRUST -> UnblockableRed
-                phase2Or3 -> Color(0xFFFFE5EC)
-                else -> Color(0xFFF2F7FF)
-            },
-            swordAccentGlow = if (phase2Or3) ObiCrimsonBright else Color(0xFF9AC2FF)
-        )
+        val isPhase2Stage1Kujiin = boss.action == BossAction.PHASE_TRANSITION &&
+            boss.phase == 2 &&
+            phase2SplitT < 0.34f
+        val kfKujiin = spriteBank?.yukinaKfKujiin
+
+        if (isPhase2Stage1Kujiin && kfKujiin != null) {
+            with(AnimeBoneDrawer) {
+                drawKeyframeSprite(
+                    bitmap = kfKujiin,
+                    anchorScreen = tr.toScreen(boss.x, boss.y),
+                    facing = boss.facing,
+                    heightPx = tr.len(232f),
+                    hurtFlash = hurtFlash
+                )
+            }
+        } else if (spriteBank != null && spriteBank.hasYukinaRig) {
+            val aggressiveFace = boss.action == BossAction.SWORD_COMBO ||
+                boss.action == BossAction.UNBLOCKABLE_THRUST ||
+                boss.action == BossAction.CLONE_STORM_100
+            drawAnimeKunoichiRig(
+                spriteBank = spriteBank,
+                joints = joints,
+                facing = boss.facing,
+                tr = tr,
+                scale = scale,
+                hurtFlash = hurtFlash,
+                alpha = 1f,
+                isClone = false,
+                aggressiveFace = aggressiveFace,
+                drawWeapon = true
+            )
+        } else {
+            drawKunoichiBody(
+                joints = joints,
+                facing = boss.facing,
+                tr = tr,
+                worldTime = worldTime,
+                scale = scale,
+                hurtFlash = hurtFlash,
+                alpha = 1f,
+                isClone = false,
+                swordEdgeColor = when {
+                    boss.action == BossAction.UNBLOCKABLE_THRUST -> UnblockableRed
+                    phase2Or3 -> Color(0xFFFFE5EC)
+                    else -> Color(0xFFF2F7FF)
+                },
+                swordAccentGlow = if (phase2Or3) ObiCrimsonBright else Color(0xFF9AC2FF)
+            )
+        }
 
         // Blade-tip parry telegraph glint star
         if (boss.telegraphGlintAlpha > 0.05f) {
@@ -163,7 +203,8 @@ internal object KunoichiRenderer {
         clone: TwinCloneState,
         joints: SkeletonJoints,
         tr: WorldTransform,
-        worldTime: Float
+        worldTime: Float,
+        spriteBank: AnimeSpriteBank? = null
     ) {
         if (!clone.active) return
 
@@ -198,18 +239,33 @@ internal object KunoichiRenderer {
             )
         }
 
-        drawKunoichiBody(
-            joints = joints,
-            facing = clone.facing,
-            tr = tr,
-            worldTime = worldTime,
-            scale = 1.00f,
-            hurtFlash = clone.hurtFlashTimer > 0f,
-            alpha = 0.94f,
-            isClone = true,
-            swordEdgeColor = Color(0xFFFFD8E2),
-            swordAccentGlow = ObiCrimsonBright
-        )
+        if (spriteBank != null && spriteBank.hasYukinaRig) {
+            drawAnimeKunoichiRig(
+                spriteBank = spriteBank,
+                joints = joints,
+                facing = clone.facing,
+                tr = tr,
+                scale = 1.00f,
+                hurtFlash = clone.hurtFlashTimer > 0f,
+                alpha = 0.94f,
+                isClone = true,
+                aggressiveFace = clone.attacking,
+                drawWeapon = true
+            )
+        } else {
+            drawKunoichiBody(
+                joints = joints,
+                facing = clone.facing,
+                tr = tr,
+                worldTime = worldTime,
+                scale = 1.00f,
+                hurtFlash = clone.hurtFlashTimer > 0f,
+                alpha = 0.94f,
+                isClone = true,
+                swordEdgeColor = Color(0xFFFFD8E2),
+                swordAccentGlow = ObiCrimsonBright
+            )
+        }
 
         // Blade-tip telegraph glint star on the Twin Clone so player can read overlapping L/R parries
         if (clone.telegraphGlintAlpha > 0.05f) {
@@ -457,28 +513,54 @@ internal object KunoichiRenderer {
      */
     fun DrawScope.drawCloneStorm100(
         snapshot: CombatSnapshot,
-        tr: WorldTransform
+        tr: WorldTransform,
+        spriteBank: AnimeSpriteBank? = null
     ) {
         val worldTime = snapshot.worldTime
         val spawnedCount = snapshot.cloneStormSpawnedCount
         val slots = com.example.game.engine.CombatEngine.CLONE_STORM_SLOTS
         val ranks = com.example.game.engine.CombatEngine.CLONE_STORM_LAUNCH_RANK
+        val perchedSprite = spriteBank?.yukinaKfKujiin
 
-        // 1. ALL remaining unlaunched clones out of 100 — SOLID, aesthetic sculpted miniature kunoichi!
+        // 1. ALL remaining unlaunched clones out of 100 — lightweight single-bitmap anime sprite (zero frame drops!)
         for (slotIdx in slots.indices) {
             if (ranks[slotIdx] < spawnedCount) continue
             val slot = slots[slotIdx]
             val bob = sin(worldTime * 3.8f + slotIdx * 0.67f) * 4.2f
             val pos = tr.toScreen(slot.x, slot.y + bob)
             val facing = if (slot.x < snapshot.player.x) 1f else -1f
-            drawAestheticPerchedClone(
-                pos = pos,
-                facing = facing,
-                kickType = slot.kickType,
-                slotIdx = slotIdx,
-                tr = tr,
-                worldTime = worldTime
-            )
+            if (perchedSprite != null) {
+                val drawSize = tr.len(
+                    when (slot.kickType) {
+                        FlyingKickType.OVERHEAD_DIVE -> 56f
+                        FlyingKickType.SIDE_HIGH_KICK -> 62f
+                        FlyingKickType.SIDE_LOW_SWEEP -> 60f
+                    }
+                ).roundToInt().coerceAtLeast(8)
+                val half = drawSize / 2
+                withTransform({
+                    translate(pos.x, pos.y)
+                    if (facing < 0f) {
+                        scale(scaleX = -1f, scaleY = 1f, pivot = Offset.Zero)
+                    }
+                }) {
+                    drawImage(
+                        image = perchedSprite,
+                        dstOffset = IntOffset(-half, -half),
+                        dstSize = IntSize(drawSize, drawSize),
+                        filterQuality = FilterQuality.Low
+                    )
+                }
+            } else {
+                drawAestheticPerchedClone(
+                    pos = pos,
+                    facing = facing,
+                    kickType = slot.kickType,
+                    slotIdx = slotIdx,
+                    tr = tr,
+                    worldTime = worldTime
+                )
+            }
         }
 
         // 2. Active sequential attacking Yukina body (+ brief landing/vanish dust puff)
@@ -566,7 +648,7 @@ internal object KunoichiRenderer {
                         pose = pose,
                         swordLength = 110f
                     )
-                    drawFlyingKickCloneFigure(clone, joints, tr, worldTime, alpha = 1.0f, isDiving = false)
+                    drawFlyingKickCloneFigure(clone, joints, tr, worldTime, alpha = 1.0f, isDiving = false, spriteBank = spriteBank)
 
                     with(CharacterRenderer) {
                         drawGlintStar(
@@ -666,7 +748,7 @@ internal object KunoichiRenderer {
                         pose = pose,
                         swordLength = 110f
                     )
-                    drawFlyingKickCloneFigure(clone, joints, tr, worldTime, alpha = 1.0f, isDiving = true)
+                    drawFlyingKickCloneFigure(clone, joints, tr, worldTime, alpha = 1.0f, isDiving = true, spriteBank = spriteBank)
                 }
 
                 FlyingKickPhase.RECOVERY -> {
@@ -682,7 +764,7 @@ internal object KunoichiRenderer {
                         pose = pose,
                         swordLength = 110f
                     )
-                    drawFlyingKickCloneFigure(clone, joints, tr, worldTime, alpha = alpha * 0.75f, isDiving = false)
+                    drawFlyingKickCloneFigure(clone, joints, tr, worldTime, alpha = alpha * 0.75f, isDiving = false, spriteBank = spriteBank)
 
                     val poofR = tr.len(24f + recP * 48f)
                     drawCircle(
@@ -931,7 +1013,8 @@ internal object KunoichiRenderer {
         tr: WorldTransform,
         worldTime: Float,
         alpha: Float,
-        isDiving: Boolean
+        isDiving: Boolean,
+        spriteBank: AnimeSpriteBank? = null
     ) {
         val isOverhead = clone.kickType == FlyingKickType.OVERHEAD_DIVE
         val wave = sin(worldTime * 22f + clone.index)
@@ -963,20 +1046,140 @@ internal object KunoichiRenderer {
             )
         }
 
-        // Exact same full-scale real Yukina body + drawn silver-white Ninjato blade!
-        drawKunoichiBody(
-            joints = joints,
-            facing = clone.facing,
-            tr = tr,
-            worldTime = worldTime,
-            scale = 1.02f,
-            hurtFlash = false,
-            alpha = alpha,
-            isClone = false,
-            swordEdgeColor = Color(0xFFFFE5EC),
-            swordAccentGlow = ObiCrimsonBright,
-            drawWeapon = true
-        )
+        // Exact same full-scale real Yukina anime body + drawn silver-white Ninjato blade!
+        if (spriteBank != null && spriteBank.hasYukinaRig) {
+            drawAnimeKunoichiRig(
+                spriteBank = spriteBank,
+                joints = joints,
+                facing = clone.facing,
+                tr = tr,
+                scale = 1.02f,
+                hurtFlash = false,
+                alpha = alpha,
+                isClone = false,
+                aggressiveFace = isDiving,
+                drawWeapon = true
+            )
+        } else {
+            drawKunoichiBody(
+                joints = joints,
+                facing = clone.facing,
+                tr = tr,
+                worldTime = worldTime,
+                scale = 1.02f,
+                hurtFlash = false,
+                alpha = alpha,
+                isClone = false,
+                swordEdgeColor = Color(0xFFFFE5EC),
+                swordAccentGlow = ObiCrimsonBright,
+                drawWeapon = true
+            )
+        }
+    }
+
+    /**
+     * Hand-drawn 2D anime modular skeletal rig for Beyaz Gölge Yukina, her Phase 2 Twin Clone,
+     * and active Phase 3 100-Body Storm attackers.
+     */
+    private fun DrawScope.drawAnimeKunoichiRig(
+        spriteBank: AnimeSpriteBank,
+        joints: SkeletonJoints,
+        facing: Float,
+        tr: WorldTransform,
+        scale: Float,
+        hurtFlash: Boolean,
+        alpha: Float,
+        isClone: Boolean,
+        aggressiveFace: Boolean,
+        drawWeapon: Boolean
+    ) {
+        val pPelvis = tr.toScreen(joints.pelvis)
+        val pNeck = tr.toScreen(joints.neck)
+        val pHead = tr.toScreen(joints.head)
+        val pFElbow = tr.toScreen(joints.frontElbow)
+        val pFHand = tr.toScreen(joints.frontHand)
+        val pBElbow = tr.toScreen(joints.backElbow)
+        val pBHand = tr.toScreen(joints.backHand)
+        val pFKnee = tr.toScreen(joints.frontKnee)
+        val pFFoot = tr.toScreen(joints.frontFoot)
+        val pBKnee = tr.toScreen(joints.backKnee)
+        val pBFoot = tr.toScreen(joints.backFoot)
+        val pSwordHilt = tr.toScreen(joints.swordHilt)
+        val pSwordTip = tr.toScreen(joints.swordTip)
+
+        val frontFilter = if (isClone) AnimeBoneDrawer.twinCloneFilter else null
+        val headBmp = if (aggressiveFace) {
+            spriteBank.yukinaHeadAttack ?: spriteBank.yukinaHeadIdle
+        } else {
+            spriteBank.yukinaHeadIdle
+        }
+
+        with(AnimeBoneDrawer) {
+            // 1. Back Leg
+            spriteBank.yukinaThigh?.let {
+                drawBoneSprite(it, pPelvis, pBKnee, facing, thicknessScale = 1.04f, overlapRatio = 0.16f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = backLimbDepthFilter)
+            }
+            spriteBank.yukinaShin?.let {
+                drawBoneSprite(it, pBKnee, pBFoot, facing, thicknessScale = 1.04f, overlapRatio = 0.16f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = backLimbDepthFilter)
+            }
+            // 2. Back Arm
+            spriteBank.yukinaUpperArm?.let {
+                drawBoneSprite(it, pNeck, pBElbow, facing, thicknessScale = 1.02f, overlapRatio = 0.17f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = backLimbDepthFilter)
+            }
+            spriteBank.yukinaForearm?.let {
+                drawBoneSprite(it, pBElbow, pBHand, facing, thicknessScale = 1.02f, overlapRatio = 0.16f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = backLimbDepthFilter)
+            }
+            // 3. Pearl-White Tunic + Vivid Crimson Obi Torso
+            spriteBank.yukinaTorso?.let {
+                drawBoneSprite(it, pNeck, pPelvis, facing, thicknessScale = 1.18f, overlapRatio = 0.18f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = frontFilter)
+            }
+            // 4. Front Leg
+            spriteBank.yukinaThigh?.let {
+                drawBoneSprite(it, pPelvis, pFKnee, facing, thicknessScale = 1.06f, overlapRatio = 0.17f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = frontFilter)
+            }
+            spriteBank.yukinaShin?.let {
+                drawBoneSprite(it, pFKnee, pFFoot, facing, thicknessScale = 1.06f, overlapRatio = 0.16f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = frontFilter)
+            }
+            // 5. Masked Kunoichi Head + Sweeping Obsidian High Ponytail (face centered on pHead)
+            headBmp?.let {
+                drawHeadSprite(
+                    bitmap = it,
+                    neckPos = pNeck,
+                    headPos = pHead,
+                    facing = facing,
+                    heightPx = tr.len(54f * scale),
+                    alpha = alpha,
+                    hurtFlash = hurtFlash,
+                    colorFilterOverride = frontFilter,
+                    offsetYLocalPx = -tr.len(6f * scale)
+                )
+            }
+            // 6. Silver-White Ninjato Blade
+            if (drawWeapon) {
+                spriteBank.yukinaNinjato?.let {
+                    drawBoneSprite(
+                        bitmap = it,
+                        a = pSwordHilt,
+                        b = pSwordTip,
+                        facing = facing,
+                        thicknessScale = 1.24f,
+                        overlapRatio = 0.12f,
+                        horizontalBoneAxis = true,
+                        handlePivotFrac = 0.30f,
+                        alpha = alpha,
+                        hurtFlash = hurtFlash,
+                        colorFilterOverride = frontFilter
+                    )
+                }
+            }
+            // 7. Front Sword Arm
+            spriteBank.yukinaUpperArm?.let {
+                drawBoneSprite(it, pNeck, pFElbow, facing, thicknessScale = 1.05f, overlapRatio = 0.17f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = frontFilter)
+            }
+            spriteBank.yukinaForearm?.let {
+                drawBoneSprite(it, pFElbow, pFHand, facing, thicknessScale = 1.04f, overlapRatio = 0.16f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = frontFilter)
+            }
+        }
     }
 
     /**

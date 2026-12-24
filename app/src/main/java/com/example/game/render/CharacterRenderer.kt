@@ -47,7 +47,8 @@ internal object CharacterRenderer {
         player: PlayerState,
         joints: SkeletonJoints,
         tr: WorldTransform,
-        worldTime: Float
+        worldTime: Float,
+        spriteBank: AnimeSpriteBank? = null
     ) {
         val isHurt = player.hurtFlashTimer > 0f
         val baseInk = if (isHurt) Color(0xFFB81228) else Color(0xFF10131D)
@@ -156,110 +157,228 @@ internal object CharacterRenderer {
         val pFFoot = tr.toScreen(joints.frontFoot)
         val pBKnee = tr.toScreen(joints.backKnee)
         val pBFoot = tr.toScreen(joints.backFoot)
+        val pSwordHilt = tr.toScreen(joints.swordHilt)
+        val pSwordTip = tr.toScreen(joints.swordTip)
         val facing = player.facing
 
-        // Ornate curved katana scabbard (Saya) tucked cleanly behind waist
-        drawHeroScabbard(pPelvis, facing, tr, rimColor)
+        // Hybrid Hand-Drawn 2D Anime Sprite Rig + Sakuga Signature Keyframes (safe fallback if null)
+        if (spriteBank != null && spriteBank.hasHeroRig) {
+            val actionProgress = (player.actionTimer / player.actionDuration.coerceAtLeast(0.01f)).coerceIn(0f, 1f)
+            val anchorRoot = tr.toScreen(player.x, player.y)
 
-        // 1. BACK LEG: Pleated Hakama + Kyahan Shin Wraps + Tabi Sandal
-        drawHakamaLeg(
-            pelvis = pPelvis,
-            knee = pBKnee,
-            foot = pBFoot,
-            facing = facing,
-            tr = tr,
-            scale = 1.0f,
-            hakamaColor = fabricDark,
-            pleatColor = fabricPrimary,
-            wrapColor = Color(0xFF141722),
-            laceColor = SunsetCrimsonDark,
-            rimColor = rimColor.copy(alpha = 0.28f),
-            isFront = false
-        )
+            val kfIaijutsu = spriteBank.heroKfIaijutsu
+            val kfWhirlwind = spriteBank.heroKfWhirlwind
 
-        // 2. BACK ARM: Kimono Sleeve + Forearm Bracer (Kote)
-        drawSamuraiArm(
-            shoulder = pNeck,
-            elbow = pBElbow,
-            hand = pBHand,
-            tr = tr,
-            scale = 1.0f,
-            sleeveColor = fabricDark,
-            bracerColor = Color(0xFF191F2E),
-            trimColor = SunsetCrimsonDark,
-            rimColor = rimColor.copy(alpha = 0.34f),
-            sleeveFlare = 1.38f
-        )
+            when {
+                player.action == PlayerAction.ATTACK_1 && actionProgress in 0.28f..0.72f && kfIaijutsu != null -> {
+                    with(AnimeBoneDrawer) {
+                        drawKeyframeSprite(
+                            bitmap = kfIaijutsu,
+                            anchorScreen = anchorRoot,
+                            facing = facing,
+                            heightPx = tr.len(226f),
+                            forwardShiftPx = tr.len(22f),
+                            hurtFlash = isHurt
+                        )
+                    }
+                }
+                player.action == PlayerAction.ATTACK_3 && actionProgress in 0.30f..0.78f && kfWhirlwind != null -> {
+                    with(AnimeBoneDrawer) {
+                        drawKeyframeSprite(
+                            bitmap = kfWhirlwind,
+                            anchorScreen = anchorRoot,
+                            facing = facing,
+                            heightPx = tr.len(238f),
+                            verticalLiftPx = tr.len(16f),
+                            forwardShiftPx = tr.len(14f),
+                            hurtFlash = isHurt
+                        )
+                    }
+                }
+                else -> {
+                    val heroHeadBmp = when {
+                        isHurt || player.action == PlayerAction.HURT || player.action == PlayerAction.DEAD ->
+                            spriteBank.heroHeadHurt ?: spriteBank.heroHeadIdle
+                        player.action == PlayerAction.PARRY_STANCE || player.action == PlayerAction.PARRY_SUCCESS ->
+                            spriteBank.heroHeadParry ?: spriteBank.heroHeadIdle
+                        player.action == PlayerAction.ATTACK_1 || player.action == PlayerAction.ATTACK_2 ||
+                            player.action == PlayerAction.ATTACK_3 || player.action == PlayerAction.AIR_SLASH ||
+                            player.action == PlayerAction.SLOWMO_COUNTER ->
+                            spriteBank.heroHeadAttack ?: spriteBank.heroHeadIdle
+                        else -> spriteBank.heroHeadIdle
+                    }
 
-        // 3. TORSO: Sculpted Layered Samurai Kimono + Haori Vest + Folded Eri Collar
-        drawHeroTorsoAndHaori(
-            neck = pNeck,
-            torsoMid = pTorsoMid,
-            pelvis = pPelvis,
-            facing = facing,
-            tr = tr,
-            fabricPrimary = fabricPrimary,
-            fabricDark = fabricDark,
-            fabricSheen = fabricSheen,
-            rimColor = rimColor,
-            worldTime = worldTime
-        )
+                    with(AnimeBoneDrawer) {
+                        // Scabbard (Saya) tucked cleanly behind waist
+                        spriteBank.heroSaya?.let { sayaBmp ->
+                            val sayaBack = Offset(pPelvis.x - facing * tr.len(54f), pPelvis.y - tr.len(18f))
+                            val sayaFront = Offset(pPelvis.x + facing * tr.len(16f), pPelvis.y + tr.len(8f))
+                            drawBoneSprite(
+                                bitmap = sayaBmp,
+                                a = sayaBack,
+                                b = sayaFront,
+                                facing = facing,
+                                thicknessScale = 1.15f,
+                                overlapRatio = 0.08f,
+                                horizontalBoneAxis = true,
+                                handlePivotFrac = 0.08f,
+                                hurtFlash = isHurt
+                            )
+                        }
+                        // 1. Back Leg (subtle depth shade)
+                        spriteBank.heroThigh?.let {
+                            drawBoneSprite(it, pPelvis, pBKnee, facing, thicknessScale = 1.05f, overlapRatio = 0.16f, hurtFlash = isHurt, colorFilterOverride = backLimbDepthFilter)
+                        }
+                        spriteBank.heroShin?.let {
+                            drawBoneSprite(it, pBKnee, pBFoot, facing, thicknessScale = 1.04f, overlapRatio = 0.16f, hurtFlash = isHurt, colorFilterOverride = backLimbDepthFilter)
+                        }
+                        // 2. Back Arm
+                        spriteBank.heroUpperArm?.let {
+                            drawBoneSprite(it, pNeck, pBElbow, facing, thicknessScale = 1.06f, overlapRatio = 0.17f, hurtFlash = isHurt, colorFilterOverride = backLimbDepthFilter)
+                        }
+                        spriteBank.heroForearm?.let {
+                            drawBoneSprite(it, pBElbow, pBHand, facing, thicknessScale = 1.02f, overlapRatio = 0.15f, hurtFlash = isHurt, colorFilterOverride = backLimbDepthFilter)
+                        }
+                        // 3. Torso (kimono + haori + crimson obi)
+                        spriteBank.heroTorso?.let {
+                            drawBoneSprite(it, pNeck, pPelvis, facing, thicknessScale = 1.08f, overlapRatio = 0.16f, hurtFlash = isHurt)
+                        }
+                        // 4. Front Leg
+                        spriteBank.heroThigh?.let {
+                            drawBoneSprite(it, pPelvis, pFKnee, facing, thicknessScale = 1.08f, overlapRatio = 0.17f, hurtFlash = isHurt)
+                        }
+                        spriteBank.heroShin?.let {
+                            drawBoneSprite(it, pFKnee, pFFoot, facing, thicknessScale = 1.06f, overlapRatio = 0.16f, hurtFlash = isHurt)
+                        }
+                        // 5. Dynamic Expression Anime Head
+                        heroHeadBmp?.let {
+                            drawHeadSprite(
+                                bitmap = it,
+                                neckPos = pNeck,
+                                headPos = pHead,
+                                facing = facing,
+                                heightPx = tr.len(42f),
+                                hurtFlash = isHurt,
+                                offsetYLocalPx = -tr.len(4f)
+                            )
+                        }
+                        // 6. Front Sword Arm
+                        spriteBank.heroUpperArm?.let {
+                            drawBoneSprite(it, pNeck, pFElbow, facing, thicknessScale = 1.08f, overlapRatio = 0.17f, hurtFlash = isHurt)
+                        }
+                        // 7. Tempered Steel Katana
+                        spriteBank.heroKatana?.let {
+                            drawBoneSprite(
+                                bitmap = it,
+                                a = pSwordHilt,
+                                b = pSwordTip,
+                                facing = facing,
+                                thicknessScale = 1.25f,
+                                overlapRatio = 0.12f,
+                                horizontalBoneAxis = true,
+                                handlePivotFrac = 0.25f,
+                                hurtFlash = isHurt
+                            )
+                        }
+                        spriteBank.heroForearm?.let {
+                            drawBoneSprite(it, pFElbow, pFHand, facing, thicknessScale = 1.04f, overlapRatio = 0.16f, hurtFlash = isHurt)
+                        }
+                    }
+                }
+            }
+        } else {
+            // Safe Procedural Fallback while sprites decode asynchronously on Dispatchers.IO
+            drawHeroScabbard(pPelvis, facing, tr, rimColor)
 
-        // 4. FRONT LEG: Wide Pleated Hakama + Criss-Cross Kyahan Wraps + Tabi Footwear
-        drawHakamaLeg(
-            pelvis = pPelvis,
-            knee = pFKnee,
-            foot = pFFoot,
-            facing = facing,
-            tr = tr,
-            scale = 1.0f,
-            hakamaColor = fabricPrimary,
-            pleatColor = fabricSheen,
-            wrapColor = baseInk,
-            laceColor = SunsetCrimson,
-            rimColor = rimColor,
-            isFront = true
-        )
+            drawHakamaLeg(
+                pelvis = pPelvis,
+                knee = pBKnee,
+                foot = pBFoot,
+                facing = facing,
+                tr = tr,
+                scale = 1.0f,
+                hakamaColor = fabricDark,
+                pleatColor = fabricPrimary,
+                wrapColor = Color(0xFF141722),
+                laceColor = SunsetCrimsonDark,
+                rimColor = rimColor.copy(alpha = 0.28f),
+                isFront = false
+            )
 
-        // 5. LAYERED WAIST OBI SASH + GOLD CORD + REAR KNOT
-        drawHeroObiBelt(pPelvis, facing, tr, fabricDark, rimColor)
+            drawSamuraiArm(
+                shoulder = pNeck,
+                elbow = pBElbow,
+                hand = pBHand,
+                tr = tr,
+                scale = 1.0f,
+                sleeveColor = fabricDark,
+                bracerColor = Color(0xFF191F2E),
+                trimColor = SunsetCrimsonDark,
+                rimColor = rimColor.copy(alpha = 0.34f),
+                sleeveFlare = 1.38f
+            )
 
-        // 6. HEAD, WINDSWEPT SAMURAI HAIR, HACHIMAKI KNOT & FOCUSED EYE
-        drawHeroHead(pHead, pNeck, facing, tr, baseInk, fabricSheen, rimColor, player.action == PlayerAction.PARRY_WHIFF)
+            drawHeroTorsoAndHaori(
+                neck = pNeck,
+                torsoMid = pTorsoMid,
+                pelvis = pPelvis,
+                facing = facing,
+                tr = tr,
+                fabricPrimary = fabricPrimary,
+                fabricDark = fabricDark,
+                fabricSheen = fabricSheen,
+                rimColor = rimColor,
+                worldTime = worldTime
+            )
 
-        // 7. FRONT SWORD ARM: Kimono Sleeve + Metallic Kote Forearm Guard + Wrist Wrap
-        drawSamuraiArm(
-            shoulder = pNeck,
-            elbow = pFElbow,
-            hand = pFHand,
-            tr = tr,
-            scale = 1.0f,
-            sleeveColor = fabricPrimary,
-            bracerColor = Color(0xFF232B3E),
-            trimColor = SunsetGold,
-            rimColor = rimColor,
-            sleeveFlare = 1.44f
-        )
+            drawHakamaLeg(
+                pelvis = pPelvis,
+                knee = pFKnee,
+                foot = pFFoot,
+                facing = facing,
+                tr = tr,
+                scale = 1.0f,
+                hakamaColor = fabricPrimary,
+                pleatColor = fabricSheen,
+                wrapColor = baseInk,
+                laceColor = SunsetCrimson,
+                rimColor = rimColor,
+                isFront = true
+            )
 
-        // 8. MASTERCRAFTED KATANA WITH TEMPERED HAMON EDGE
-        drawDetailedKatana(
-            hilt = tr.toScreen(joints.swordHilt),
-            tip = tr.toScreen(joints.swordTip),
-            thickness = tr.len(4.8f),
-            edgeColor = if (player.action == PlayerAction.PARRY_STANCE || player.action == PlayerAction.SLOWMO_COUNTER) {
-                Color.White
-            } else {
-                Color(0xFFFFF6DE)
-            },
-            accentGlow = SunsetGold,
-            isNodachi = false
-        )
+            drawHeroObiBelt(pPelvis, facing, tr, fabricDark, rimColor)
+            drawHeroHead(pHead, pNeck, facing, tr, baseInk, fabricSheen, rimColor, player.action == PlayerAction.PARRY_WHIFF)
+
+            drawSamuraiArm(
+                shoulder = pNeck,
+                elbow = pFElbow,
+                hand = pFHand,
+                tr = tr,
+                scale = 1.0f,
+                sleeveColor = fabricPrimary,
+                bracerColor = Color(0xFF232B3E),
+                trimColor = SunsetGold,
+                rimColor = rimColor,
+                sleeveFlare = 1.44f
+            )
+
+            drawDetailedKatana(
+                hilt = pSwordHilt,
+                tip = pSwordTip,
+                thickness = tr.len(4.8f),
+                edgeColor = if (player.action == PlayerAction.PARRY_STANCE || player.action == PlayerAction.SLOWMO_COUNTER) {
+                    Color.White
+                } else {
+                    Color(0xFFFFF6DE)
+                },
+                accentGlow = SunsetGold,
+                isNodachi = false
+            )
+        }
 
         // Subtle metallic parry blade sheen while guarding
         if (player.action == PlayerAction.PARRY_STANCE || player.action == PlayerAction.PARRY_SUCCESS) {
-            val sHilt = tr.toScreen(joints.swordHilt)
-            val sTip = tr.toScreen(joints.swordTip)
-            val mid = Offset((sHilt.x + sTip.x) * 0.5f, (sHilt.y + sTip.y) * 0.5f)
+            val mid = Offset((pSwordHilt.x + pSwordTip.x) * 0.5f, (pSwordHilt.y + pSwordTip.y) * 0.5f)
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(Color.White.copy(alpha = 0.58f), Color(0xFFE0EEFF).copy(alpha = 0.28f), Color.Transparent),
@@ -506,7 +625,8 @@ internal object CharacterRenderer {
         boss: BossState,
         joints: SkeletonJoints,
         tr: WorldTransform,
-        worldTime: Float
+        worldTime: Float,
+        spriteBank: AnimeSpriteBank? = null
     ) {
         val isPhase2 = boss.phase >= 2
         val isFrenzy = boss.action == BossAction.FRENZY_99
@@ -575,107 +695,207 @@ internal object CharacterRenderer {
         val pFFoot = tr.toScreen(joints.frontFoot)
         val pBKnee = tr.toScreen(joints.backKnee)
         val pBFoot = tr.toScreen(joints.backFoot)
+        val pSwordHilt = tr.toScreen(joints.swordHilt)
+        val pSwordTip = tr.toScreen(joints.swordTip)
         val facing = boss.facing
 
-        // 1. BACK LEG: Heavy Warlord Hakama + Armored Suneate Greave + Knee Plate
-        drawArmoredBossLeg(
-            pelvis = pPelvis,
-            knee = pBKnee,
-            foot = pBFoot,
-            facing = facing,
-            tr = tr,
-            hakamaColor = Color(0xFF140A10),
-            armorColor = armorBase,
-            lacingColor = SunsetCrimsonDark,
-            rimColor = rimColor.copy(alpha = 0.34f),
-            isFront = false
-        )
+        if (spriteBank != null && spriteBank.hasRoninRig) {
+            val guillotineDur = boss.actionDuration.coerceAtLeast(
+                com.example.game.engine.CombatEngine.unblockableWindupSec(boss.phase) +
+                    com.example.game.engine.CombatEngine.UNBLOCKABLE_LUNGE_DUR_SEC + 0.42f
+            )
+            val unblockableProgress = (boss.actionTimer / guillotineDur.coerceAtLeast(0.01f)).coerceIn(0f, 1f)
+            val kfGuillotine = spriteBank.roninKfGuillotine
 
-        // 2. BACK ARM: Armored Kote Vambrace + Elbow Cop
-        drawArmoredBossArm(
-            shoulder = pNeck,
-            elbow = pBElbow,
-            hand = pBHand,
-            tr = tr,
-            armorColor = armorBase,
-            highlightColor = armorHighlight,
-            lacingColor = SunsetCrimsonDark,
-            rimColor = rimColor.copy(alpha = 0.38f)
-        )
+            if (boss.action == BossAction.UNBLOCKABLE_THRUST &&
+                unblockableProgress in 0.55f..0.85f &&
+                kfGuillotine != null
+            ) {
+                with(AnimeBoneDrawer) {
+                    drawKeyframeSprite(
+                        bitmap = kfGuillotine,
+                        anchorScreen = tr.toScreen(boss.x, boss.y),
+                        facing = facing,
+                        heightPx = tr.len(282f),
+                        forwardShiftPx = tr.len(26f),
+                        hurtFlash = isHurt
+                    )
+                }
+            } else {
+                val roninHeadBmp = if (isPhase2 || isFrenzy) {
+                    spriteBank.roninHeadP2 ?: spriteBank.roninHeadP1
+                } else {
+                    spriteBank.roninHeadP1
+                }
+                with(AnimeBoneDrawer) {
+                    // 1. Back Leg
+                    spriteBank.roninThigh?.let {
+                        drawBoneSprite(it, pPelvis, pBKnee, facing, thicknessScale = 0.92f, overlapRatio = 0.17f, hurtFlash = isHurt, colorFilterOverride = backLimbDepthFilter)
+                    }
+                    spriteBank.roninShin?.let {
+                        drawBoneSprite(it, pBKnee, pBFoot, facing, thicknessScale = 1.05f, overlapRatio = 0.16f, hurtFlash = isHurt, colorFilterOverride = backLimbDepthFilter)
+                    }
+                    // 2. Back Arm
+                    spriteBank.roninUpperArm?.let {
+                        drawBoneSprite(it, pNeck, pBElbow, facing, thicknessScale = 0.88f, overlapRatio = 0.18f, hurtFlash = isHurt, colorFilterOverride = backLimbDepthFilter)
+                    }
+                    spriteBank.roninForearm?.let {
+                        drawBoneSprite(it, pBElbow, pBHand, facing, thicknessScale = 1.04f, overlapRatio = 0.16f, hurtFlash = isHurt, colorFilterOverride = backLimbDepthFilter)
+                    }
+                    // 3. O-Yoroi Torso + Kusazuri
+                    spriteBank.roninTorso?.let {
+                        drawBoneSprite(it, pNeck, pPelvis, facing, thicknessScale = 1.15f, overlapRatio = 0.18f, hurtFlash = isHurt)
+                    }
+                    // 4. Front Leg
+                    spriteBank.roninThigh?.let {
+                        drawBoneSprite(it, pPelvis, pFKnee, facing, thicknessScale = 0.94f, overlapRatio = 0.18f, hurtFlash = isHurt)
+                    }
+                    spriteBank.roninShin?.let {
+                        drawBoneSprite(it, pFKnee, pFFoot, facing, thicknessScale = 1.08f, overlapRatio = 0.16f, hurtFlash = isHurt)
+                    }
+                    // 5. Horned Kabuto + Menpo Head (Phase 1 / Phase 2 glowing ember eyes)
+                    roninHeadBmp?.let {
+                        drawHeadSprite(
+                            bitmap = it,
+                            neckPos = pNeck,
+                            headPos = pHead,
+                            facing = facing,
+                            heightPx = tr.len(64f),
+                            hurtFlash = isHurt,
+                            offsetYLocalPx = -tr.len(8f)
+                        )
+                    }
+                    // 6. Front Sword Arm
+                    spriteBank.roninUpperArm?.let {
+                        drawBoneSprite(it, pNeck, pFElbow, facing, thicknessScale = 0.92f, overlapRatio = 0.18f, hurtFlash = isHurt)
+                    }
+                    // 7. Heavy Nodachi Greatsword
+                    spriteBank.roninNodachi?.let {
+                        drawBoneSprite(
+                            bitmap = it,
+                            a = pSwordHilt,
+                            b = pSwordTip,
+                            facing = facing,
+                            thicknessScale = 1.05f,
+                            overlapRatio = 0.12f,
+                            horizontalBoneAxis = true,
+                            handlePivotFrac = 0.28f,
+                            hurtFlash = isHurt
+                        )
+                    }
+                    spriteBank.roninForearm?.let {
+                        drawBoneSprite(it, pFElbow, pFHand, facing, thicknessScale = 1.06f, overlapRatio = 0.16f, hurtFlash = isHurt)
+                    }
+                    // 8. 3-Tiered O-Sode Shoulder Pauldron covering front shoulder joint cleanly
+                    spriteBank.roninPauldron?.let {
+                        val pauldronEnd = Offset(
+                            pNeck.x + (pFElbow.x - pNeck.x) * 0.62f - facing * tr.len(6f),
+                            pNeck.y + (pFElbow.y - pNeck.y) * 0.62f + tr.len(6f)
+                        )
+                        drawBoneSprite(
+                            bitmap = it,
+                            a = Offset(pNeck.x - facing * tr.len(4f), pNeck.y - tr.len(4f)),
+                            b = pauldronEnd,
+                            facing = facing,
+                            thicknessScale = 0.96f,
+                            overlapRatio = 0.22f,
+                            hurtFlash = isHurt
+                        )
+                    }
+                }
+            }
+        } else {
+            // Safe Procedural Fallback
+            drawArmoredBossLeg(
+                pelvis = pPelvis,
+                knee = pBKnee,
+                foot = pBFoot,
+                facing = facing,
+                tr = tr,
+                hakamaColor = Color(0xFF140A10),
+                armorColor = armorBase,
+                lacingColor = SunsetCrimsonDark,
+                rimColor = rimColor.copy(alpha = 0.34f),
+                isFront = false
+            )
 
-        // 3. TORSO: O-Yoroi Samurai Cuirass (Do) with Horizontal Lamellar Plates & Clan Crest
-        drawBossCuirass(
-            neck = pNeck,
-            torsoMid = pTorsoMid,
-            pelvis = pPelvis,
-            facing = facing,
-            tr = tr,
-            armorBase = armorBase,
-            armorHighlight = armorHighlight,
-            lacingCrimson = lacingCrimson,
-            rimColor = rimColor
-        )
+            drawArmoredBossArm(
+                shoulder = pNeck,
+                elbow = pBElbow,
+                hand = pBHand,
+                tr = tr,
+                armorColor = armorBase,
+                highlightColor = armorHighlight,
+                lacingColor = SunsetCrimsonDark,
+                rimColor = rimColor.copy(alpha = 0.38f)
+            )
 
-        // 4. FRONT LEG: Billowing Warlord Hakama + Plated Suneate Shin Armor & Knee Guard
-        drawArmoredBossLeg(
-            pelvis = pPelvis,
-            knee = pFKnee,
-            foot = pFFoot,
-            facing = facing,
-            tr = tr,
-            hakamaColor = clothDark,
-            armorColor = armorBase,
-            lacingColor = lacingCrimson,
-            rimColor = rimColor,
-            isFront = true
-        )
+            drawBossCuirass(
+                neck = pNeck,
+                torsoMid = pTorsoMid,
+                pelvis = pPelvis,
+                facing = facing,
+                tr = tr,
+                armorBase = armorBase,
+                armorHighlight = armorHighlight,
+                lacingCrimson = lacingCrimson,
+                rimColor = rimColor
+            )
 
-        // 5. FOUR-PANEL OVERLAPPING KUSAZURI WAIST ARMOR TASSETS & WAR SASH
-        drawBossKusazuri(pPelvis, facing, tr, armorBase, armorHighlight, lacingCrimson, rimColor)
+            drawArmoredBossLeg(
+                pelvis = pPelvis,
+                knee = pFKnee,
+                foot = pFFoot,
+                facing = facing,
+                tr = tr,
+                hakamaColor = clothDark,
+                armorColor = armorBase,
+                lacingColor = lacingCrimson,
+                rimColor = rimColor,
+                isFront = true
+            )
 
-        // 6. THREE-TIERED LAYERED LAMELLAR SHOULDER PAULDRONS (O-SODE)
-        drawBossPauldrons(pNeck, facing, tr, armorBase, armorHighlight, lacingCrimson, rimColor)
+            drawBossKusazuri(pPelvis, facing, tr, armorBase, armorHighlight, lacingCrimson, rimColor)
+            drawBossPauldrons(pNeck, facing, tr, armorBase, armorHighlight, lacingCrimson, rimColor)
 
-        // 7. ICONIC HORNED KABUTO HELMET + 3-TIER SHIKORO + MENPO DEMON MASK + EYE
-        drawBossHelmetAndHead(
-            headPos = pHead,
-            neckPos = pNeck,
-            boss = boss,
-            tr = tr,
-            armorBase = armorBase,
-            armorHighlight = armorHighlight,
-            lacingCrimson = lacingCrimson,
-            rimColor = rimColor,
-            worldTime = worldTime
-        )
+            drawBossHelmetAndHead(
+                headPos = pHead,
+                neckPos = pNeck,
+                boss = boss,
+                tr = tr,
+                armorBase = armorBase,
+                armorHighlight = armorHighlight,
+                lacingCrimson = lacingCrimson,
+                rimColor = rimColor,
+                worldTime = worldTime
+            )
 
-        // 8. FRONT SWORD ARM: Heavy Plated Vambrace (Kote) + Spiked Elbow + Armored Gauntlet
-        drawArmoredBossArm(
-            shoulder = pNeck,
-            elbow = pFElbow,
-            hand = pFHand,
-            tr = tr,
-            armorColor = armorBase,
-            highlightColor = armorHighlight,
-            lacingColor = lacingCrimson,
-            rimColor = rimColor
-        )
+            drawArmoredBossArm(
+                shoulder = pNeck,
+                elbow = pFElbow,
+                hand = pFHand,
+                tr = tr,
+                armorColor = armorBase,
+                highlightColor = armorHighlight,
+                lacingColor = lacingCrimson,
+                rimColor = rimColor
+            )
 
-        // 9. LONG CURVED NODACHI GREATSWORD (understated steel sheen + fuller groove + tassel)
-        val bladeEdgeColor = when {
-            boss.action == BossAction.UNBLOCKABLE_THRUST -> UnblockableRed
-            isFrenzy -> Color(0xFFFF8F9E)
-            isPhase2 -> Color(0xFFE6B4B8)
-            else -> Color(0xFFD6CED4)
+            val bladeEdgeColor = when {
+                boss.action == BossAction.UNBLOCKABLE_THRUST -> UnblockableRed
+                isFrenzy -> Color(0xFFFF8F9E)
+                isPhase2 -> Color(0xFFE6B4B8)
+                else -> Color(0xFFD6CED4)
+            }
+            drawDetailedKatana(
+                hilt = pSwordHilt,
+                tip = pSwordTip,
+                thickness = tr.len(6.0f),
+                edgeColor = bladeEdgeColor,
+                accentGlow = if (isFrenzy) Color(0xFFFFD8DE) else SunsetGold.copy(alpha = 0.88f),
+                isNodachi = true
+            )
         }
-        drawDetailedKatana(
-            hilt = tr.toScreen(joints.swordHilt),
-            tip = tr.toScreen(joints.swordTip),
-            thickness = tr.len(6.0f),
-            edgeColor = bladeEdgeColor,
-            accentGlow = if (isFrenzy) Color(0xFFFFD8DE) else SunsetGold.copy(alpha = 0.88f),
-            isNodachi = true
-        )
 
         // PARRYABLE SWORD TELEGRAPH GLINT STAR
         if (boss.telegraphGlintAlpha > 0.05f) {
