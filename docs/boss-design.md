@@ -23,9 +23,55 @@
 - Boss canı `%50` sınırına indiğinde hasar anlık sınırda durur ve `1.25s`'lik dramatik **Kızıl Tutulma** geçişi oynar (boss kılıcını yere vurur, gökyüzü kan kızılına döner, korlar hızlanır).
 - Saldırılar arası bekleme süresi `%26` kısalır, **Dörtlü Kızıl Fırtına** açılır ve Gökyüzü Çöküşü veya Kızıl Işın saldırılarının ardından daha hızlı kılıç baskısı uygulanır.
 
-## Yeni Boss Ekleme Rehberi (Gelecek Sürümler İçin)
+## Yeni Boss Ekleme Rehberi (Uçtan Uca Yol Haritası & Kurallar)
 
-Yeni bir boss eklerken `BossDefinition` yapısını kullanarak saldırı listesini, faz eşiklerini, görsel stil bayraklarını (silüet aksesuarları, silah tipi, renk vurguları) ve AI ağırlık tablosunu tanımlamak yeterlidir; motor ve blok sistemi doğrudan yeni boss ile uyumlu çalışır.
+Yeni bir boss eklerken harici bir talimat dosyasına ihtiyaç duymadan aşağıdaki **6 adımlık uçtan uca akışı** ve tasarım standartlarını uygulayın:
+
+### 1. Veri Modeli & Boss Kataloğu
+- **`GameModels.kt`:** `BossType` enum'una yeni boss sabitini ekleyin (örn. `THUNDER_SHOGUN`). Gerekirse yeni boss'a özel durum alanlarını (özel faz zamanlayıcıları, ek mermi/klon/silah durumları) `BossState` veya `CombatSnapshot` içine **varsayılan değerli** (mevcut boss'ları etkilemeyecek biçimde) ekleyin.
+- **`BossDefinition.kt`:**
+  - `BossDefinition` arayüzünü uygulayan yeni bir `object <YeniBoss>Boss` oluşturun (`id`, `bossType`, `title`, `name`, `maxHp`, `totalPhases`, `phase2HpThresholdRatio`, `phase3HpThresholdRatio`, `openingPatternId`, `patterns`).
+  - `BossCatalog.all` listesine ve `BossCatalog.byType(...)` dalına ekleyin.
+- **Standart Denge & Hasar Kuralları (Kullanıcı farklı istemedikçe):**
+  - Normal bloklanabilir silah vuruşları: **`10` hasar**.
+  - Ağır / kaçınılmaz (`危` Kanji) / zıplama şok dalgası / ışın saldırıları: **`25` hasar**.
+  - Çoklu fırtına / hızlı ultimate vuruşları: **`10–15` hasar**.
+  - Tam kombo bloğu: Hasarsız ağır çekim karşı (`SLOWMO_COUNTER`) + **`2.0s`** sersemleme (`BOSS_FULL_PARRY_STAGGER_SEC`).
+  - Ultimate / final fırtına sonu: **`10.0s`** serbest vuruş sersemlemesi (`BOSS_ULTIMATE_STAGGER_SEC`).
+  - Blok penceresi: **`-150ms / +150ms` (toplam `300ms`)** — yeni boss'ta bozulmamalıdır.
+  - Tüm saldırı vuruş süreleri oyunun standart `1.25x` Keskin İvme okunabilirliğine uygun (`windupSec ~ 0.42s–0.64s`, temas noktası belirgin, parıltı çakması senkron) olmalıdır.
+
+### 2. Dövüş Motoru & Özel Mekanikler (`CombatEngine.kt`)
+- `boss.bossType` kontrolüyle yalnızca yeni boss'a özgü faz geçişleri, hareket biçimleri (örn. hızlı yatay kayma `slideDashTimer`, sıçrama, menzilli saldırı) ve özel ultimate aşamalarını izole ederek ekleyin; Boss 1 (**Karan**) ve Boss 2 (**Yukina**) davranışlarına dokunmayın.
+- Yüksek hızlı yatay/çapraz saldırılarda çarpışma atlamaması (*tunneling*) için **sürekli taramalı aralık kontrolü** (*swept segment check*) kullanın.
+- Okunabilirlik kuralı:
+  - Bloklanamaz saldırılarda baş üstü **`危` Kanji** (`← →` kaçın) kuralını koruyun.
+  - Kenarlardan gelen hızlı saldırılarda ekran içinde görünür kısa bir **gerilme anı (*coil telegraph*, `~0.30–0.40s`)** ekleyin ve aynı anda haksız biçimde üst üste binen saldırılar üretmeyin.
+  - Kalabalık/fırtına fazlarında kamera zoom'unu oyuncunun ve saldıranların normal okunabilir boyutunu koruyacak düzeyde (`>= 0.80f`) tutun.
+
+### 3. Prosedürel Ses (`CombatSoundEngine.kt`)
+- Harici MP3/WAV eklemek yerine yeni boss'un imza seslerini (örn. elektrik çatırtısı, ağır gürz, ok ıslığı) `SoundBank` içinde `Dispatchers.IO` / arka plan iş parçacığında üretilen 44.1 kHz prosedürel PCM tamponları olarak ekleyin; ana iş parçacığını asla bloklamayın.
+
+### 4. İskelet Pozları & 2D Anime Görsel Katmanı
+- **`StickmanRig.kt`:** Yeni boss'un ölçeğini (`scale`), duruşunu, silah uzunluğunu ve özel aksiyon pozlarını ekleyin. Saldırılar arası boyut sıçraması olmaması için tüm normal vuruşlar aynı sabit iskelet ölçeği üzerinden akar.
+- **Yeni `<Boss>Renderer.kt` + `ArenaRenderer.kt`:**
+  - **Mod A — Görsel Üretebilen Ajanlar (Antigravity vb.):** `docs/animation-rendering.md` içindeki **2D Anime Sanat Yönetimi (Art Bible) & Sprite Üretim Protokolü**'nü izleyerek şeffaf cel-shaded WebP parçalarını (`app/src/main/res/drawable-nodpi/anime_<boss>_*.webp`) üretin, `AnimeSpriteBank.kt` içine nullable alanlar olarak ekleyip `AnimeBoneDrawer.kt` ile giydirin. Yükleme öncesi/eksik asset için prosedürel fallback çizimini de mutlaka yazın.
+  - **Mod B — Yalnızca Kod Üreten Ortamlar (Google AI Studio vb.):** `AnimeSpriteBank.kt` içinde yeni boss için opsiyonel (nullable) alanları veya fallback yapısını koruyup, doğrudan `CharacterRenderer` / `KunoichiRenderer` kalitesinde katmanlı **2D anime-cel prosedürel Canvas** çizimi yazın (kalın mürekkep dış hat + 2-ton düz cel gölge + altın rim-light + `drawFlowingRibbon` pelerin/kuşak fiziği). Böylece boss AI Studio içinde anında derlenip oynanabilir olur; ileride Antigravity ile WebP parçaları eklendiğinde mevcut kanca üzerinden otomatik anime sprite görünümüne geçer.
+- **Kural:** Saldırı sırasında boyut değiştiren tam-boy keyframe veya istenmeyen ateş/alev efekti eklemeyin.
+
+### 5. Arayüz & Boss Seçici (`CombatScreen.kt`)
+- Ana menüdeki Boss seçici satırına yeni boss kartını (renk vurgusu, faz sayısı, kısa kimlik etiketi) ekleyin.
+- Önceki boss'un zafer ekranındaki **"SONRAKİ BOSS"** butonunu yeni boss'a bağlayın.
+- Yeni boss'un 3+ fazı veya özel ultimate sayacı varsa can barı faz çentiklerini ve üst/yan HUD göstergesini ekleyin.
+
+### 6. Zorunlu Test, Derleme ve Dokümantasyon Kontrolü
+- **`CombatEngineTest.kt`:** Yeni boss için en az şu birim testlerini ekleyin:
+  - Katalogdan yüklenme ve temel kılıç kombosu bloklama (`±150ms`),
+  - Faz geçişi ve HP eşik kilidi,
+  - Özel mekanik / ultimate akışı ve bitiminde sersemleme.
+- **`./gradlew :app:testDebugUnitTest assembleDebug`** çalıştırıp tüm testlerin `%100` geçtiğini doğrulayın.
+- **AI Studio uyumluluk kontrolü:** Yeni `.java`, XML layout, C/C++, ekstra modül yok; `app/build.gradle.kts` (`signingConfigs`), `settings.gradle.kts`, `metadata.json` dokunulmamış; `tmp_art_refs/` ve `debug.keystore` temizlenmiş olmalı.
+- **`agent.md`, `docs/boss-design.md` ve `docs/animation-rendering.md`** dosyalarına yeni sürüm özetini kaydedin.
 
 ---
 
@@ -78,6 +124,9 @@ Yeni bir boss eklerken `BossDefinition` yapısını kullanarak saldırı listesi
 - **v1.13 (Yukina Faz 2 Çoğunlukla `8/8` + Nadir Asenkron & Bir Tık Azaltılmış Saldırı Sıklığı):**
   - *%80 Sıralı `8/8`, %20 Nadir Asenkron (`scheduleCoordinatedCloneStrike`):* Faz 2 İkiz Klon zamanlayıcısı `exchangeIdx % 5` döngüsüne alındı; her 5 kombo değişiminin 4'ü (`%80`) temiz yarım vuruşluk **`8/8` sekizlik ritim** (`beatCycleSec * 0.50f`) kullanırken yalnızca 5. değişim (`%20`, dönüşümlü erken senkop veya gecikmeli yankı) asenkron gelir.
   - *Bir Tık Azaltılmış Saldırı Sıklığı:* Faz 2 kombo sonrası dinlenme süresi `0.38s -> 0.56s` olarak uzatıldı; desen ağırlıkları `ID_SILK_TWIN_SLASH = 3.2f`, `ID_PHASE2_OVERHEAD_TRIPLE = 2.4f`, `ID_PHASE2_OVERHEAD_QUAD = 1.0f` ve toparlanma süreleri `0.36s / 0.38s / 0.40s` şeklinde hafifçe yumuşatıldı (sabit `1.25x` saldırı hızı ve yalnızca yukarıdan kesik kuralı korunur).
+- **v1.16 (Yukina Faz 1 Hızlı Yatay Kayış & Faz 3 Yakın/Normal Boyutlu 100-Beden Fırtınası):**
+  - *Faz 1 Hızlı Yatay Kayış (`slideDashTimer = 0.135s`):* Anlık ışınlanma yerine Yukina kendi modeliyle zeminde sağa/sola hızla kayıp hemen ardından saldırıya başlar.
+  - *Faz 3 Yakın Kamera (`zoom = 0.86f`) & Okunaklı 100-Beden Akışı:* Bekleyen 100 beden ekranı dolduracak yakınlıkta dizilir, saldıran bedenler hem yukarıdan hem yandan normal savaş boyutunda görünür. Yandan saldırılar her zaman tek beden gelir ve kenarda görünür gerilme anı (`0.32–0.40s`) gösterir; yukarıdan düşüşler daha takip edilebilir hızdadır (`0.30–0.36s`) ve bazen `1`, bazen aralarında kaçış boşluğu bırakarak aynı anda `2` beden birden düşer.
 
 
 

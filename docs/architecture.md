@@ -7,10 +7,10 @@
 ## Katmanlar ve Modüller
 
 - **`com.example.game.model`**: Oyun durumları (`GameUiState`, `PlayerData`, `BossData`, `BossPattern`, `Projectile`, `Particle`, `SlashTrail`, `FloatingCallout`).
-- **`com.example.game.boss`**: Boss veri şablonları ve AI davranışları (`BossDefinition`, `CrimsonRoninBoss`). Yeni boss'lar ekleneceğinde bu paket altına yeni `BossDefinition` implementasyonları eklenir.
-- **`com.example.game.engine`**: Ana dövüş motoru (`CombatEngine`). Sabit zaman adımı, hitstop, ağır çekim zaman ölçeği (`timeScale`), `-125ms/+125ms` blok penceresi çözümü, zıplama/eğilme/kaçınma fiziği ve çarpışma kontrolü burada yürütülür.
-- **`com.example.game.audio`**: Prosedürel PCM ses sentezleyici (`CombatSoundEngine`). Kılıç çarpışması, savurma, uyarı çanı, şok dalgası, büyü ışını ve ağır çekim darbe seslerini harici ses dosyası gerektirmeden düşük gecikmeyle üretir.
-- **`com.example.game.render`**: İskelet poz hesaplayıcı (`StickmanRig`) ve tam ekran arena/efekt çizicisi (`ArenaRenderer`).
+- **`com.example.game.boss`**: Boss veri şablonları ve katalog (`BossDefinition`, `BossCatalog`, `CrimsonRoninBoss`, `WhiteShadowKunoichiBoss`). Yeni boss ekleneceğinde bu paket altına yeni `BossDefinition` implementasyonu eklenip `BossCatalog` listesine bağlanır.
+- **`com.example.game.engine`**: Ana dövüş motoru (`CombatEngine`). Sabit zaman adımı, hitstop, ağır çekim zaman ölçeği (`timeScale`), `-150ms/+150ms` (`300ms`) blok penceresi çözümü, zıplama/eğilme/kaçınma fiziği ve çarpışma kontrolü burada yürütülür.
+- **`com.example.game.audio`**: Prosedürel PCM ses sentezleyici (`CombatSoundEngine`). Kılıç çarpışması, savurma, uyarı çanı, şok dalgası, büyü ışını ve ağır çekim darbe seslerini harici ses dosyası gerektirmeden `Dispatchers.IO` / arka plan iş parçacığında düşük gecikmeyle üretir.
+- **`com.example.game.render`**: İskelet poz hesaplayıcı (`StickmanRig`), asenkron 2D anime sprite bankası (`AnimeSpriteBank`), modüler kemik giydirici (`AnimeBoneDrawer`), karakter çizicileri (`CharacterRenderer`, `KunoichiRenderer`) ve tam ekran arena/efekt çizicisi (`ArenaRenderer`).
 - **`com.example.game.input`**: Sol/sağ dokunma ve 4 yönlü kaydırmayı sıfır algılanabilir gecikmeyle ayıran özel `Modifier` (`CombatGestureModifier`).
 - **`com.example.ui`**: `CombatViewModel`, `CombatScreen` (arena + HUD + başlangıç/duraklatma/sonuç katmanları) ve `ui/theme` (Cinzel + Plus Jakarta Sans, Gün Batımı renk tokenları).
 

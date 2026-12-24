@@ -9,15 +9,43 @@ Bir alt sistemde düzenleme yapmadan önce ilgili dokümanları **mutlaka** okuy
 | Yapılacak Değişiklik Alanı | Okunması Gereken Dokümanlar |
 | :--- | :--- |
 | Yeni ekran, genel paket yapısı, oyun döngüsü, ses veya durum akışı | `docs/architecture.md` |
-| Blok penceresi (`-125ms / +125ms`), hasar, kombo blok sayacı, ağır çekim karşı saldırı | `docs/combat-mechanics.md` |
-| Çöp adam iskeleti, 60 FPS animasyon pozları, kılıç izi, kamera ve gün batımı sahnesi | `docs/animation-rendering.md` |
-| Boss 1 (**Kızıl Ronin Karan**) saldırıları, Faz 2 dengesi veya yeni Boss ekleme | `docs/boss-design.md`, `docs/combat-mechanics.md` |
+| Blok penceresi (`-150ms / +150ms`, toplam `300ms`), hasar, kombo blok sayacı, sersemleme | `docs/combat-mechanics.md` |
+| 2D Anime Hibrit render, `AnimeSpriteBank` / `AnimeBoneDrawer`, Sanat Yönetimi (Art Bible), iskelet pozları, kamera ve arka plan | `docs/animation-rendering.md` |
+| Mevcut Boss'lar (**Karan**, **Yukina**) veya **yeni Boss ekleme (uçtan uca yol haritası)** | `docs/boss-design.md`, `docs/animation-rendering.md`, `docs/combat-mechanics.md` |
 | Sol/Sağ dokunma bölgeleri, 4 yönlü kaydırma eşikleri, gecikmesiz giriş sistemi | `docs/controls-input.md` |
 | GitHub Actions hızlı derleme, APK imzalama, sürüm numarası (`versionCode`) | `docs/ci-build-signing.md` |
 
+## Sert Kırmızı Çizgiler (AI Studio Build Uyumluluğu & Kalite Kuralları)
+
+Bu proje hem **Google AI Studio Android Build** hem de **Antigravity** ortamlarında geliştirilmeye devam edecektir. Her değişiklikte aşağıdaki kurallara **kesinlikle uyun**:
+
+1. **AI Studio Platform Sınırları:**
+   - Yalnızca **saf Kotlin + Jetpack Compose (`Canvas`)** kullanın.
+   - **KESİNLİKLE EKLEMEYİN:** `.java` dosyası, XML layout (`res/layout/*.xml`), C/C++ veya NDK (`.so` / CMake), ekstra Gradle modülü, ikinci `Activity` veya Unity/Godot/libGDX/Spine runtime.
+   - `app/build.gradle.kts` içindeki `signingConfigs` (`release` ve `debugConfig`), `settings.gradle.kts` ve kök `metadata.json` dosyalarına **dokunmayın**.
+2. **Başlangıç Donması (`SurfaceSyncGroup 1000ms`) & Bellek Koruması:**
+   - Tüm yeni `ImageBitmap` / WebP sprite ve arka plan görselleri **kesinlikle `Dispatchers.IO`** üzerinde (`AnimeSpriteBank.loadFromResources`) asenkron çözülmelidir.
+   - Her görsel alan nullable olmalı ve görsel henüz yüklenmeden veya eksik olduğunda **güvenli prosedürel Canvas fallback** ile sıfır çökme garantilenmelidir.
+   - `app/src/main/res/drawable-nodpi/` toplam boyutu makul tutulmalı (hedef `< 15 MB`); geçici referans/anahtar dosyaları (`tmp_art_refs/`, `debug.keystore`) teslim öncesi mutlaka silinmelidir.
+3. **Oynanış ve Görsel Tutarlılık Koruması:**
+   - Kullanıcı açıkça istemedikçe `-150ms / +150ms` (`300ms`) blok penceresini, mevcut boss mekaniklerini veya kontrol eşiklerini bozmayın.
+   - Karakterlerin saldırı vuruşları arasında **boyut sıçraması** olmamalıdır (saldırı sırasında farklı ölçekli tam-boy keyframe değişimi yapmayın; tüm vuruşlar aynı sabit iskelet ölçeğinde akmalıdır). Gereksiz alev/ateş efektleri eklemeyin.
+   - Çoklu klon/kalabalık sahnelerinde 60 FPS'yi korumak için arka plandaki figürler hafif tek-bitmap / düşük maliyetli çizimle, aktif saldıranlar normal boyutta ve okunaklı gerilme (*telegraph*) ipuçlarıyla çizilmelidir.
+
+## Yeni Boss Ekleme — Hızlı Yol Haritası
+
+Kullanıcı yeni bir boss fikrini doğrudan tarif ettiğinde (harici bir talimat dosyası vermeden) şu sırayı izleyin (ayrıntılar için `docs/boss-design.md` ve `docs/animation-rendering.md`):
+
+1. **Veri & Desenler:** `BossType` (`GameModels.kt`) + yeni `BossDefinition` (`BossDefinition.kt`, `BossCatalog`) ile can, faz eşikleri, saldırı desenleri ve hasar tablosunu tanımlayın.
+2. **Motor & Ses:** `CombatEngine.kt` içinde yeni boss'a özgü faz geçişi / özel mekanikleri ekleyin; gerekirse `CombatSoundEngine.kt` içine prosedürel PCM sesleri ekleyin.
+3. **Görsel & Animasyon (2 Mod):**
+   - *Görsel üretim aracı olan ajanlar (örn. Antigravity / Nano Banana):* `docs/animation-rendering.md` içindeki **Art Bible & Sprite Üretim Protokolü**'ne uyarak şeffaf 2D anime cel-shaded WebP parçalarını (`drawable-nodpi/anime_<boss>_*.webp`) üretin, `AnimeSpriteBank` + `AnimeBoneDrawer` ile bağlayın **ve** prosedürel fallback çizimini ekleyin.
+   - *Görsel üretim aracı olmayan ortamlar (örn. saf kod üreten AI Studio):* `AnimeSpriteBank` alanlarını hazır bırakıp (veya opsiyonel tutup) doğrudan yüksek kaliteli katmanlı **2D anime-cel prosedürel Canvas** çizimi (`CharacterRenderer` / `KunoichiRenderer` kalitesinde mürekkep dış hat + 2-ton cel gölge + altın rim-light + kumaş şeritleri) ile eksiksiz oynanabilir boss'u üretin; WebP parçaları sonradan eklendiğinde otomatik devreye girer.
+4. **Arayüz & Test:** `CombatScreen.kt` (ana menü boss seçici, zafer ekranı sonraki boss akışı, özel faz HUD'ı) + `CombatEngineTest.kt` birim testlerini ekleyip `./gradlew :app:testDebugUnitTest assembleDebug` ile doğrulayın.
+
 ## Güncelleme Kuralı
 
-- Önemli bir mimari değişiklik yapıldığında veya bir bug çözüldüğünde:
+- Önemli bir mimari değişiklik, yeni boss veya bug çözümü yapıldığında:
   1. Kısa tek satırlık özetini aşağıdaki **Önemli Değişiklikler ve Çözülen Buglar** bölümüne ekleyin.
   2. Teknik neden, çözüm ve etkilenen parametreleri ayrıntılı olarak ilgili `docs/*.md` dosyasının altındaki kayıt bölümüne yazın.
 

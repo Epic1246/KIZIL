@@ -25,7 +25,47 @@ Her saldırı 3 aşamalı pürüzsüz eğri (cubic/ease-in-out) interpolasyonuyl
   - Boss gökyüzüne sıçradığında: `0.86f` (boss'un iniş açısını rahat görmek için hafif geri çekilme).
   - Mükemmel blok: anlık `1.06f` darbe yakınlaşması.
   - Ağır çekim karşı saldırı: `1.32f` sinematik yakın plan + koyu vinyet + radyal hız çizgileri.
-- **Katmanlı Arka Plan:** `img_sunset_arena_bg` statik gün batımı silüet sanatı, üzerine Faz 2'de devreye giren **Kızıl Tutulma** renk katmanı, sürüklenen kor tanecikleri ve taş zeminde yansıyan güneş parıltısı.
+- **Katmanlı Arka Plan:** `anime_bg_sky`, `anime_bg_mountains` (`cam.x * 0.12f`) ve `anime_bg_torii_mid` (`cam.x * 0.30f`) 3 katmanlı elle boyanmış anime parallax arka planı (`img_sunset_arena_bg` fallback ile); üzerine Faz 2 **Kızıl Tutulma** renk katmanı, sürüklenen kor tanecikleri ve taş zeminde yansıyan güneş parıltısı bindirilir.
+
+## 2D Anime Sanat Yönetimi (Art Bible) & Yeni Boss Görsel Üretim Protokolü
+
+Yeni bir boss, karakter veya arka plan katmanı eklerken harici talimat dosyası gerekmeden aşağıdaki sabit kuralları uygulayın:
+
+### 1. Sabit Stil Kuralları (Art Bible)
+- **Temel Stil:** Elle çizilmiş 2D Japon animesi cel-shading (*Ufotable / Samurai Champloo / Vanillaware* tarzı).
+- **Çizgi (Lineart):** Değişken kalınlıklı, keskin siyah/koyu mürekkep (*g-pen / sumi-e*) dış hatlar.
+- **Gölgeleme:** Yumuşak 3D / airbrush / plastik gölgeleme **YASAK**. Yalnızca net 2-ton düz cel-shading (ana renk + sert gölge bloğu + güneşten gelen ince sıcak altın/amber *rim-light*).
+- **Arka Plan & Format:** Tüm karakter parçaları **%100 şeffaf arka planlı WebP** olarak `app/src/main/res/drawable-nodpi/` altına kaydedilir (`<= 512x512` uzuv/kafa/silah parçaları, `<= 1920x1080` arka plan katmanları; tüm `drawable-nodpi/` toplam hedefi `< 15 MB`).
+
+### 2. Mevcut Karakter Renk Paletleri
+| Karakter | Ana Renkler (Hex) | Görsel Kimlik |
+| :--- | :--- | :--- |
+| **Kahraman (Kızıl Samuray)** | Koyu çivit `#181E2E`, derin lacivert `#0E111B`, kızıl `#D92B3A`, sıcak altın `#F4C56A` | Dağınık siyah saç, kızıl *hachimaki*, koyu kimono + *haori*, pilili *hakama*, *kyahan* tozluk, *saya* ve çelik *katana*. |
+| **Boss 1 (Kızıl Ronin Karan)** | Zırh siyahı `#17151C`, kan kızılı `#B81426`, antik altın `#D4A14A`, çelik `#D6CED4` | `1.18x` ölçek, boynuzlu *Kabuto* + *Menpo*, *O-Yoroi* göğüs zırhı, *O-Sode* omuzluk, ağır *nodachi*, Faz 2 kor göz (`#FF3B1F`). |
+| **Boss 2 (Beyaz Gölge Yukina)** | İnci beyazı `#F4F5F8`, gümüş gölge `#C8CEDB`, canlı kızıl `#D61F33`, gece siyahı `#14151C` | Beyaz ninja maskesi, kırmızı kurdeleli uzun siyah at kuyruğu, kızıl gözler, beyaz tunik, kırmızı *obi* kuşağı, gümüş *ninjato*. |
+
+### 3. Tutarlı Parça Üretim Protokolü (Görsel Üretebilen Ajanlar İçin)
+1. **Master Referans:** Önce repo dışında veya geçici `tmp_art_refs/` klasöründe yeni boss için 1 adet tam boy yan/3/4 **Master Konsept Görseli** üretin (teslim öncesi `tmp_art_refs/` mutlaka silinir).
+2. **Standart Modüler Parça Seti (`app/src/main/res/drawable-nodpi/`):**
+   - `anime_<boss>_head_idle.webp` (ve gerekiyorsa `anime_<boss>_head_attack.webp` veya `anime_<boss>_head_p2.webp`)
+   - `anime_<boss>_torso.webp` (isteğe bağlı zırhlı boss için `anime_<boss>_pauldron.webp`)
+   - `anime_<boss>_upper_arm.webp`, `anime_<boss>_forearm.webp`
+   - `anime_<boss>_thigh.webp`, `anime_<boss>_shin.webp`
+   - `anime_<boss>_<silah>.webp` (silah yatay eksende kabza solda, uç sağda hizalı)
+   - *İsteğe bağlı sinematik geçiş karesi:* Yalnızca dövüş dışı sinematik faz geçişleri (örn. Yukina *kuji-in*) için `anime_<boss>_kf_<ad>.webp` kullanılabilir; **normal saldırı vuruşlarında boyut sıçramasına yol açan tam-boy keyframe değişimi yapılmaz**.
+3. **Kota & Kalite Dengesi:** En yüksek kaliteli görsel modelini Master Referans, Kafa, Gövde, Silah ve Arka Plan için kullanın; daha küçük ikincil uzuv parçaları (`upper_arm`, `forearm`, `thigh`, `shin`) gerekirse ekonomik modelle veya Master Referanstan temiz kesim + kenar temizliği ile hazırlanabilir.
+4. **Örnek Prompt Şablonu:**
+   > `"2D hand-drawn Japanese anime game sprite asset, Ufotable and Samurai Champloo cel-shaded style, crisp variable-weight black g-pen ink outlines, flat two-tone hard cel shadows, warm sunlit rim lighting, NO 3D rendering, NO soft airbrush gradients, completely transparent background. Subject: [PARÇA ADI], matching the exact colors ([HEX KODLARI]) and design of the attached master character reference. Oriented cleanly along vertical/horizontal bone axis for 2D skeletal rigging, centered with clean padding."`
+
+### 4. Kotlin / Compose Render Entegrasyon Kuralları
+- **`AnimeSpriteBank.kt`:** Yeni boss'un tüm parçalarını **nullable `ImageBitmap?`** alanlar olarak ekleyin (`has<Boss>Rig` kontrolü ile) ve `loadFromResources` içinde `inScaled = false` ile `Dispatchers.IO` üzerinden asenkron çözün.
+- **`AnimeBoneDrawer.kt`:**
+  - Dikey uzuvlar için `horizontalBoneAxis = false`, silahlar için `horizontalBoneAxis = true` + doğru `handlePivotFrac` kullanın.
+  - Eklem birleşimlerini gizlemek için `overlapRatio = 0.12f..0.18f` uygulayın.
+  - Arka uzuvlara `backLimbDepthFilter`, darbe anında `hurtTintFilter` (`#D61F33`, `BlendMode.SrcAtop`) uygulayın.
+  - Mevcut `drawFlowingRibbon` (pelerin, atkı, kuşak) ve `drawSlashRibbon` (kılıç izi — ateş/alev efekti olmadan sade çelik/renk izi) efektlerini doğru Z-sırasıyla koruyun.
+- **Zorunlu Prosedürel Fallback (AI Studio Uyumluluğu):** `spriteBank == null` veya `has<Boss>Rig == false` iken aynı `<Boss>Renderer` içinde katmanlı 2D anime-cel prosedürel Canvas çizimi çalışmalıdır. Görsel üretim aracı olmayan ortamlarda (örn. Google AI Studio) yeni boss bu prosedürel anime-cel katmanla anında oynanabilir olarak eklenir; WebP parçaları sonradan eklendiğinde otomatik sprite giydirmeye geçer.
+- **Anime Hareket Hissi:** `ArenaRenderer.kt` içinde saldırı pozlarında `16 FPS` *On Twos* kuantizasyonu ve yüksek darbe/blok anlarında `0.032s` 2 karelik siyah-beyaz *Impact Frame* otomatik olarak yeni boss'lara da uygulanır.
 
 ---
 
