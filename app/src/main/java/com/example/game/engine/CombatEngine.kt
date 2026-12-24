@@ -2624,7 +2624,8 @@ class CombatEngine(
     // BOSS 2 PHASE 2: TWIN SHADOW CLONE FLANKING PINCER
     // ------------------------------------------------------------------------
 
-    private fun pickPhase2OverheadStyle(): SwordSwingStyle = SwordSwingStyle.QUICK_THRUST
+    private fun pickPhase2OverheadStyle(): SwordSwingStyle =
+        if (rng.nextBoolean()) SwordSwingStyle.OVERHEAD_CHOP else SwordSwingStyle.HIGH_ARC_CLEAVE
 
     private fun scheduleCoordinatedCloneStrike(bossPattern: BossPattern) {
         val clone = state.twinClone ?: return
@@ -2824,7 +2825,7 @@ class CombatEngine(
                 if (subTimer >= activeDur) {
                     val nextHitIdx = clone0.hitIndex + 1
                     if (nextHitIdx < clone0.totalComboHits) {
-                        val nextStyle = SwordSwingStyle.QUICK_THRUST
+                        val nextStyle = pickPhase2OverheadStyle()
                         // Keep exact same 1.25x beat duration as real Yukina so 8/8 alternating rhythm never drifts!
                         val nextSpec = hit.copy(style = nextStyle)
                         state = state.copy(
@@ -3459,13 +3460,13 @@ class CombatEngine(
         val weighted = eligible.map { pat ->
             var w = if (phase >= 2) pat.weightPhase2 else pat.weightPhase1
             if (pat.id == lastSpecialId && pat.category != AttackCategory.PARRYABLE_SWORD) {
-                w *= if (pat.category == AttackCategory.UNBLOCKABLE) 0.68f else 0.72f
+                w *= if (pat.category == AttackCategory.UNBLOCKABLE) 0.42f else 0.48f
             }
             if (dist > 225f && pat.category == AttackCategory.CROUCH_BEAM) {
-                w *= 1.50f
+                w *= 1.20f
             }
             if (dist > 210f && pat.category == AttackCategory.JUMP_SHOCKWAVE) {
-                w *= 1.45f
+                w *= 1.20f
             }
             pat to w
         }.filter { it.second > 0f }

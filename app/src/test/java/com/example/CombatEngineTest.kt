@@ -3,6 +3,7 @@ package com.example
 import com.example.game.boss.CrimsonRoninBoss
 import com.example.game.boss.WhiteShadowKunoichiBoss
 import com.example.game.engine.CombatEngine
+import com.example.game.model.AttackCategory
 import com.example.game.model.AttackSpeedPreset
 import com.example.game.model.BossAction
 import com.example.game.model.BossType
@@ -402,19 +403,19 @@ class CombatEngineTest {
             CombatEngine.unblockableWindupSec(1) in 0.70f..0.82f
         )
         assertTrue(
-            "Unblockable overhead execution should trigger very frequently across bosses (weightPhase1 >= 4.0f)",
-            CrimsonRoninBoss.patterns.first { it.id == CrimsonRoninBoss.ID_UNBLOCKABLE_THRUST }.weightPhase1 >= 4.0f &&
-                WhiteShadowKunoichiBoss.patterns.first { it.id == WhiteShadowKunoichiBoss.ID_KUNOICHI_UNBLOCKABLE }.weightPhase1 >= 3.4f
+            "Unblockable overhead execution should be active but secondary to sword attacks across bosses",
+            CrimsonRoninBoss.patterns.first { it.id == CrimsonRoninBoss.ID_UNBLOCKABLE_THRUST }.weightPhase1 in 1.0f..2.5f &&
+                WhiteShadowKunoichiBoss.patterns.first { it.id == WhiteShadowKunoichiBoss.ID_KUNOICHI_UNBLOCKABLE }.weightPhase1 in 1.2f..3.0f
         )
         assertTrue(
-            "Sky Leap Slam and Arcane Beam should have heavily elevated Phase 1 selection weights",
-            CrimsonRoninBoss.patterns.first { it.id == CrimsonRoninBoss.ID_SKY_LEAP_SLAM }.weightPhase1 >= 4.2f &&
-                CrimsonRoninBoss.patterns.first { it.id == CrimsonRoninBoss.ID_ARCANE_BEAM }.weightPhase1 >= 4.2f
+            "Sky Leap Slam and Arcane Beam should remain active but secondary to sword combos",
+            CrimsonRoninBoss.patterns.first { it.id == CrimsonRoninBoss.ID_SKY_LEAP_SLAM }.weightPhase1 in 0.8f..2.2f &&
+                CrimsonRoninBoss.patterns.first { it.id == CrimsonRoninBoss.ID_ARCANE_BEAM }.weightPhase1 in 0.8f..2.2f
         )
     }
 
     @Test
-    fun `boss 2 kunoichi matches hero 1_0 scale, uses thrust-only phase 2, vertical 3-4 overhead waves, and 10s stagger`() {
+    fun `boss 2 kunoichi matches hero 1_0 scale, uses overhead-only phase 2, vertical 3-4 overhead waves, and 10s stagger`() {
         // Verify Yukina's body scale matches Hero (1.0f) & ninjato length is cleanly proportioned!
         assertEquals(1.0f, KunoichiRenderer.YUKINA_SCALE, 0.001f)
         assertTrue(
@@ -428,17 +429,28 @@ class CombatEngineTest {
             WhiteShadowKunoichiBoss.patterns.flatMap { it.hits }.all { it.damage == 10 }
         )
 
-        // Verify Phase 2 Yukina patterns strictly use QUICK_THRUST (saplama) only!
+        // Verify Phase 2 Yukina patterns strictly use overhead downward strikes only!
+        val overheadStyles = setOf(SwordSwingStyle.OVERHEAD_CHOP, SwordSwingStyle.HIGH_ARC_CLEAVE)
         val phase2Patterns = WhiteShadowKunoichiBoss.patterns.filter { it.weightPhase2 > 0f }
         assertTrue("Yukina must have Phase 2 patterns", phase2Patterns.isNotEmpty())
         assertTrue(
-            "Every Phase 2 Yukina pattern must be QUICK_THRUST (saplama) strikes only",
-            phase2Patterns.all { pat -> pat.hits.isNotEmpty() && pat.hits.all { it.style == SwordSwingStyle.QUICK_THRUST } }
+            "Every Phase 2 Yukina pattern must be strictly overhead strikes",
+            phase2Patterns.all { pat -> pat.hits.isNotEmpty() && pat.hits.all { it.style in overheadStyles } }
         )
         assertTrue(
-            "Yukina Phase 2 should include lively 2, 3, and 4-hit thrust combos",
+            "Yukina Phase 2 should include lively 2, 3, and 4-hit overhead combos",
             phase2Patterns.any { it.hits.size >= 4 } && phase2Patterns.any { it.hits.size == 3 }
         )
+        // Verify sword attacks are the primary majority (> 65% weight) vs heavy/specials across both Karan and Yukina!
+        val karanP1Sword = CrimsonRoninBoss.patterns.filter { it.category == AttackCategory.PARRYABLE_SWORD }.sumOf { it.weightPhase1.toDouble() }
+        val karanP1Special = CrimsonRoninBoss.patterns.filter { it.category != AttackCategory.PARRYABLE_SWORD }.sumOf { it.weightPhase1.toDouble() }
+        assertTrue("Boss 1 Phase 1 sword attacks must be primary (>65%)", karanP1Sword / (karanP1Sword + karanP1Special) > 0.65)
+        val karanP2Sword = CrimsonRoninBoss.patterns.filter { it.category == AttackCategory.PARRYABLE_SWORD }.sumOf { it.weightPhase2.toDouble() }
+        val karanP2Special = CrimsonRoninBoss.patterns.filter { it.category != AttackCategory.PARRYABLE_SWORD }.sumOf { it.weightPhase2.toDouble() }
+        assertTrue("Boss 1 Phase 2 sword attacks must be primary (>65%)", karanP2Sword / (karanP2Sword + karanP2Special) > 0.65)
+        val yukinaP1Sword = WhiteShadowKunoichiBoss.patterns.filter { it.category == AttackCategory.PARRYABLE_SWORD }.sumOf { it.weightPhase1.toDouble() }
+        val yukinaP1Special = WhiteShadowKunoichiBoss.patterns.filter { it.category != AttackCategory.PARRYABLE_SWORD }.sumOf { it.weightPhase1.toDouble() }
+        assertTrue("Boss 2 Phase 1 sword attacks must be primary (>65%)", yukinaP1Sword / (yukinaP1Sword + yukinaP1Special) > 0.65)
         assertTrue(
             "Yukina Phase 2 shadow-split transition should be extended and dramatic (>= 2.0s)",
             CombatEngine.KUNOICHI_PHASE2_SPLIT_SEC >= 2.0f
@@ -515,16 +527,15 @@ class CombatEngineTest {
                     sawPhase2TwinFlank = true
                 }
                 if (clone.attacking) {
-                    assertEquals(
-                        "Phase 2 Twin Clone must ONLY use QUICK_THRUST (saplama)",
-                        SwordSwingStyle.QUICK_THRUST,
-                        clone.currentStyle
+                    assertTrue(
+                        "Phase 2 Twin Clone must ONLY use overhead strikes (was ${clone.currentStyle})",
+                        clone.currentStyle in overheadStyles
                     )
                 }
                 snap.boss.activePattern?.let { pat ->
                     assertTrue(
-                        "Phase 2 real Yukina must ONLY use QUICK_THRUST patterns (was ${pat.id})",
-                        pat.hits.isNotEmpty() && pat.hits.all { it.style == SwordSwingStyle.QUICK_THRUST }
+                        "Phase 2 real Yukina must ONLY use overhead patterns (was ${pat.id})",
+                        pat.hits.isNotEmpty() && pat.hits.all { it.style in overheadStyles }
                     )
                 }
                 for (imp in snap.pendingImpacts) {

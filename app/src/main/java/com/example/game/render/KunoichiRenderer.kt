@@ -1288,42 +1288,41 @@ internal object KunoichiRenderer {
         with(AnimeBoneDrawer) {
             // 1. Back Leg
             spriteBank.yukinaThigh?.let {
-                drawBoneSprite(it, pPelvis, pBKnee, facing, thicknessScale = 0.94f, overlapRatio = 0.15f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = backLimbDepthFilter)
+                drawBoneSprite(it, pPelvis, pBKnee, facing, thicknessScale = 1.04f, overlapRatio = 0.16f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = backLimbDepthFilter)
             }
             spriteBank.yukinaShin?.let {
-                drawBoneSprite(it, pBKnee, pBFoot, facing, thicknessScale = 0.94f, overlapRatio = 0.15f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = backLimbDepthFilter)
+                drawBoneSprite(it, pBKnee, pBFoot, facing, thicknessScale = 1.02f, overlapRatio = 0.15f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = backLimbDepthFilter)
             }
-            // 2. Back Arm (slender feminine proportions anchored at anatomical shoulder socket)
+            // 2. Back Arm (balanced athletic anime proportions anchored at anatomical shoulder socket)
             spriteBank.yukinaUpperArm?.let {
-                drawBoneSprite(it, pShoulder, pBElbow, facing, thicknessScale = 0.60f, overlapRatio = 0.10f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = backLimbDepthFilter)
+                drawBoneSprite(it, pShoulder, pBElbow, facing, thicknessScale = 0.80f, overlapRatio = 0.12f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = backLimbDepthFilter)
             }
             spriteBank.yukinaForearm?.let {
-                drawBoneSprite(it, pBElbow, pBHand, facing, thicknessScale = 0.56f, overlapRatio = 0.07f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = backLimbDepthFilter)
+                drawBoneSprite(it, pBElbow, pBHand, facing, thicknessScale = 0.72f, overlapRatio = 0.09f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = backLimbDepthFilter)
             }
-            // 3. Pearl-White Tunic + Vivid Crimson Obi Torso (matching Hero height with sleek feminine silhouette)
+            // 3. Pearl-White Tunic + Vivid Crimson Obi Torso (fuller balanced silhouette matching Hero presence)
             spriteBank.yukinaTorso?.let {
-                drawBoneSprite(it, pNeck, pPelvis, facing, thicknessScale = 0.96f, overlapRatio = 0.16f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = frontFilter)
+                drawBoneSprite(it, pNeck, pPelvis, facing, thicknessScale = 1.24f, overlapRatio = 0.17f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = frontFilter)
             }
             // 4. Front Leg
             spriteBank.yukinaThigh?.let {
-                drawBoneSprite(it, pPelvis, pFKnee, facing, thicknessScale = 0.96f, overlapRatio = 0.16f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = frontFilter)
+                drawBoneSprite(it, pPelvis, pFKnee, facing, thicknessScale = 1.06f, overlapRatio = 0.16f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = frontFilter)
             }
             spriteBank.yukinaShin?.let {
-                drawBoneSprite(it, pFKnee, pFFoot, facing, thicknessScale = 0.96f, overlapRatio = 0.15f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = frontFilter)
+                drawBoneSprite(it, pFKnee, pFFoot, facing, thicknessScale = 1.04f, overlapRatio = 0.15f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = frontFilter)
             }
-            // 5. Masked Kunoichi Head + Sweeping Obsidian High Ponytail
-            // Note: ponytail occupies ~46% of bitmap height, so heightPx = 68f matches Hero's 42f face size 1:1!
+            // 5. Masked Kunoichi Head + Sweeping Obsidian High Ponytail (balanced 51f height so head never overwhelms body)
             headBmp?.let {
                 drawHeadSprite(
                     bitmap = it,
                     neckPos = pNeck,
                     headPos = pHead,
                     facing = facing,
-                    heightPx = tr.len(68f * scale),
+                    heightPx = tr.len(51f * scale),
                     alpha = alpha,
                     hurtFlash = hurtFlash,
                     colorFilterOverride = frontFilter,
-                    offsetXLocalPx = -tr.len(2.5f * scale),
+                    offsetXLocalPx = -tr.len(2.0f * scale),
                     offsetYLocalPx = -tr.len(1.5f * scale)
                 )
             }
@@ -1345,12 +1344,12 @@ internal object KunoichiRenderer {
                     )
                 }
             }
-            // 7. Front Sword Arm (slender feminine proportions anchored cleanly at shoulder socket)
+            // 7. Front Sword Arm (balanced athletic proportions anchored cleanly at shoulder socket)
             spriteBank.yukinaUpperArm?.let {
-                drawBoneSprite(it, pShoulder, pFElbow, facing, thicknessScale = 0.62f, overlapRatio = 0.10f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = frontFilter)
+                drawBoneSprite(it, pShoulder, pFElbow, facing, thicknessScale = 0.82f, overlapRatio = 0.12f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = frontFilter)
             }
             spriteBank.yukinaForearm?.let {
-                drawBoneSprite(it, pFElbow, pFHand, facing, thicknessScale = 0.58f, overlapRatio = 0.07f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = frontFilter)
+                drawBoneSprite(it, pFElbow, pFHand, facing, thicknessScale = 0.74f, overlapRatio = 0.09f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = frontFilter)
             }
         }
     }

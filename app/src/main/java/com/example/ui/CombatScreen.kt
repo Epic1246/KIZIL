@@ -692,7 +692,7 @@ private fun CombatHudOverlay(
             }
         }
 
-        // TERRIFYING 99-HIT FRENZY TYPOGRAPHY OVERLAY — compact and strictly in the top-left / top-right corner!
+        // TERRIFYING GIANT 99-HIT FRENZY TYPOGRAPHY OVERLAY — anchored high at top-left / top-right corner!
         if (hud.bossAction == BossAction.FRENZY_99 && hud.screenMode == ScreenMode.PLAYING) {
             val bossOnRight = hud.frenzyBossOnRight
             Frenzy99TerrorOverlay(
@@ -702,9 +702,9 @@ private fun CombatHudOverlay(
                 modifier = Modifier
                     .align(if (bossOnRight) Alignment.TopEnd else Alignment.TopStart)
                     .padding(
-                        start = if (bossOnRight) 0.dp else 6.dp,
-                        end = if (bossOnRight) 6.dp else 0.dp,
-                        top = 40.dp
+                        start = if (bossOnRight) 0.dp else 8.dp,
+                        end = if (bossOnRight) 8.dp else 0.dp,
+                        top = 32.dp
                     )
             )
         }
@@ -967,70 +967,70 @@ private fun Frenzy99TerrorOverlay(
     ) {
         Text(
             text = stringResource(R.string.frenzy_99_title),
-            style = MaterialTheme.typography.labelSmall.copy(
+            style = MaterialTheme.typography.labelMedium.copy(
                 fontFamily = CinzelFontFamily,
-                fontSize = 11.sp,
-                letterSpacing = 3.2.sp,
+                fontSize = 15.sp,
+                letterSpacing = 4.2.sp,
                 fontWeight = FontWeight.Black,
                 shadow = Shadow(
                     color = Color(0xFF8C0012),
                     offset = Offset(0f, 0f),
-                    blurRadius = 8f
+                    blurRadius = 14f
                 )
             ),
             color = UnblockableRed
         )
 
-        // Compact top-corner horror chromatic-aberration numerals — never obscures fingers or arena center!
+        // Giant terrifying top-corner chromatic-aberration numerals — stays high at the top, huge & unmistakable!
         Row(
             verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Box(contentAlignment = if (isRightSide) Alignment.CenterEnd else Alignment.CenterStart) {
                 Text(
                     text = primaryNum,
-                    style = MaterialTheme.typography.displaySmall.copy(
+                    style = MaterialTheme.typography.displayLarge.copy(
                         fontFamily = CinzelFontFamily,
-                        fontSize = 48.sp,
-                        lineHeight = 46.sp,
+                        fontSize = 114.sp,
+                        lineHeight = 98.sp,
                         fontWeight = FontWeight.Black,
                         letterSpacing = 1.sp
                     ),
-                    color = Color(0xFF8C0014).copy(alpha = 0.65f),
+                    color = Color(0xFF8C0014).copy(alpha = 0.72f),
                     modifier = Modifier.graphicsLayer {
                         val t = snapshotState.value.worldTime
-                        translationX = -(sin(t * 72f) * (2.5f + progress * 3.5f))
-                        translationY = -1.5f
+                        translationX = -(sin(t * 72f) * (4.5f + progress * 6.5f))
+                        translationY = -2.5f
                     }
                 )
                 Text(
                     text = primaryNum,
-                    style = MaterialTheme.typography.displaySmall.copy(
+                    style = MaterialTheme.typography.displayLarge.copy(
                         fontFamily = CinzelFontFamily,
-                        fontSize = 48.sp,
-                        lineHeight = 46.sp,
+                        fontSize = 114.sp,
+                        lineHeight = 98.sp,
                         fontWeight = FontWeight.Black,
                         letterSpacing = 1.sp
                     ),
-                    color = UnblockableRed.copy(alpha = 0.72f),
+                    color = UnblockableRed.copy(alpha = 0.78f),
                     modifier = Modifier.graphicsLayer {
                         val t = snapshotState.value.worldTime
-                        translationX = sin(t * 72f) * (2.5f + progress * 3.5f)
-                        translationY = 2f
+                        translationX = sin(t * 72f) * (4.5f + progress * 6.5f)
+                        translationY = 3.0f
                     }
                 )
                 Text(
                     text = primaryNum,
-                    style = MaterialTheme.typography.displaySmall.copy(
+                    style = MaterialTheme.typography.displayLarge.copy(
                         fontFamily = CinzelFontFamily,
-                        fontSize = 48.sp,
-                        lineHeight = 46.sp,
+                        fontSize = 114.sp,
+                        lineHeight = 98.sp,
                         fontWeight = FontWeight.Black,
                         letterSpacing = 1.sp,
                         shadow = Shadow(
                             color = Color(0xFFFF0024),
                             offset = Offset(0f, 0f),
-                            blurRadius = 16f
+                            blurRadius = 30f
                         )
                     ),
                     color = Color(0xFFFFEDF0)
@@ -1038,31 +1038,31 @@ private fun Frenzy99TerrorOverlay(
             }
             Text(
                 text = secondaryTag,
-                style = MaterialTheme.typography.titleMedium.copy(
+                style = MaterialTheme.typography.headlineSmall.copy(
                     fontFamily = CinzelFontFamily,
-                    fontSize = if (hud.frenzyIntroActive) 15.sp else 18.sp,
+                    fontSize = if (hud.frenzyIntroActive) 26.sp else 30.sp,
                     fontWeight = FontWeight.Black,
-                    letterSpacing = 1.5.sp,
+                    letterSpacing = 2.sp,
                     shadow = Shadow(
                         color = Color(0xFFB3001B),
                         offset = Offset(0f, 0f),
-                        blurRadius = 10f
+                        blurRadius = 16f
                     )
                 ),
                 color = Color(0xFFFFB8C2),
-                modifier = Modifier.padding(bottom = 5.dp)
+                modifier = Modifier.padding(bottom = 14.dp)
             )
         }
 
-        Spacer(modifier = Modifier.height(2.dp))
+        Spacer(modifier = Modifier.height(3.dp))
 
         Box(
             modifier = Modifier
-                .width(142.dp)
-                .height(5.dp)
-                .clip(RoundedCornerShape(3.dp))
+                .width(224.dp)
+                .height(8.dp)
+                .clip(RoundedCornerShape(4.dp))
                 .background(Color.Black.copy(alpha = 0.85f))
-                .border(1.dp, UnblockableRed.copy(alpha = 0.85f), RoundedCornerShape(3.dp))
+                .border(1.2.dp, UnblockableRed.copy(alpha = 0.88f), RoundedCornerShape(4.dp))
         ) {
             Box(
                 modifier = Modifier
@@ -1076,13 +1076,13 @@ private fun Frenzy99TerrorOverlay(
             )
         }
 
-        Spacer(modifier = Modifier.height(2.dp))
+        Spacer(modifier = Modifier.height(3.dp))
         Text(
             text = urgencyText,
-            style = MaterialTheme.typography.labelSmall.copy(
+            style = MaterialTheme.typography.labelMedium.copy(
                 fontFamily = CinzelFontFamily,
-                fontSize = 10.5.sp,
-                letterSpacing = 1.8.sp,
+                fontSize = 13.5.sp,
+                letterSpacing = 2.4.sp,
                 fontWeight = FontWeight.Black
             ),
             color = if (hud.frenzyUrgencyTier >= 3) ParryFlashGold else Color(0xFFFFB5C0)

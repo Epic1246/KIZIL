@@ -92,8 +92,8 @@ object CrimsonRoninBoss : BossDefinition {
             ),
             recoverySec = 0.34f,
             minPhase = 1,
-            weightPhase1 = 2.4f,
-            weightPhase2 = 2.0f
+            weightPhase1 = 3.2f,
+            weightPhase2 = 2.8f
         ),
         BossPattern(
             id = ID_OVERHEAD_THRUST,
@@ -117,8 +117,8 @@ object CrimsonRoninBoss : BossDefinition {
             ),
             recoverySec = 0.34f,
             minPhase = 1,
-            weightPhase1 = 1.7f,
-            weightPhase2 = 1.6f
+            weightPhase1 = 2.4f,
+            weightPhase2 = 2.2f
         ),
         BossPattern(
             id = ID_TRIPLE_FLURRY,
@@ -150,8 +150,8 @@ object CrimsonRoninBoss : BossDefinition {
             ),
             recoverySec = 0.38f,
             minPhase = 1,
-            weightPhase1 = 2.2f,
-            weightPhase2 = 2.2f
+            weightPhase1 = 3.0f,
+            weightPhase2 = 3.0f
         ),
         BossPattern(
             id = ID_LOW_MIXUP_TRIPLE,
@@ -182,8 +182,8 @@ object CrimsonRoninBoss : BossDefinition {
             ),
             recoverySec = 0.36f,
             minPhase = 1,
-            weightPhase1 = 0.85f,
-            weightPhase2 = 0.85f
+            weightPhase1 = 1.2f,
+            weightPhase2 = 1.1f
         ),
         BossPattern(
             id = ID_QUAD_STORM,
@@ -223,7 +223,7 @@ object CrimsonRoninBoss : BossDefinition {
             recoverySec = 0.38f,
             minPhase = 2,
             weightPhase1 = 0f,
-            weightPhase2 = 2.7f
+            weightPhase2 = 3.4f
         ),
         BossPattern(
             id = ID_UNBLOCKABLE_THRUST,
@@ -231,8 +231,8 @@ object CrimsonRoninBoss : BossDefinition {
             category = AttackCategory.UNBLOCKABLE,
             recoverySec = 0.48f,
             minPhase = 1,
-            weightPhase1 = 6.20f,
-            weightPhase2 = 6.80f
+            weightPhase1 = 1.45f,
+            weightPhase2 = 1.85f
         ),
         BossPattern(
             id = ID_SKY_LEAP_SLAM,
@@ -240,8 +240,8 @@ object CrimsonRoninBoss : BossDefinition {
             category = AttackCategory.JUMP_SHOCKWAVE,
             recoverySec = 0.30f,
             minPhase = 1,
-            weightPhase1 = 6.00f,
-            weightPhase2 = 6.60f
+            weightPhase1 = 1.20f,
+            weightPhase2 = 1.50f
         ),
         BossPattern(
             id = ID_ARCANE_BEAM,
@@ -249,8 +249,8 @@ object CrimsonRoninBoss : BossDefinition {
             category = AttackCategory.CROUCH_BEAM,
             recoverySec = 0.30f,
             minPhase = 1,
-            weightPhase1 = 6.00f,
-            weightPhase2 = 6.60f
+            weightPhase1 = 1.20f,
+            weightPhase2 = 1.50f
         )
     )
 }
@@ -306,7 +306,7 @@ object WhiteShadowKunoichiBoss : BossDefinition {
             ),
             recoverySec = 0.36f,
             minPhase = 1,
-            weightPhase1 = 2.6f,
+            weightPhase1 = 3.4f,
             weightPhase2 = 0f
         ),
         BossPattern(
@@ -331,7 +331,7 @@ object WhiteShadowKunoichiBoss : BossDefinition {
             ),
             recoverySec = 0.32f,
             minPhase = 1,
-            weightPhase1 = 2.2f,
+            weightPhase1 = 2.8f,
             weightPhase2 = 0f
         ),
         BossPattern(
@@ -363,7 +363,7 @@ object WhiteShadowKunoichiBoss : BossDefinition {
             ),
             recoverySec = 0.34f,
             minPhase = 1,
-            weightPhase1 = 2.4f,
+            weightPhase1 = 3.2f,
             weightPhase2 = 0f
         ),
         BossPattern(
@@ -402,26 +402,26 @@ object WhiteShadowKunoichiBoss : BossDefinition {
             ),
             recoverySec = 0.36f,
             minPhase = 1,
-            weightPhase1 = 1.6f,
+            weightPhase1 = 2.2f,
             weightPhase2 = 0f
         ),
         BossPattern(
             id = ID_PHASE2_THRUST_DOUBLE,
-            displayName = "Çift Gölge Saplaması",
+            displayName = "Çift Gök Kesimi",
             category = AttackCategory.PARRYABLE_SWORD,
             hits = listOf(
                 SwordHitSpec(
                     windupSec = 0.50f,
                     activeSec = 0.135f,
                     damage = 10,
-                    style = SwordSwingStyle.QUICK_THRUST,
+                    style = SwordSwingStyle.OVERHEAD_CHOP,
                     lungeDistance = 36f
                 ),
                 SwordHitSpec(
                     windupSec = 0.50f,
                     activeSec = 0.135f,
                     damage = 10,
-                    style = SwordSwingStyle.QUICK_THRUST,
+                    style = SwordSwingStyle.HIGH_ARC_CLEAVE,
                     lungeDistance = 36f
                 )
             ),
@@ -432,28 +432,28 @@ object WhiteShadowKunoichiBoss : BossDefinition {
         ),
         BossPattern(
             id = ID_PHASE2_OVERHEAD_TRIPLE,
-            displayName = "Üçlü Gölge Saplaması",
+            displayName = "Üçlü Gök Kesimi",
             category = AttackCategory.PARRYABLE_SWORD,
             hits = listOf(
                 SwordHitSpec(
                     windupSec = 0.50f,
                     activeSec = 0.135f,
                     damage = 10,
-                    style = SwordSwingStyle.QUICK_THRUST,
+                    style = SwordSwingStyle.OVERHEAD_CHOP,
                     lungeDistance = 34f
                 ),
                 SwordHitSpec(
                     windupSec = 0.50f,
                     activeSec = 0.135f,
                     damage = 10,
-                    style = SwordSwingStyle.QUICK_THRUST,
+                    style = SwordSwingStyle.HIGH_ARC_CLEAVE,
                     lungeDistance = 34f
                 ),
                 SwordHitSpec(
                     windupSec = 0.50f,
                     activeSec = 0.135f,
                     damage = 10,
-                    style = SwordSwingStyle.QUICK_THRUST,
+                    style = SwordSwingStyle.OVERHEAD_CHOP,
                     lungeDistance = 38f
                 )
             ),
@@ -464,35 +464,35 @@ object WhiteShadowKunoichiBoss : BossDefinition {
         ),
         BossPattern(
             id = ID_PHASE2_OVERHEAD_QUAD,
-            displayName = "Dörtlü Gölge Saplaması",
+            displayName = "Dörtlü Gök Kesimi",
             category = AttackCategory.PARRYABLE_SWORD,
             hits = listOf(
                 SwordHitSpec(
                     windupSec = 0.50f,
                     activeSec = 0.135f,
                     damage = 10,
-                    style = SwordSwingStyle.QUICK_THRUST,
+                    style = SwordSwingStyle.OVERHEAD_CHOP,
                     lungeDistance = 32f
                 ),
                 SwordHitSpec(
                     windupSec = 0.50f,
                     activeSec = 0.135f,
                     damage = 10,
-                    style = SwordSwingStyle.QUICK_THRUST,
+                    style = SwordSwingStyle.HIGH_ARC_CLEAVE,
                     lungeDistance = 34f
                 ),
                 SwordHitSpec(
                     windupSec = 0.50f,
                     activeSec = 0.135f,
                     damage = 10,
-                    style = SwordSwingStyle.QUICK_THRUST,
+                    style = SwordSwingStyle.OVERHEAD_CHOP,
                     lungeDistance = 34f
                 ),
                 SwordHitSpec(
                     windupSec = 0.50f,
                     activeSec = 0.135f,
                     damage = 10,
-                    style = SwordSwingStyle.QUICK_THRUST,
+                    style = SwordSwingStyle.HIGH_ARC_CLEAVE,
                     lungeDistance = 42f
                 )
             ),
@@ -507,7 +507,7 @@ object WhiteShadowKunoichiBoss : BossDefinition {
             category = AttackCategory.UNBLOCKABLE,
             recoverySec = 0.38f,
             minPhase = 1,
-            weightPhase1 = 5.80f,
+            weightPhase1 = 2.30f,
             weightPhase2 = 0f
         ),
         BossPattern(
@@ -516,7 +516,7 @@ object WhiteShadowKunoichiBoss : BossDefinition {
             category = AttackCategory.JUMP_SHOCKWAVE,
             recoverySec = 0.26f,
             minPhase = 1,
-            weightPhase1 = 5.40f,
+            weightPhase1 = 2.00f,
             weightPhase2 = 0f
         )
     )
