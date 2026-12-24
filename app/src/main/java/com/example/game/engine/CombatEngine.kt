@@ -52,8 +52,8 @@ class CombatEngine(
         const val SLOWMO_COUNTER_DURATION_SEC = 1.18f
         const val BOSS_FULL_PARRY_STAGGER_SEC = 1.25f
         const val BOSS_ULTIMATE_STAGGER_SEC = 10.0f
-        const val KNOCKDOWN_STUN_DURATION_SEC = 0.66f
-        const val KNOCKDOWN_STUN_IFRAMES_SEC = 0.52f
+        const val KNOCKDOWN_STUN_DURATION_SEC = 0.84f
+        const val KNOCKDOWN_STUN_IFRAMES_SEC = 0.68f
 
         // Hero attacks run at brisk 2.50x Keskin Ivme speed (0.264s / 0.248s / 0.296s) — half the duration of 1.25x!
         const val HERO_ATTACK_SPEED = 2.50f
@@ -101,58 +101,61 @@ class CombatEngine(
             val kickType: FlyingKickType
         )
 
-        // 42 single edge-coiled side sprints interspersed between 2-body & 3-body overhead dive-kick waves (58 overhead)!
-        private val SIDE_SPRINT_ATTACK_INDICES = setOf(
-            0, 3, 6, 8, 11, 13, 16, 19, 21, 24, 26, 29, 32, 34, 37, 39, 42, 45, 47, 50,
-            52, 55, 58, 60, 63, 65, 68, 71, 73, 76, 78, 81, 83, 86, 88, 90, 92, 94, 95, 96, 98, 99
+        // 48 overhead dive-kick indices (all in 2-body & 3-body wave clusters); remaining 52 are frequent side sprints
+        // (mostly single, with rare synchronized Left + Right dual sprints!)
+        private val OVERHEAD_ATTACK_INDICES = setOf(
+            1, 2, 5, 6, 10, 11, 12, 15, 16, 20, 21, 24, 25, 26,
+            29, 30, 34, 35, 38, 39, 40, 43, 44, 48, 49, 52, 53, 54,
+            57, 58, 62, 63, 66, 67, 68, 71, 72, 76, 77, 80, 81, 82,
+            85, 86, 90, 91, 94, 95
         )
 
         /**
          * Wide zoomed-out panoramic 100-body amphitheater (zoom = 0.56f):
-         * - 58 overhead dive-kick bodies arranged along 3 sweeping Japanese crescent sky arcs (drop in waves of 2-3!)
-         * - 42 side-sprinting bodies lining the left & right flanks (21 left, 21 right — strictly 1-by-1 with edge coil!)
+         * - 48 overhead dive-kick bodies arranged along 3 sweeping Japanese crescent sky arcs (drop in waves of 2-3!)
+         * - 52 side-sprinting bodies lining the left & right flanks (26 left, 26 right — frequent, rarely synchronized L+R pair!)
          */
         val CLONE_STORM_SLOTS: List<CloneStormSlot> = List(CLONE_STORM_TOTAL_KICKS) { slot ->
             when {
-                slot < 20 -> {
-                    val f = (slot / 19f) * 2f - 1f // -1..+1
+                slot < 16 -> {
+                    val f = (slot / 15f) * 2f - 1f // -1..+1
                     val wx = f * 520f
                     val arcLift = f * f * 42f
                     val wy = 248f + arcLift + (slot % 2) * 10f
                     CloneStormSlot(wx, wy, if (wx < 0f) 1f else -1f, FlyingKickType.OVERHEAD_DIVE)
                 }
-                slot < 40 -> {
-                    val idx = slot - 20
-                    val f = (idx / 19f) * 2f - 1f
+                slot < 32 -> {
+                    val idx = slot - 16
+                    val f = (idx / 15f) * 2f - 1f
                     val wx = f * 565f
                     val arcLift = f * f * 38f
                     val wy = 314f + arcLift + (idx % 2) * 10f
                     CloneStormSlot(wx, wy, if (wx < 0f) 1f else -1f, FlyingKickType.OVERHEAD_DIVE)
                 }
-                slot < 58 -> {
-                    val idx = slot - 40
-                    val f = (idx / 17f) * 2f - 1f
+                slot < 48 -> {
+                    val idx = slot - 32
+                    val f = (idx / 15f) * 2f - 1f
                     val wx = f * 495f
                     val arcLift = f * f * 30f
                     val wy = 376f + arcLift + (idx % 2) * 10f
                     CloneStormSlot(wx, wy, if (wx < 0f) 1f else -1f, FlyingKickType.OVERHEAD_DIVE)
                 }
-                slot < 79 -> {
-                    // 21 left-flank ground sprinters framing the zoomed-out left ridge
-                    val k = slot - 58
-                    val col = k % 3
-                    val row = k / 3
-                    val wx = -618f + col * 48f + (row % 2) * 16f
-                    val wy = 20f + row * 32f
+                slot < 74 -> {
+                    // 26 left-flank ground sprinters framing the zoomed-out left ridge
+                    val k = slot - 48
+                    val col = k % 4
+                    val row = k / 4
+                    val wx = -622f + col * 38f + (row % 2) * 14f
+                    val wy = 18f + row * 28f
                     CloneStormSlot(wx, wy, 1f, FlyingKickType.SIDE_LOW_SWEEP)
                 }
                 else -> {
-                    // 21 right-flank ground sprinters framing the zoomed-out right ridge
-                    val k = slot - 79
-                    val col = k % 3
-                    val row = k / 3
-                    val wx = 618f - col * 48f - (row % 2) * 16f
-                    val wy = 20f + row * 32f
+                    // 26 right-flank ground sprinters framing the zoomed-out right ridge
+                    val k = slot - 74
+                    val col = k % 4
+                    val row = k / 4
+                    val wx = 622f - col * 38f - (row % 2) * 14f
+                    val wy = 18f + row * 28f
                     CloneStormSlot(wx, wy, -1f, FlyingKickType.SIDE_LOW_SWEEP)
                 }
             }
@@ -176,15 +179,15 @@ class CombatEngine(
 
         /** Bijection mapping sequential attack index 0..99 -> unique slot index 0..99. */
         val CLONE_STORM_LAUNCH_ORDER: IntArray = IntArray(CLONE_STORM_TOTAL_KICKS).also { order ->
-            val overheadPool = (0 until 58).toMutableList().apply { shuffle(Random(2025100)) }
-            // Alternate left & right ground sprinters cleanly across all 42 flank rushes
-            val sprintPool = List(42) { i -> if (i % 2 == 0) 58 + i / 2 else 79 + i / 2 }
+            val overheadPool = (0 until 48).toMutableList().apply { shuffle(Random(2025100)) }
+            // Strictly alternate left & right ground sprinters across all 52 flank rushes
+            val sprintPool = List(52) { i -> if (i % 2 == 0) 48 + i / 2 else 74 + i / 2 }
             var oIdx = 0
             var sIdx = 0
             for (attackIdx in 0 until CLONE_STORM_TOTAL_KICKS) {
                 order[attackIdx] = when (attackIdx) {
-                    in SIDE_SPRINT_ATTACK_INDICES -> sprintPool[sIdx++]
-                    else -> overheadPool[oIdx++]
+                    in OVERHEAD_ATTACK_INDICES -> overheadPool[oIdx++]
+                    else -> sprintPool[sIdx++]
                 }
             }
         }
@@ -753,12 +756,10 @@ class CombatEngine(
                 camera = state.camera.copy(shakeIntensity = max(state.camera.shakeIntensity, 9f))
             )
             spawnParrySparks(pending.contactX, pending.contactY, 18)
-            spawnParryMetallicFlash(pending.contactX, pending.contactY, 1.15f)
+            spawnParryMetallicFlash(pending.contactX, pending.contactY, 1.25f)
             emitSound(CombatSoundEvent.ParryClang((newStreak % 4) + 1))
             // Keep hitstop ultra-snappy when overlapping twin strikes may arrive 10ms apart!
             hitstopTimer = if (remainingImpacts.isNotEmpty()) 0f else 0.015f
-            val healTag = if (didHeal) " +$PARRY_HEAL_HP" else ""
-            spawnCallout("GÖLGE BLOK$healTag", pending.contactX, pending.contactY + 34f, ParryFlashGold, 1.0f)
             return
         }
 
@@ -794,7 +795,7 @@ class CombatEngine(
         )
 
         spawnParrySparks(pending.contactX, pending.contactY, if (isFullComboParry) 34 else 18)
-        spawnParryMetallicFlash(pending.contactX, pending.contactY, if (isFullComboParry) 1.55f else 1.10f)
+        spawnParryMetallicFlash(pending.contactX, pending.contactY, if (isFullComboParry) 1.65f else 1.22f)
         emitSound(CombatSoundEvent.ParryClang(nextComboParried))
 
         if (isFullComboParry) {
@@ -806,13 +807,6 @@ class CombatEngine(
                 state.twinClone?.active == true -> 0.015f
                 else -> 0.045f
             }
-            val healTag = if (didHeal) " +$PARRY_HEAL_HP" else ""
-            val label = if (pending.totalHits >= 2) {
-                "BLOK ${nextComboParried}/${pending.totalHits}$healTag"
-            } else {
-                "MÜKEMMEL BLOK$healTag"
-            }
-            spawnCallout(label, pending.contactX, pending.contactY + 34f, ParryFlashGold, 1.05f)
         }
     }
 
@@ -950,16 +944,16 @@ class CombatEngine(
                 if (slashStage == 0 && dashT >= 0.15f) {
                     slashStage = 1
                     spawnCounterSlashArc(b.x, 128f, -32f, SunsetGold)
-                    emitSound(CombatSoundEvent.PlayerSwing)
+                    emitSound(CombatSoundEvent.ParryClang(2))
                     spawnParrySparks(b.x, 122f, 18)
-                    spawnParryMetallicFlash(b.x, 124f, 1.20f)
+                    spawnParryMetallicFlash(b.x, 124f, 1.25f)
                 }
                 if (slashStage == 1 && dashT >= 0.48f) {
                     slashStage = 2
                     spawnCounterSlashArc(b.x, 110f, 28f, SunsetEmberOrange)
-                    emitSound(CombatSoundEvent.PlayerSwing)
+                    emitSound(CombatSoundEvent.ParryClang(3))
                     spawnParrySparks(b.x, 108f, 20)
-                    spawnParryMetallicFlash(b.x, 110f, 1.30f)
+                    spawnParryMetallicFlash(b.x, 110f, 1.35f)
                 }
                 if (slashStage == 2 && dashT >= 0.80f) {
                     slashStage = 3
@@ -1138,11 +1132,6 @@ class CombatEngine(
                     val m = (progress / 0.65f).coerceIn(0f, 1f)
                     val eased = 1f - (1f - m) * (1f - m)
                     nextX = p.attackStartX + (p.attackTargetX - p.attackStartX) * eased
-                }
-
-                // Emit steel swing sound right as the Keskin Ivme whip accelerates (not if cancelled during windup!)
-                if (prevProgress < 0.56f && progress >= 0.56f) {
-                    emitSound(CombatSoundEvent.PlayerSwing)
                 }
 
                 if (progress in 0.44f..HERO_SWING_END_FRAC) {
@@ -1683,7 +1672,6 @@ class CombatEngine(
         if (b.frenzyIntroActive) {
             val introT = b.frenzyIntroTimer + dt
             if (introT >= FRENZY_99_INTRO_SEC) {
-                emitSound(CombatSoundEvent.BossSwing)
                 state = state.copy(
                     boss = b.copy(
                         x = nextX,
@@ -1762,9 +1750,6 @@ class CombatEngine(
                 )
             } else {
                 val nextDur = frenzyStrikeDuration(nextHit)
-                if (nextDur > 0.22f || nextHit % 3 == 0) {
-                    emitSound(CombatSoundEvent.BossSwing)
-                }
                 state = state.copy(
                     boss = state.boss.copy(
                         x = nextX,
@@ -1992,7 +1977,6 @@ class CombatEngine(
                 val progress = (subTimer / windupDur).coerceIn(0f, 1f)
                 val glint = if (progress >= 0.42f) ((progress - 0.42f) / 0.58f) * 0.62f else 0f
                 if (subTimer >= windupDur) {
-                    emitSound(CombatSoundEvent.BossSwing)
                     state = state.copy(
                         twinClone = clone0.copy(
                             x = nextX,
@@ -2289,8 +2273,8 @@ class CombatEngine(
         }
 
         // Launch 100 bodies in crisp waves:
-        // - Overhead diving kicks: come in waves of 2 or 3 simultaneously (spaced with guaranteed safe dodge lane!)
-        // - Side ground sprints: ALWAYS strictly 1 body at a time with a clear edge coil/stretch before running!
+        // - Overhead diving kicks: brisk waves of 2 or 3 simultaneously (with guaranteed safe dodge lane!)
+        // - Side ground sprints: frequent single edge-coiled sprints, plus RARE synchronized Left + Right pairs!
         var spawned = state.cloneStormSpawnedCount
         val activeClones = state.flyingKickClones.toMutableList()
         val hasActiveAttacker = activeClones.any {
@@ -2300,64 +2284,98 @@ class CombatEngine(
             cloneSpawnTimer -= dt
             if (cloneSpawnTimer <= 0f) {
                 val firstSlot = CLONE_STORM_SLOTS[CLONE_STORM_LAUNCH_ORDER[spawned]]
-                val firstClone = spawnFlyingKickClone(spawned, p.x)
-                activeClones.add(firstClone)
-                spawned++
 
-                // Overhead diving kicks may drop 2 or 3 at once; side sprints are ALWAYS strictly 1!
-                if (firstSlot.kickType == FlyingKickType.OVERHEAD_DIVE) {
-                    var consecOverhead = 0
-                    while (consecOverhead < 2 &&
-                        spawned + consecOverhead < state.cloneStormTotal &&
-                        CLONE_STORM_SLOTS[CLONE_STORM_LAUNCH_ORDER[spawned + consecOverhead]].kickType == FlyingKickType.OVERHEAD_DIVE
-                    ) {
-                        consecOverhead++
-                    }
-                    // Pick 2-body or 3-body wave whenever 2+ overhead drops are queued consecutively
-                    val extraCount = when {
-                        consecOverhead >= 2 && rng.nextFloat() < 0.62f -> 2 // 3-body wave!
-                        consecOverhead >= 1 && rng.nextFloat() < 0.85f -> 1 // 2-body wave!
-                        else -> 0
-                    }
-                    if (extraCount >= 1) {
-                        val safeDir = when {
-                            firstClone.targetX > 220f -> -1f
-                            firstClone.targetX < -220f -> 1f
-                            else -> if (rng.nextBoolean()) 1f else -1f
+                // Rare synchronized dual side sprint (BOTH Left & Right at the exact same timing so 1 jump clears both!)
+                val canSyncDualSide = firstSlot.kickType == FlyingKickType.SIDE_LOW_SWEEP &&
+                    spawned + 1 < state.cloneStormTotal &&
+                    CLONE_STORM_SLOTS[CLONE_STORM_LAUNCH_ORDER[spawned + 1]].kickType == FlyingKickType.SIDE_LOW_SWEEP &&
+                    abs(p.x) < 230f &&
+                    rng.nextFloat() < 0.26f
+
+                if (canSyncDualSide) {
+                    val maxSymDist = min(
+                        (ZOOM_ARENA_HALF_WIDTH - 24f) - p.x,
+                        p.x - (-ZOOM_ARENA_HALF_WIDTH + 24f)
+                    ).coerceAtMost(420f).coerceAtLeast(310f)
+                    val progress = spawned.toFloat() / CLONE_STORM_TOTAL_KICKS.toFloat()
+                    val syncTelegraph = (0.31f - progress * 0.06f).coerceAtLeast(0.24f)
+                    val syncDive = (0.35f - progress * 0.06f).coerceAtLeast(0.28f)
+                    val leftRunner = spawnFlyingKickClone(
+                        attackIndex = spawned,
+                        playerX = p.x,
+                        overrideStartX = p.x - maxSymDist,
+                        overrideTargetX = (p.x + maxSymDist).coerceAtMost(ZOOM_ARENA_HALF_WIDTH + 110f),
+                        overrideTelegraphSec = syncTelegraph,
+                        overrideDiveSec = syncDive
+                    )
+                    val rightRunner = spawnFlyingKickClone(
+                        attackIndex = spawned + 1,
+                        playerX = p.x,
+                        overrideStartX = p.x + maxSymDist,
+                        overrideTargetX = (p.x - maxSymDist).coerceAtLeast(-ZOOM_ARENA_HALF_WIDTH - 110f),
+                        overrideTelegraphSec = syncTelegraph,
+                        overrideDiveSec = syncDive
+                    )
+                    activeClones.add(leftRunner)
+                    activeClones.add(rightRunner)
+                    spawned += 2
+                } else {
+                    val firstClone = spawnFlyingKickClone(spawned, p.x)
+                    activeClones.add(firstClone)
+                    spawned++
+
+                    // Overhead diving kicks drop in crisp waves of 2 or 3 simultaneously!
+                    if (firstSlot.kickType == FlyingKickType.OVERHEAD_DIVE) {
+                        var consecOverhead = 0
+                        while (consecOverhead < 2 &&
+                            spawned + consecOverhead < state.cloneStormTotal &&
+                            CLONE_STORM_SLOTS[CLONE_STORM_LAUNCH_ORDER[spawned + consecOverhead]].kickType == FlyingKickType.OVERHEAD_DIVE
+                        ) {
+                            consecOverhead++
                         }
-                        val minX = -ZOOM_ARENA_HALF_WIDTH + 64f
-                        val maxX = ZOOM_ARENA_HALF_WIDTH - 64f
-                        // Clone 2 flanks the non-escape side (~180u away), keeping safeDir wide open!
-                        val secondTargetX = (firstClone.targetX - safeDir * 185f).coerceIn(minX, maxX)
-                        val secondClone = spawnFlyingKickClone(
-                            attackIndex = spawned,
-                            playerX = p.x,
-                            overrideTargetX = secondTargetX,
-                            extraTelegraphSec = 0.05f
-                        )
-                        activeClones.add(secondClone)
-                        spawned++
-
-                        if (extraCount >= 2) {
-                            // Clone 3 targets far past the safe pocket (~365u on safeDir), leaving ~180u safe dodge lane!
-                            val thirdTargetX = (firstClone.targetX + safeDir * 365f).coerceIn(minX, maxX)
-                            val thirdClone = spawnFlyingKickClone(
+                        val extraCount = when {
+                            consecOverhead >= 2 && rng.nextFloat() < 0.65f -> 2 // 3-body wave!
+                            consecOverhead >= 1 && rng.nextFloat() < 0.88f -> 1 // 2-body wave!
+                            else -> 0
+                        }
+                        if (extraCount >= 1) {
+                            val safeDir = when {
+                                firstClone.targetX > 220f -> -1f
+                                firstClone.targetX < -220f -> 1f
+                                else -> if (rng.nextBoolean()) 1f else -1f
+                            }
+                            val minX = -ZOOM_ARENA_HALF_WIDTH + 64f
+                            val maxX = ZOOM_ARENA_HALF_WIDTH - 64f
+                            val secondTargetX = (firstClone.targetX - safeDir * 185f).coerceIn(minX, maxX)
+                            val secondClone = spawnFlyingKickClone(
                                 attackIndex = spawned,
                                 playerX = p.x,
-                                overrideTargetX = thirdTargetX,
-                                extraTelegraphSec = 0.10f
+                                overrideTargetX = secondTargetX,
+                                extraTelegraphSec = 0.04f
                             )
-                            activeClones.add(thirdClone)
+                            activeClones.add(secondClone)
                             spawned++
+
+                            if (extraCount >= 2) {
+                                val thirdTargetX = (firstClone.targetX + safeDir * 365f).coerceIn(minX, maxX)
+                                val thirdClone = spawnFlyingKickClone(
+                                    attackIndex = spawned,
+                                    playerX = p.x,
+                                    overrideTargetX = thirdTargetX,
+                                    extraTelegraphSec = 0.08f
+                                )
+                                activeClones.add(thirdClone)
+                                spawned++
+                            }
                         }
                     }
                 }
                 val nextIsSide = spawned < state.cloneStormTotal &&
                     CLONE_STORM_SLOTS[CLONE_STORM_LAUNCH_ORDER[spawned]].kickType == FlyingKickType.SIDE_LOW_SWEEP
                 cloneSpawnTimer = if (firstSlot.kickType == FlyingKickType.SIDE_LOW_SWEEP && nextIsSide) {
-                    0.03f
+                    0.02f
                 } else {
-                    0.05f
+                    0.03f
                 }
             }
         }
@@ -2543,8 +2561,11 @@ class CombatEngine(
     private fun spawnFlyingKickClone(
         attackIndex: Int,
         playerX: Float,
+        overrideStartX: Float? = null,
         overrideTargetX: Float? = null,
-        extraTelegraphSec: Float = 0f
+        extraTelegraphSec: Float = 0f,
+        overrideTelegraphSec: Float? = null,
+        overrideDiveSec: Float? = null
     ): FlyingKickClone {
         val safeIdx = attackIndex.coerceIn(0, CLONE_STORM_TOTAL_KICKS - 1)
         val slotIndex = CLONE_STORM_LAUNCH_ORDER[safeIdx]
@@ -2560,44 +2581,41 @@ class CombatEngine(
 
         when (slot.kickType) {
             FlyingKickType.OVERHEAD_DIVE -> {
-                // Trackable accelerating full-body diving foot-kick from high zoomed-out sky -> Swipe Left/Right!
+                // Brisker, accelerating full-body diving foot-kick from high zoomed-out sky -> Swipe Left/Right!
                 targetX = (overrideTargetX ?: (playerX + (rng.nextFloat() * 2f - 1f) * 18f))
                     .coerceIn(-ZOOM_ARENA_HALF_WIDTH + 64f, ZOOM_ARENA_HALF_WIDTH - 64f)
-                // Clean diagonal dive angle so the diving kick silhouette reads unmistakably!
                 val slantDir = if (slot.x < targetX) -1f else 1f
-                startX = (targetX + slantDir * (120f + rng.nextFloat() * 55f))
+                startX = overrideStartX ?: (targetX + slantDir * (115f + rng.nextFloat() * 50f))
                     .coerceIn(-ZOOM_ARENA_HALF_WIDTH + 48f, ZOOM_ARENA_HALF_WIDTH - 48f)
                 startY = slot.y.coerceIn(320f, 405f)
                 targetY = 0f
-                telegraphDur = ((0.27f - progress * 0.05f).coerceAtLeast(0.21f)) + extraTelegraphSec
-                diveDur = (0.60f - progress * 0.09f).coerceAtLeast(0.50f)
+                telegraphDur = overrideTelegraphSec ?: (((0.21f - progress * 0.04f).coerceAtLeast(0.17f)) + extraTelegraphSec)
+                diveDur = overrideDiveSec ?: (0.44f - progress * 0.07f).coerceAtLeast(0.36f)
             }
 
             FlyingKickType.SIDE_LOW_SWEEP, FlyingKickType.SIDE_HIGH_KICK -> {
-                // Single full-size Yukina visibly coils/stretches at the left/right screen edge,
-                // then sprints dynamically across the stone terrace -> Swipe Up to JUMP!
+                // Brisk edge stretch/coil wind-up (0.31s -> 0.24s) + explosive full-body sprint (0.35s -> 0.28s)!
                 val rawFromLeft = slot.x < 0f
                 val fromLeft = when {
-                    playerX < -360f -> false // Player hugging left edge -> rush cleanly from right edge
-                    playerX > 360f -> true   // Player hugging right edge -> rush cleanly from left edge
+                    playerX < -360f -> false
+                    playerX > 360f -> true
                     else -> rawFromLeft
                 }
                 val camX = state.camera.x
-                val visibleEdgeOffset = 445f
+                val visibleEdgeOffset = 440f
                 val minBound = -ZOOM_ARENA_HALF_WIDTH + 24f
                 val maxBound = ZOOM_ARENA_HALF_WIDTH - 24f
-                startX = if (fromLeft) {
+                startX = overrideStartX ?: if (fromLeft) {
                     min(camX - visibleEdgeOffset, playerX - 240f).coerceIn(minBound, maxBound)
                 } else {
                     max(camX + visibleEdgeOffset, playerX + 240f).coerceIn(minBound, maxBound)
                 }
                 startY = 0f
-                targetX = if (fromLeft) (playerX + 460f).coerceAtMost(ZOOM_ARENA_HALF_WIDTH + 110f)
+                targetX = overrideTargetX ?: if (fromLeft) (playerX + 460f).coerceAtMost(ZOOM_ARENA_HALF_WIDTH + 110f)
                 else (playerX - 460f).coerceAtLeast(-ZOOM_ARENA_HALF_WIDTH - 110f)
                 targetY = 0f
-                // Deliberate visible edge stretch/coil wind-up (0.48s -> 0.40s) + brisk full-body run (0.42s -> 0.34s)
-                telegraphDur = (0.48f - progress * 0.08f).coerceAtLeast(0.40f)
-                diveDur = (0.42f - progress * 0.08f).coerceAtLeast(0.34f)
+                telegraphDur = overrideTelegraphSec ?: (0.31f - progress * 0.06f).coerceAtLeast(0.24f)
+                diveDur = overrideDiveSec ?: (0.35f - progress * 0.06f).coerceAtLeast(0.28f)
             }
         }
 
@@ -2843,7 +2861,6 @@ class CombatEngine(
                 val nextX = magnetBossToIdealDistance(b.x, p.x, dt, rate = 8.5f)
 
                 if (subTimer >= windupDur) {
-                    emitSound(CombatSoundEvent.BossSwing)
                     state = state.copy(
                         boss = b.copy(
                             x = nextX,
@@ -3026,9 +3043,6 @@ class CombatEngine(
                 warningAlpha = (1f - smashNorm).coerceIn(0f, 1f) * 0.65f
 
                 // Heavy forward execution step as the nodachi plunges straight down from overhead
-                if (prevTimer < windup) {
-                    emitSound(CombatSoundEvent.BossSwing)
-                }
                 nextX = (b.x + b.facing * 260f * dt).coerceIn(-ARENA_HALF_WIDTH, ARENA_HALF_WIDTH)
 
                 // Straight vertical overhead guillotine arc trail (high above head -> stone terrace floor)

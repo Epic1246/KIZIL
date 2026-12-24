@@ -893,6 +893,46 @@ object ArenaRenderer {
                 radius = tr.len(4.6f * flash.scale) * norm.coerceAtLeast(0.25f),
                 center = center
             )
+
+            // 4. EXTRA ultra-fast (~85ms) razor-bright katana light gleam snapping across the clash point!
+            val ultraFastBurst = ((norm - 0.56f) / 0.44f).coerceIn(0f, 1f)
+            if (ultraFastBurst > 0.01f) {
+                val burstQuad = ultraFastBurst * ultraFastBurst
+                val slashRad = (flash.angleDeg - 42f) * (PI / 180.0)
+                val sCos = cos(slashRad).toFloat()
+                val sSin = sin(slashRad).toFloat()
+                val gleamHalfLen = baseR * (2.9f + (1f - ultraFastBurst) * 1.4f)
+                val gleamHalfW = tr.len(7.5f * flash.scale) * ultraFastBurst
+                val nx = -sSin
+                val ny = sCos
+
+                reusableSlashPath.rewind()
+                reusableSlashPath.moveTo(center.x - sCos * gleamHalfLen, center.y - sSin * gleamHalfLen)
+                reusableSlashPath.lineTo(center.x + nx * gleamHalfW, center.y + ny * gleamHalfW)
+                reusableSlashPath.lineTo(center.x + sCos * gleamHalfLen, center.y + sSin * gleamHalfLen)
+                reusableSlashPath.lineTo(center.x - nx * gleamHalfW, center.y - ny * gleamHalfW)
+                reusableSlashPath.close()
+
+                // Luminous gold-platinum outer katana gleam
+                drawPath(
+                    path = reusableSlashPath,
+                    color = ParryFlashGold.copy(alpha = 0.72f * ultraFastBurst)
+                )
+                // Blinding incandescent white core razor streak
+                drawLine(
+                    color = Color.White.copy(alpha = 0.98f * ultraFastBurst),
+                    start = Offset(center.x - sCos * gleamHalfLen * 1.15f, center.y - sSin * gleamHalfLen * 1.15f),
+                    end = Offset(center.x + sCos * gleamHalfLen * 1.15f, center.y + sSin * gleamHalfLen * 1.15f),
+                    strokeWidth = (5.5f * burstQuad + 1.5f),
+                    cap = StrokeCap.Round
+                )
+                // Tight flash starburst right at blade contact
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.92f * burstQuad),
+                    radius = baseR * 0.52f * ultraFastBurst,
+                    center = center
+                )
+            }
         }
     }
 

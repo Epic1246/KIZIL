@@ -6,6 +6,7 @@ import com.example.game.engine.CombatEngine
 import com.example.game.model.AttackSpeedPreset
 import com.example.game.model.BossAction
 import com.example.game.model.BossType
+import com.example.game.model.CombatSoundEvent
 import com.example.game.model.FlyingKickPhase
 import com.example.game.model.FlyingKickType
 import com.example.game.model.HitSubPhase
@@ -35,7 +36,8 @@ class CombatEngineTest {
         assertEquals(0.120f, CombatEngine.PARRY_LATE_GRACE_SEC, 0.001f)
         assertTrue(CombatEngine.PARRY_EARLY_WINDOW_SEC >= 0.150f)
 
-        val engine = CombatEngine()
+        val emittedSounds = mutableListOf<CombatSoundEvent>()
+        val engine = CombatEngine(onSoundEvent = { emittedSounds.add(it) })
         assertEquals(AttackSpeedPreset.FLUID, engine.getSnapshot().attackSpeedPreset)
         engine.startNewBattle()
 
@@ -62,6 +64,19 @@ class CombatEngineTest {
         assertEquals(100, engine.getSnapshot().player.hp)
         assertEquals(1, engine.getSnapshot().stats.perfectParries)
         assertEquals(1, engine.getSnapshot().boss.comboParriedCount)
+        assertTrue(
+            "Successful parry must NOT spawn floating BLOK text callout",
+            engine.getSnapshot().callouts.none { it.text.contains("BLOK", ignoreCase = true) }
+        )
+        assertTrue(
+            "Successful parry must spawn ultra-fast metallic sword light flash",
+            engine.getSnapshot().parryFlashes.isNotEmpty()
+        )
+        assertTrue(
+            "Pre-attack swing sounds must be completely removed; only steel clangs should play",
+            emittedSounds.none { it == CombatSoundEvent.BossSwing || it == CombatSoundEvent.PlayerSwing } &&
+                emittedSounds.any { it is CombatSoundEvent.ParryClang }
+        )
         assertTrue(
             "Successful parry must whip Boss blade backward immediately",
             engine.getSnapshot().boss.parryRecoilTimer > 0f
@@ -402,9 +417,10 @@ class CombatEngineTest {
             SwordSwingStyle.HEAVY_FINISHER
         )
 
-        // Verify Yukina's ninjato length is cleanly proportioned to her 0.88x body (much smaller than Hero's 114f katana!)
+        // Verify Yukina's body scale (0.94f) & ninjato length (<= 80f) are cleanly proportioned!
+        assertEquals(0.94f, KunoichiRenderer.YUKINA_SCALE, 0.001f)
         assertTrue(
-            "Yukina's ninjato sword length must be proportional to her 0.88x body (<= 80f, was ${KunoichiRenderer.YUKINA_SWORD_LEN})",
+            "Yukina's ninjato sword length must be proportional to her 0.94x body (<= 80f, was ${KunoichiRenderer.YUKINA_SWORD_LEN})",
             KunoichiRenderer.YUKINA_SWORD_LEN in 60f..80f
         )
 
@@ -436,12 +452,12 @@ class CombatEngineTest {
             WhiteShadowKunoichiBoss.phase3HpThresholdRatio <= 0.20f
         )
 
-        // Verify 100-slot storm formation has 58 overhead dive-kicks + 42 side sprints + 0 crouch attacks!
+        // Verify 100-slot storm formation has 48 overhead dive-kicks + 52 frequent side sprints + 0 crouch attacks!
         assertEquals(100, CombatEngine.CLONE_STORM_SLOTS.size)
         assertEquals(100, CombatEngine.CLONE_STORM_LAUNCH_ORDER.toSet().size)
         assertEquals(100, CombatEngine.CLONE_STORM_APPEAR_ORDER.toSet().size)
-        assertEquals(58, CombatEngine.CLONE_STORM_SLOTS.count { it.kickType == FlyingKickType.OVERHEAD_DIVE })
-        assertEquals(42, CombatEngine.CLONE_STORM_SLOTS.count { it.kickType == FlyingKickType.SIDE_LOW_SWEEP })
+        assertEquals(48, CombatEngine.CLONE_STORM_SLOTS.count { it.kickType == FlyingKickType.OVERHEAD_DIVE })
+        assertEquals(52, CombatEngine.CLONE_STORM_SLOTS.count { it.kickType == FlyingKickType.SIDE_LOW_SWEEP })
         assertEquals(0, CombatEngine.CLONE_STORM_SLOTS.count { it.kickType == FlyingKickType.SIDE_HIGH_KICK })
 
         val engine = CombatEngine()
@@ -538,9 +554,19 @@ class CombatEngineTest {
                     it.phase == FlyingKickPhase.TELEGRAPH || it.phase == FlyingKickPhase.DIVING
                 }
                 val overheadActive = activeList.count { it.kickType == FlyingKickType.OVERHEAD_DIVE }
-                val sideActive = activeList.count { it.kickType == FlyingKickType.SIDE_LOW_SWEEP }
+                val sideActiveList = activeList.filter { it.kickType == FlyingKickType.SIDE_LOW_SWEEP }
+                val sideActive = sideActiveList.size
                 if (overheadActive > maxConcurrentOverhead) maxConcurrentOverhead = overheadActive
                 if (sideActive > maxConcurrentSide) maxConcurrentSide = sideActive
+                if (sideActive > 0) {
+                    assertEquals("Side sprints must never overlap with overhead dive kicks", sideActive, activeList.size)
+                    if (sideActive == 2) {
+                        // Synchronized dual side sprint MUST come from BOTH Left (+1) and Right (-1) with identical timings!
+                        assertEquals("Dual side runners must face opposite directions", 0f, sideActiveList[0].facing + sideActiveList[1].facing, 0.01f)
+                        assertEquals("Dual side runners must have identical coil telegraph duration", sideActiveList[0].telegraphDur, sideActiveList[1].telegraphDur, 0.001f)
+                        assertEquals("Dual side runners must have identical sprint duration", sideActiveList[0].diveDur, sideActiveList[1].diveDur, 0.001f)
+                    }
+                }
                 if (sideActive > 0 && activeList.size > maxActiveWhenSidePresent) {
                     maxActiveWhenSidePresent = activeList.size
                 }
@@ -630,9 +656,8 @@ class CombatEngineTest {
         assertTrue("100-Body Storm must start with few materialized clones (< 10, was $minIntroMaterialized)", minIntroMaterialized < 10)
         assertTrue("100-Body Storm bodies must multiply gradually 1-by-1 up to 100", sawGradualMultiplication)
         assertTrue("100-Body Storm overhead drops must drop in waves of 2 or 3 (max=$maxConcurrentOverhead)", maxConcurrentOverhead in 2..3)
-        assertEquals("100-Body Storm side sprints must attack strictly ONE body at a time", 1, maxConcurrentSide)
-        assertEquals("100-Body Storm side sprints must never overlap with another active attacker", 1, maxActiveWhenSidePresent)
-        assertTrue("100-Body Storm side sprints must stretch/coil visibly at the edge (>= 0.38s, was $minSideCoilTelegraph)", minSideCoilTelegraph >= 0.38f)
+        assertTrue("100-Body Storm side sprints must attack 1 at a time or rarely 2 synchronized L+R (max=$maxConcurrentSide)", maxConcurrentSide in 1..2)
+        assertTrue("100-Body Storm side sprints must stretch/coil briskly at the edge (>= 0.22s, was $minSideCoilTelegraph)", minSideCoilTelegraph >= 0.22f)
         assertEquals(
             "100-Body Storm must ONLY use overhead dive kicks & ground side sprints (NO crouch high-kick)",
             setOf(FlyingKickType.OVERHEAD_DIVE, FlyingKickType.SIDE_LOW_SWEEP),
@@ -641,12 +666,12 @@ class CombatEngineTest {
         val overheadAvg = kickTotalDurations[FlyingKickType.OVERHEAD_DIVE]!!.average()
         val sideSprintAvg = kickTotalDurations[FlyingKickType.SIDE_LOW_SWEEP]!!.average()
         assertTrue(
-            "100-Body Storm overhead dive kicks (avg=${overheadAvg}s) must descend at a trackable accelerating speed (0.72s..0.95s)",
-            overheadAvg in 0.72..0.95
+            "100-Body Storm overhead dive kicks (avg=${overheadAvg}s) must descend briskly & trackably (0.50s..0.72s)",
+            overheadAvg in 0.50..0.72
         )
         assertTrue(
-            "100-Body Storm ground sprints (avg=${sideSprintAvg}s) must include clear edge coil + brisk run (0.72s..0.95s)",
-            sideSprintAvg in 0.72..0.95
+            "100-Body Storm ground sprints (avg=${sideSprintAvg}s) must include brisk edge coil + fast run (0.50s..0.70s)",
+            sideSprintAvg in 0.50..0.70
         )
         assertTrue("Boss 2 must stagger for 10 seconds after all 100 bodies finish", sawPostStorm10sStagger)
         assertTrue("Phase 2 must record multiple Real & Clone impacts", phase2ImpactEvents.size >= 4)

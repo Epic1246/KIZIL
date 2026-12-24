@@ -651,7 +651,7 @@ private fun CombatHudOverlay(
             }
         }
 
-        // TERRIFYING 99-HIT FRENZY TYPOGRAPHY OVERLAY — shake runs strictly in graphicsLayer!
+        // TERRIFYING 99-HIT FRENZY TYPOGRAPHY OVERLAY — positioned higher up on BOTH left & right sides!
         if (hud.bossAction == BossAction.FRENZY_99 && hud.screenMode == ScreenMode.PLAYING) {
             val bossOnRight = hud.frenzyBossOnRight
             Frenzy99TerrorOverlay(
@@ -659,11 +659,11 @@ private fun CombatHudOverlay(
                 snapshotState = snapshotState,
                 isRightSide = bossOnRight,
                 modifier = Modifier
-                    .align(if (bossOnRight) Alignment.CenterEnd else Alignment.CenterStart)
+                    .align(if (bossOnRight) Alignment.TopEnd else Alignment.TopStart)
                     .padding(
                         start = if (bossOnRight) 0.dp else 4.dp,
                         end = if (bossOnRight) 4.dp else 0.dp,
-                        top = 24.dp
+                        top = 52.dp
                     )
             )
         }

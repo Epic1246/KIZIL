@@ -89,15 +89,16 @@ object StickmanRig {
     private val heroIdleBase = StickPose(
         hipHeight = 82f,
         torsoLeanDeg = 12f,
-        frontShoulderDeg = -32f,
-        frontElbowDeg = 18f,
-        backShoulderDeg = -135f,
-        backElbowDeg = -70f,
+        frontShoulderDeg = -48f,
+        frontElbowDeg = 10f,
+        backShoulderDeg = -74f,
+        backElbowDeg = -8f,
         frontHipDeg = -64f,
         frontKneeDeg = -96f,
         backHipDeg = -120f,
         backKneeDeg = -128f,
-        swordAngleDeg = 42f
+        swordAngleDeg = 46f,
+        swordHeldByTwoHands = true
     )
 
     private val heroParryGuard = StickPose(
@@ -567,15 +568,15 @@ object StickmanRig {
     private val kunoichiIdleBase = StickPose(
         hipHeight = 82f,
         torsoLeanDeg = 14f,
-        frontShoulderDeg = -34f,
-        frontElbowDeg = 16f,
-        backShoulderDeg = -140f,
-        backElbowDeg = -102f,
+        frontShoulderDeg = -52f,
+        frontElbowDeg = 10f,
+        backShoulderDeg = -68f,
+        backElbowDeg = 18f,
         frontHipDeg = -60f,
         frontKneeDeg = -98f,
         backHipDeg = -124f,
         backKneeDeg = -134f,
-        swordAngleDeg = 34f
+        swordAngleDeg = 38f
     )
 
     private val bossStaggered = StickPose(

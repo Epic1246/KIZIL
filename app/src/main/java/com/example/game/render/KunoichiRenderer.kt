@@ -30,10 +30,10 @@ import kotlin.math.sin
  */
 internal object KunoichiRenderer {
 
-    /** Sleek feminine combat scale — visibly smaller than the Hero (1.0f), uniform across all Yukina phases! */
-    const val YUKINA_SCALE = 0.88f
-    /** Compact, sleek kunoichi ninjato length proportional to her 0.88f frame (Hero katana = 114f, Ronin nodachi = 152f). */
-    const val YUKINA_SWORD_LEN = 74f
+    /** Sleek feminine combat scale — slightly smaller than the Hero (1.0f), uniform across all Yukina phases! */
+    const val YUKINA_SCALE = 0.94f
+    /** Compact, sleek kunoichi ninjato length proportional to her 0.94f frame (Hero katana = 114f, Ronin nodachi = 152f). */
+    const val YUKINA_SWORD_LEN = 78f
 
     private val WhiteSilkBright = Color(0xFFFAFBFD)
     private val WhiteSilkMid = Color(0xFFE6EBF3)
@@ -144,7 +144,7 @@ internal object KunoichiRenderer {
                     bitmap = kfKujiin,
                     anchorScreen = tr.toScreen(boss.x, boss.y),
                     facing = boss.facing,
-                    heightPx = tr.len(182f),
+                    heightPx = tr.len(196f),
                     hurtFlash = hurtFlash
                 )
             }
@@ -640,34 +640,22 @@ internal object KunoichiRenderer {
                     val pulse = 0.70f + 0.30f * sin(worldTime * 44f + clone.index)
 
                     if (isOverhead) {
-                        // Crisp vertical-arc drop preview line + shrinking floor target reticle (Left/Right dodge)
-                        drawLine(
-                            brush = Brush.linearGradient(
-                                colors = listOf(
-                                    ObiCrimsonBright.copy(alpha = 0.28f + 0.45f * p),
-                                    Color.White.copy(alpha = 0.78f * p * pulse),
-                                    ObiCrimsonBright.copy(alpha = 0.92f * p)
-                                ),
-                                start = startPt,
-                                end = targetPt
-                            ),
-                            start = startPt,
-                            end = targetPt,
-                            strokeWidth = max(2.4f, tr.len(4.2f + p * 3.2f)),
-                            cap = StrokeCap.Round
-                        )
-                        val ringRx = tr.len(54f * (1.26f - p * 0.62f))
-                        val ringRy = tr.len(10f * (1.26f - p * 0.52f))
+                        // Clean red crimson glow solely on the ground where Yukina will land (no sky line/rings!)
+                        val glowRx = tr.len(54f + p * 12f)
+                        val glowRy = tr.len(13f + p * 3f)
+                        val glowAlpha = (0.34f + 0.42f * p) * pulse
                         drawOval(
-                            color = ObiCrimsonBright.copy(alpha = (0.58f + 0.42f * p) * pulse),
-                            topLeft = Offset(targetPt.x - ringRx, targetPt.y - ringRy * 0.5f),
-                            size = Size(ringRx * 2f, ringRy),
-                            style = Stroke(width = max(2.5f, tr.len(3.8f)))
-                        )
-                        drawCircle(
-                            color = Color.White.copy(alpha = 0.92f * p),
-                            radius = tr.len(5.8f),
-                            center = targetPt
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    ObiCrimsonBright.copy(alpha = glowAlpha),
+                                    ObiCrimson.copy(alpha = glowAlpha * 0.62f),
+                                    Color.Transparent
+                                ),
+                                center = targetPt,
+                                radius = glowRx
+                            ),
+                            topLeft = Offset(targetPt.x - glowRx, targetPt.y - glowRy * 0.5f),
+                            size = Size(glowRx * 2f, glowRy)
                         )
                     } else {
                         // Clear visible coil wind-up ("gerilme anı") at the left/right screen edge + golden floor runway + JUMP chevron!
@@ -773,13 +761,22 @@ internal object KunoichiRenderer {
                     )
 
                     if (isOverhead) {
-                        // Target landing halo on stone floor as real Yukina leaps downward!
-                        val flareR = tr.len(36f + diveP * 20f)
+                        // Clean red crimson glow on the stone floor at the impact spot while Yukina dives down
+                        val glowRx = tr.len(58f + diveP * 14f)
+                        val glowRy = tr.len(14f + diveP * 4f)
+                        val glowAlpha = 0.56f + 0.34f * diveP
                         drawOval(
-                            color = ObiCrimsonBright.copy(alpha = 0.78f),
-                            topLeft = Offset(targetPt.x - flareR, targetPt.y - tr.len(6f)),
-                            size = Size(flareR * 2f, tr.len(12f)),
-                            style = diveLandingHaloStroke
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    ObiCrimsonBright.copy(alpha = glowAlpha),
+                                    ObiCrimson.copy(alpha = glowAlpha * 0.65f),
+                                    Color.Transparent
+                                ),
+                                center = targetPt,
+                                radius = glowRx
+                            ),
+                            topLeft = Offset(targetPt.x - glowRx, targetPt.y - glowRy * 0.5f),
+                            size = Size(glowRx * 2f, glowRy)
                         )
                     } else {
                         // Light billowing ninja sprint smoke puffs + crisp heel friction sparks!
@@ -1137,7 +1134,7 @@ internal object KunoichiRenderer {
 
         if (actionSprite != null) {
             val anchor = tr.toScreen(clone.x, clone.y)
-            val baseSizePx = tr.len(if (isOverhead) 172f else 166f)
+            val baseSizePx = tr.len(if (isOverhead) 184f else 178f)
             val strideOsc = sin(worldTime * 28f + clone.index * 1.7f)
 
             val scaleXLocal: Float
@@ -1283,6 +1280,11 @@ internal object KunoichiRenderer {
             spriteBank.yukinaHeadIdle
         }
 
+        val pShoulder = Offset(
+            pNeck.x + (pPelvis.x - pNeck.x) * 0.14f,
+            pNeck.y + (pPelvis.y - pNeck.y) * 0.14f
+        )
+
         with(AnimeBoneDrawer) {
             // 1. Back Leg
             spriteBank.yukinaThigh?.let {
@@ -1291,9 +1293,9 @@ internal object KunoichiRenderer {
             spriteBank.yukinaShin?.let {
                 drawBoneSprite(it, pBKnee, pBFoot, facing, thicknessScale = 0.98f, overlapRatio = 0.16f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = backLimbDepthFilter)
             }
-            // 2. Back Arm
+            // 2. Back Arm (anchored at anatomical shoulder socket)
             spriteBank.yukinaUpperArm?.let {
-                drawBoneSprite(it, pNeck, pBElbow, facing, thicknessScale = 0.96f, overlapRatio = 0.17f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = backLimbDepthFilter)
+                drawBoneSprite(it, pShoulder, pBElbow, facing, thicknessScale = 0.96f, overlapRatio = 0.17f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = backLimbDepthFilter)
             }
             spriteBank.yukinaForearm?.let {
                 drawBoneSprite(it, pBElbow, pBHand, facing, thicknessScale = 0.96f, overlapRatio = 0.16f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = backLimbDepthFilter)
@@ -1309,7 +1311,7 @@ internal object KunoichiRenderer {
             spriteBank.yukinaShin?.let {
                 drawBoneSprite(it, pFKnee, pFFoot, facing, thicknessScale = 1.00f, overlapRatio = 0.16f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = frontFilter)
             }
-            // 5. Masked Kunoichi Head + Sweeping Obsidian High Ponytail (sized proportionally smaller than Hero!)
+            // 5. Masked Kunoichi Head + Sweeping Obsidian High Ponytail (sized proportionally to Yukina's scale!)
             headBmp?.let {
                 drawHeadSprite(
                     bitmap = it,
@@ -1323,7 +1325,7 @@ internal object KunoichiRenderer {
                     offsetYLocalPx = -tr.len(4f * scale)
                 )
             }
-            // 6. Compact Sleek Silver-White Ninjato Blade (proportioned cleanly to Yukina's 0.88x frame!)
+            // 6. Compact Sleek Silver-White Ninjato Blade (proportioned cleanly to Yukina's frame!)
             if (drawWeapon) {
                 spriteBank.yukinaNinjato?.let {
                     drawBoneSprite(
@@ -1341,9 +1343,9 @@ internal object KunoichiRenderer {
                     )
                 }
             }
-            // 7. Front Sword Arm
+            // 7. Front Sword Arm (anchored cleanly at anatomical shoulder socket)
             spriteBank.yukinaUpperArm?.let {
-                drawBoneSprite(it, pNeck, pFElbow, facing, thicknessScale = 0.98f, overlapRatio = 0.17f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = frontFilter)
+                drawBoneSprite(it, pShoulder, pFElbow, facing, thicknessScale = 0.98f, overlapRatio = 0.17f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = frontFilter)
             }
             spriteBank.yukinaForearm?.let {
                 drawBoneSprite(it, pFElbow, pFHand, facing, thicknessScale = 0.98f, overlapRatio = 0.16f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = frontFilter)

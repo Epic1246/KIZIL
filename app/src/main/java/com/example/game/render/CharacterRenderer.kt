@@ -200,9 +200,13 @@ internal object CharacterRenderer {
                 spriteBank.heroShin?.let {
                     drawBoneSprite(it, pBKnee, pBFoot, facing, thicknessScale = 1.04f, overlapRatio = 0.16f, hurtFlash = isHurt, colorFilterOverride = backLimbDepthFilter)
                 }
-                // 2. Back Arm
+                val pShoulder = Offset(
+                    pNeck.x + (pPelvis.x - pNeck.x) * 0.14f,
+                    pNeck.y + (pPelvis.y - pNeck.y) * 0.14f
+                )
+                // 2. Back Arm (anchored at anatomical shoulder socket)
                 spriteBank.heroUpperArm?.let {
-                    drawBoneSprite(it, pNeck, pBElbow, facing, thicknessScale = 1.06f, overlapRatio = 0.17f, hurtFlash = isHurt, colorFilterOverride = backLimbDepthFilter)
+                    drawBoneSprite(it, pShoulder, pBElbow, facing, thicknessScale = 1.06f, overlapRatio = 0.17f, hurtFlash = isHurt, colorFilterOverride = backLimbDepthFilter)
                 }
                 spriteBank.heroForearm?.let {
                     drawBoneSprite(it, pBElbow, pBHand, facing, thicknessScale = 1.02f, overlapRatio = 0.15f, hurtFlash = isHurt, colorFilterOverride = backLimbDepthFilter)
@@ -230,9 +234,9 @@ internal object CharacterRenderer {
                         offsetYLocalPx = -tr.len(4f)
                     )
                 }
-                // 6. Front Sword Arm
+                // 6. Front Sword Arm (anchored cleanly at anatomical shoulder socket)
                 spriteBank.heroUpperArm?.let {
-                    drawBoneSprite(it, pNeck, pFElbow, facing, thicknessScale = 1.08f, overlapRatio = 0.17f, hurtFlash = isHurt)
+                    drawBoneSprite(it, pShoulder, pFElbow, facing, thicknessScale = 1.08f, overlapRatio = 0.17f, hurtFlash = isHurt)
                 }
                 // 7. Tempered Steel Katana
                 spriteBank.heroKatana?.let {
