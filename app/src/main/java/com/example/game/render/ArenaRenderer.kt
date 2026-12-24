@@ -74,6 +74,57 @@ object ArenaRenderer {
     private var cachedFloorBrush: Brush? = null
     private val cachedRimNormalBrush = Brush.horizontalGradient(colors = groundRimNormalColors)
     private val cachedRimTerrorBrush = Brush.horizontalGradient(colors = groundRimTerrorColors)
+    private val mindControlMatrixValues = FloatArray(20)
+
+    private fun buildMindControlBackdropFilter(worldTime: Float, isIntro: Boolean): ColorFilter {
+        // Oscillating hue rotation + subtle contrast breathing so arena colors visibly come and go
+        val wave = 0.5f + 0.5f * sin(worldTime * 2.5f)
+        val mix = (if (isIntro) 0.45f else 0.24f) + (if (isIntro) 0.55f else 0.76f) * wave
+        val theta = worldTime * 1.95f
+        val cosA = cos(theta)
+        val sinA = sin(theta)
+
+        // Luminance-preserving RGB hue rotation matrix
+        val r00 = 0.213f + cosA * 0.787f - sinA * 0.213f
+        val r01 = 0.715f - cosA * 0.715f - sinA * 0.715f
+        val r02 = 0.072f - cosA * 0.072f + sinA * 0.928f
+
+        val r10 = 0.213f - cosA * 0.213f + sinA * 0.143f
+        val r11 = 0.715f + cosA * 0.285f + sinA * 0.140f
+        val r12 = 0.072f - cosA * 0.072f - sinA * 0.283f
+
+        val r20 = 0.213f - cosA * 0.213f - sinA * 0.787f
+        val r21 = 0.715f - cosA * 0.715f + sinA * 0.715f
+        val r22 = 0.072f + cosA * 0.928f + sinA * 0.072f
+
+        val inv = 1f - mix
+        val tintWave = sin(worldTime * 4.3f)
+        val m = mindControlMatrixValues
+        m[0] = inv + mix * r00
+        m[1] = mix * r01
+        m[2] = mix * r02
+        m[3] = 0f
+        m[4] = (14f * tintWave) * mix
+
+        m[5] = mix * r10
+        m[6] = inv + mix * r11
+        m[7] = mix * r12
+        m[8] = 0f
+        m[9] = (-18f * wave) * mix
+
+        m[10] = mix * r20
+        m[11] = mix * r21
+        m[12] = inv + mix * r22
+        m[13] = 0f
+        m[14] = (20f * cos(worldTime * 3.1f)) * mix
+
+        m[15] = 0f
+        m[16] = 0f
+        m[17] = 0f
+        m[18] = 1f
+        m[19] = 0f
+        return ColorFilter.colorMatrix(ColorMatrix(m))
+    }
 
     fun DrawScope.renderArena(
         snapshot: CombatSnapshot,
@@ -203,14 +254,14 @@ object ArenaRenderer {
                 rootX = watcherBoss.x,
                 rootY = watcherBoss.y,
                 facing = watcherBoss.facing,
-                scale = CosmicRenderer.COSMIC_BASE_SCALE * 0.86f,
+                scale = CosmicRenderer.COSMIC_BASE_SCALE * 0.68f,
                 pose = watcherPose,
-                swordLength = CosmicRenderer.COSMIC_SWORD_LEN * 0.86f
+                swordLength = CosmicRenderer.COSMIC_SWORD_LEN * 0.68f
             )
             with(CosmicRenderer) {
                 drawCosmicBoss(
                     boss = watcherBoss,
-                    cosmic = snapshot.cosmic.copy(giantScale = 0.86f),
+                    cosmic = snapshot.cosmic.copy(giantScale = 0.68f),
                     joints = watcherJoints,
                     tr = tr,
                     worldTime = snapshot.worldTime,
@@ -426,10 +477,21 @@ object ArenaRenderer {
             val padX = (size.width * 0.14f).roundToInt()
             val padY = (size.height * 0.06f).roundToInt()
             val shiftX = (-camX * 0.12f).roundToInt().coerceIn(-padX, padX)
+            val mindColorShiftActive = snapshot.bossType == BossType.MIND_READER &&
+                (snapshot.mindReader.mindControlActive || snapshot.boss.action == BossAction.MIND_CONTROL_INTRO)
+            val backdropFilter = if (mindColorShiftActive) {
+                buildMindControlBackdropFilter(
+                    worldTime = snapshot.worldTime,
+                    isIntro = snapshot.boss.action == BossAction.MIND_CONTROL_INTRO
+                )
+            } else {
+                null
+            }
             drawImage(
                 image = bossThemedBackdrop,
                 dstOffset = IntOffset(-padX + shiftX, -padY),
                 dstSize = IntSize(size.width.roundToInt() + padX * 2, size.height.roundToInt() + padY * 2),
+                colorFilter = backdropFilter,
                 filterQuality = FilterQuality.Low
             )
         } else if (spriteBank != null && spriteBank.hasParallaxBackdrop) {
@@ -1271,22 +1333,89 @@ object ArenaRenderer {
             )
         }
 
-        // Boss 3 Mind Reader — eerie violet-crimson psychic vignette during Mind Control & Mirror Replay
+        // Boss 3 Mind Reader — oscillating psychedelic screen color shifts & pulsing psychic vignette during Mind Control
         if (snapshot.bossType == BossType.MIND_READER) {
             val mind = snapshot.mindReader
-            val psychicAlpha = when {
-                snapshot.boss.action == BossAction.MIND_CONTROL_INTRO -> 0.42f + 0.14f * sin(snapshot.worldTime * 12f)
-                mind.mindControlActive -> 0.24f + 0.08f * sin(snapshot.worldTime * 6f)
-                snapshot.boss.action == BossAction.MIND_REPLAY_INTRO -> 0.30f
-                else -> 0f
-            }
-            if (psychicAlpha > 0.01f) {
+            val isMindControlIntro = snapshot.boss.action == BossAction.MIND_CONTROL_INTRO
+            val isMindColorPulse = mind.mindControlActive || isMindControlIntro
+            if (isMindColorPulse) {
+                val t = snapshot.worldTime
+                val breath = 0.5f + 0.5f * sin(t * 3.0f)
+                val crossWave = 0.5f + 0.5f * sin(t * 1.75f + 1.1f)
+                val glitchSpike = if (sin(t * 13.7f) * cos(t * 5.9f) > 0.76f) 0.12f else 0f
+
+                // Smoothly cycling surreal color washes (crimson-magenta <-> hallucination violet <-> eerie cyan)
+                val primaryHue = lerp(
+                    lerp(Color(0xFFE01458), Color(0xFF7B1AFF), crossWave),
+                    Color(0xFF12D6DE),
+                    (0.5f + 0.5f * sin(t * 1.15f + 2.4f)) * 0.65f
+                )
+                val secondaryHue = lerp(
+                    Color(0xFF420868),
+                    Color(0xFFC40D36),
+                    0.5f + 0.5f * cos(t * 2.1f)
+                )
+
+                // Full-screen pulsing color wash that visibly comes and goes
+                val washAlpha = ((if (isMindControlIntro) 0.14f else 0.07f) +
+                    breath * (if (isMindControlIntro) 0.22f else 0.21f) +
+                    glitchSpike).coerceIn(0f, 0.38f)
+                val shiftOffset = sin(t * 2.2f) * size.width * 0.28f
+                drawRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            primaryHue.copy(alpha = washAlpha),
+                            secondaryHue.copy(alpha = washAlpha * 0.62f),
+                            primaryHue.copy(alpha = washAlpha * 0.88f)
+                        ),
+                        start = Offset(shiftOffset, 0f),
+                        end = Offset(size.width + shiftOffset, size.height)
+                    )
+                )
+
+                // Opposing chromatic edge curtains pulsing side-to-side
+                val sidePulse = 0.5f + 0.5f * sin(t * 4.4f)
+                val leftEdgeColor = lerp(Color(0xFFFF1868), Color(0xFF14E0E8), sidePulse)
+                val rightEdgeColor = lerp(Color(0xFF14E0E8), Color(0xFF9E2BFF), sidePulse)
+                val edgeAlpha = (0.14f + 0.16f * breath + glitchSpike * 0.7f).coerceIn(0f, 0.34f)
+                drawRect(
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(leftEdgeColor.copy(alpha = edgeAlpha), Color.Transparent),
+                        startX = 0f,
+                        endX = size.width * 0.36f
+                    ),
+                    size = Size(size.width * 0.36f, size.height)
+                )
+                drawRect(
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(Color.Transparent, rightEdgeColor.copy(alpha = edgeAlpha)),
+                        startX = size.width * 0.64f,
+                        endX = size.width
+                    ),
+                    topLeft = Offset(size.width * 0.64f, 0f),
+                    size = Size(size.width * 0.36f, size.height)
+                )
+
+                // Breathing abyssal violet-crimson radial vignette framing the hall
+                val vigAlpha = (if (isMindControlIntro) 0.44f else 0.26f) + 0.16f * breath
                 drawRect(
                     brush = Brush.radialGradient(
                         colors = listOf(
                             Color.Transparent,
-                            Color(0xFF420A5C).copy(alpha = psychicAlpha * 0.72f),
-                            Color(0xFF1A0326).copy(alpha = psychicAlpha)
+                            secondaryHue.copy(alpha = vigAlpha * 0.65f),
+                            Color(0xFF14021E).copy(alpha = vigAlpha)
+                        ),
+                        center = Offset(size.width * 0.5f, size.height * 0.5f),
+                        radius = hypot(size.width, size.height) * 0.54f
+                    )
+                )
+            } else if (snapshot.boss.action == BossAction.MIND_REPLAY_INTRO) {
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            Color(0xFF420A5C).copy(alpha = 0.22f),
+                            Color(0xFF1A0326).copy(alpha = 0.30f)
                         ),
                         center = Offset(size.width * 0.5f, size.height * 0.5f),
                         radius = hypot(size.width, size.height) * 0.54f

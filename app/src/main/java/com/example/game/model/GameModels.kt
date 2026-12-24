@@ -571,6 +571,7 @@ data class AngelBossState(
     val flightHitPlayer: Boolean = false,
     val flightDodgedByPlayer: Boolean = false,
     val flightCuePlayed: Boolean = false,
+    val flightChainRemaining: Int = 0,
     val swordCuePlayedForHitIndex: Int = -1,
     val cloudAttackToggle: Int = 0
 )
@@ -704,7 +705,8 @@ data class CombatSnapshot(
     val tutorialCompleted: Boolean = false,
     val tutorial: TutorialState = TutorialState(),
     val bossIntroTimer: Float = 0f,
-    val bossIntroDuration: Float = 1.85f
+    val bossIntroDuration: Float = 1.85f,
+    val hardMode: Boolean = false
 ) {
     val pendingImpact: PendingImpact?
         get() = pendingImpacts.minByOrNull { it.remainingSec }

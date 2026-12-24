@@ -81,6 +81,7 @@ data class CombatHudState(
     val tutorialTarget: Int,
     val tutorialFeedbackText: String,
     val tutorialFeedbackIsError: Boolean,
+    val hardMode: Boolean,
     val resultStats: CombatStats?
 ) {
     val controlHintAlpha: Float get() = controlHintStep / 20f
@@ -157,6 +158,7 @@ data class CombatHudState(
                 tutorialTarget = tut.stepTarget,
                 tutorialFeedbackText = tut.feedbackText,
                 tutorialFeedbackIsError = tut.feedbackIsError,
+                hardMode = s.hardMode,
                 resultStats = if (isResult) s.stats else null
             )
         }
@@ -169,11 +171,13 @@ class CombatViewModel(application: Application) : AndroidViewModel(application) 
         private const val PREFS_NAME = "kizil_kilic_progress"
         private const val KEY_UNLOCKED_BOSS_COUNT = "unlocked_boss_count"
         private const val KEY_TUTORIAL_COMPLETED = "tutorial_completed"
+        private const val KEY_HARD_MODE = "hard_mode_enabled"
     }
 
     private val prefs = application.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private var persistedUnlockedCount: Int = prefs.getInt(KEY_UNLOCKED_BOSS_COUNT, 1).coerceIn(1, BossType.entries.size)
     private var persistedTutorialDone: Boolean = prefs.getBoolean(KEY_TUTORIAL_COMPLETED, false)
+    private var persistedHardMode: Boolean = prefs.getBoolean(KEY_HARD_MODE, false)
 
     private val soundEngine = CombatSoundEngine(application.applicationContext)
     private val engine = CombatEngine(
@@ -184,6 +188,7 @@ class CombatViewModel(application: Application) : AndroidViewModel(application) 
             unlockedCount = persistedUnlockedCount,
             tutorialDone = persistedTutorialDone
         )
+        setHardMode(persistedHardMode)
         // First-time players immediately start with the fast aesthetic practice tutorial on the cream menu backdrop!
         if (!persistedTutorialDone) {
             startTutorial()
@@ -205,12 +210,17 @@ class CombatViewModel(application: Application) : AndroidViewModel(application) 
     val snapshot: StateFlow<CombatSnapshot> = _snapshot.asStateFlow()
 
     private fun persistProgressionIfNeeded(next: CombatSnapshot) {
-        if (next.unlockedBossCount != persistedUnlockedCount || next.tutorialCompleted != persistedTutorialDone) {
+        if (next.unlockedBossCount != persistedUnlockedCount ||
+            next.tutorialCompleted != persistedTutorialDone ||
+            next.hardMode != persistedHardMode
+        ) {
             persistedUnlockedCount = next.unlockedBossCount
             persistedTutorialDone = next.tutorialCompleted
+            persistedHardMode = next.hardMode
             prefs.edit()
                 .putInt(KEY_UNLOCKED_BOSS_COUNT, persistedUnlockedCount)
                 .putBoolean(KEY_TUTORIAL_COMPLETED, persistedTutorialDone)
+                .putBoolean(KEY_HARD_MODE, persistedHardMode)
                 .apply()
         }
     }
@@ -278,6 +288,11 @@ class CombatViewModel(application: Application) : AndroidViewModel(application) 
 
     fun toggleSound() {
         engine.toggleSound()
+        publish()
+    }
+
+    fun toggleHardMode() {
+        engine.toggleHardMode()
         publish()
     }
 

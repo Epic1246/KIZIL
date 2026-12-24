@@ -103,6 +103,7 @@ class CombatEngine(
         const val CLONE_STORM_TOTAL_KICKS = 100
         const val SIDE_HIGH_KICK_Y = 122f
         const val SIDE_LOW_SWEEP_Y = 0f
+        const val YUKINA_SIDE_SPRINT_GAP_SEC = 0.12f
 
         // Boss 3: Zihin Okuyan (Mind Reader) input-reading, dual sword+movement ms lag, 2x damage knockdown + mirror replay & mind control constants
         const val MIND_INTRO_THINK_SEC = 2.0f
@@ -144,34 +145,48 @@ class CombatEngine(
         const val CLOUD_DASH_DURATION_SEC = 0.23f
         const val CLOUD_DASH_IFRAMES_SEC = 0.20f
 
-        // Boss 5: Kozmik Varlık — Astralis (5-Phase Final Boss: Slow-Mo Phase Transitions, 10-Hit Galaxy Sword, 0.75 Fast, Colossal Giant Stomp + Hand-Slam Shockwaves, Ultra-Zoom Dense Starfall Bullet Hell, Ceiling Rift Gauntlet)
+        // Boss 5: Kozmik Varlık — Astralis (5-Phase Final Boss: Slow-Mo Phase Transitions, 10-Hit Galaxy Sword, 0.75 Fast, Colossal Giant Stomp + Hand-Slam Shockwaves, Ultra-Zoom Dense Starfall Bullet Hell, Extended Ceiling Rift Gauntlet)
         const val COSMIC_PHASE2_TIME_MUL = 0.75f
         const val COSMIC_PHASE_SLOWMO_SEC = 1.75f
-        const val COSMIC_GIANT_SCALE = 5.40f
+        const val COSMIC_GIANT_SCALE = 4.40f
         const val COSMIC_GIANT_ZOOM = 0.25f
         const val COSMIC_GIANT_ARENA_HALF_WIDTH = 1080f
-        const val COSMIC_GIANT_GROW_SEC = 2.15f
+        const val COSMIC_GIANT_GROW_SEC = 3.40f
         const val COSMIC_GIANT_BREATHER_SEC = 1.65f
         const val COSMIC_GIANT_STOMP_HALF_WIDTH = 178f
         const val COSMIC_GIANT_DODGE_SPEED = 1040f
         const val COSMIC_STARFALL_ZOOM = 0.18f
         const val COSMIC_STARFALL_DURATION_SEC = 24.0f
         const val COSMIC_STARFALL_HALF_WIDTH = 1520f
-        const val COSMIC_STARFALL_MIN_Y = 24f
+        const val COSMIC_STARFALL_MIN_Y = 12f
         const val COSMIC_STARFALL_MAX_Y = 1040f
-        const val COSMIC_STARFALL_SPAWN_Y = 1520f
-        const val COSMIC_STARFALL_DASH_SPEED = 1580f
+        const val COSMIC_STARFALL_SPAWN_Y = 1660f
+        const val COSMIC_STARFALL_HORIZ_DASH_SPEED = 520f
+        const val COSMIC_STARFALL_VERT_DASH_SPEED = 860f
+        const val COSMIC_STARFALL_MAX_STARS = 460
         const val COSMIC_STARFALL_STAR_DAMAGE = 10
         const val COSMIC_STARFALL_HITBOX_STAR_MULT = 0.45f
         const val COSMIC_STARFALL_HERO_CORE_RADIUS = 7f
-        const val COSMIC_RIFT_MIN_WAVES = 8
-        const val COSMIC_RIFT_MAX_WAVES = 10
+        const val COSMIC_RIFT_ZOOM = 0.50f
+        const val COSMIC_RIFT_MIN_WAVES = 12
+        const val COSMIC_RIFT_MAX_WAVES = 15
         const val COSMIC_RIFT_CEILING_Y = 475f
         const val COSMIC_RIFT_ENTER_DROP_SEC = 0.25f
         const val COSMIC_RIFT_EXIT_PULL_SEC = 0.24f
         const val COSMIC_RIFT_TRANSITION_SEC = 0.22f
         const val COSMIC_RIFT_MINI_FRENZY_HITS = 12
         const val COSMIC_RIFT_MINI_STORM_CLONES = 10
+
+        // Hard Mode ("Zor Mod"): MORE Boss HP (+40%), MORE aggressive, LONGER & MORE FREQUENT attacks, SHORTER waits — ZERO boss damage increase!
+        const val HARD_MODE_BOSS_HP_MULT = 1.40f
+        const val HARD_MODE_COOLDOWN_MULT = 0.52f
+        const val HARD_MODE_FRENZY_TOTAL_HITS = 125
+        const val HARD_MODE_CLONE_STORM_TOTAL = 125
+        const val HARD_MODE_GIANT_BREATHER_SEC = 1.25f
+        const val HARD_MODE_STARFALL_DURATION_SEC = 32.0f
+        const val HARD_MODE_STARFALL_MAX_STARS = 540
+        const val HARD_MODE_RIFT_MIN_WAVES = 16
+        const val HARD_MODE_RIFT_MAX_WAVES = 20
 
         data class CloneStormSlot(
             val x: Float,
@@ -330,6 +345,7 @@ class CombatEngine(
     private val rng = Random(System.nanoTime() xor (System.identityHashCode(this).toLong() shl 20))
     private var unlockedBossCount: Int = 1
     private var tutorialCompleted: Boolean = false
+    private var hardModeEnabled: Boolean = false
     private var hitstopTimer = 0f
     private var nextId = 1L
     private var patternIndexHint = 0
@@ -371,6 +387,11 @@ class CombatEngine(
         val isMindReaderStart = bossDef.bossType == BossType.MIND_READER &&
             (mode == ScreenMode.PLAYING || mode == ScreenMode.BOSS_INTRO)
         val startOffset = if (mode == ScreenMode.TUTORIAL) 142f else 165f
+        val effectiveBossMaxHp = if (hardModeEnabled && mode != ScreenMode.TUTORIAL) {
+            (bossDef.maxHp * HARD_MODE_BOSS_HP_MULT).toInt()
+        } else {
+            bossDef.maxHp
+        }
         return CombatSnapshot(
             screenMode = mode,
             bossType = bossDef.bossType,
@@ -394,13 +415,13 @@ class CombatEngine(
                 x = startOffset,
                 y = 0f,
                 facing = -1f,
-                hp = bossDef.maxHp,
-                maxHp = bossDef.maxHp,
+                hp = effectiveBossMaxHp,
+                maxHp = effectiveBossMaxHp,
                 phase = 1,
                 action = if (isMindReaderStart) BossAction.MIND_INTRO_THINK else BossAction.IDLE,
                 actionTimer = 0f,
-                actionDuration = if (isMindReaderStart) MIND_INTRO_THINK_SEC else 0.6f,
-                attackCooldown = if (mode == ScreenMode.TUTORIAL) 0.55f else 0.48f,
+                actionDuration = if (isMindReaderStart) (if (hardModeEnabled) MIND_INTRO_THINK_SEC * 0.72f else MIND_INTRO_THINK_SEC) else 0.6f,
+                attackCooldown = if (mode == ScreenMode.TUTORIAL) 0.55f else if (hardModeEnabled) 0.24f else 0.48f,
                 cloak = List(9) { ScarfNode(startOffset + it * 13f, 152f) }
             ),
             mindReader = MindReaderState(),
@@ -412,7 +433,8 @@ class CombatEngine(
             tutorialCompleted = tutorialCompleted,
             tutorial = tutorialState,
             bossIntroTimer = bossIntroTimer,
-            bossIntroDuration = BOSS_INTRO_DURATION_SEC
+            bossIntroDuration = BOSS_INTRO_DURATION_SEC,
+            hardMode = hardModeEnabled
         )
     }
 
@@ -504,6 +526,20 @@ class CombatEngine(
         val next = !state.soundEnabled
         state = state.copy(soundEnabled = next)
         return next
+    }
+
+    fun setHardMode(enabled: Boolean) {
+        hardModeEnabled = enabled
+        state = if (state.screenMode == ScreenMode.TITLE) {
+            createInitialSnapshot(ScreenMode.TITLE, state.attackSpeedPreset)
+        } else {
+            state.copy(hardMode = enabled)
+        }
+    }
+
+    fun toggleHardMode(): Boolean {
+        setHardMode(!hardModeEnabled)
+        return hardModeEnabled
     }
 
     private fun emitSound(event: CombatSoundEvent) {
@@ -922,8 +958,8 @@ class CombatEngine(
                 p.action == PlayerAction.DODGE_RIGHT ||
                 p.action == PlayerAction.DODGE_UP ||
                 p.action == PlayerAction.DODGE_DOWN
-            if (isMidCloudDash && p.actionTimer < 0.07f) return
-            val dashSpeed = if (inStarfall) COSMIC_STARFALL_DASH_SPEED else CLOUD_DASH_SPEED
+            if (isMidCloudDash && p.actionTimer < 0.07f * state.timeScale) return
+            val dashSpeed = if (inStarfall) COSMIC_STARFALL_VERT_DASH_SPEED else CLOUD_DASH_SPEED
             state = state.copy(
                 player = p.copy(
                     action = PlayerAction.DODGE_UP,
@@ -980,8 +1016,8 @@ class CombatEngine(
                 p.action == PlayerAction.DODGE_RIGHT ||
                 p.action == PlayerAction.DODGE_UP ||
                 p.action == PlayerAction.DODGE_DOWN
-            if (isMidCloudDash && p.actionTimer < 0.07f) return
-            val dashSpeed = if (inStarfall) COSMIC_STARFALL_DASH_SPEED else CLOUD_DASH_SPEED
+            if (isMidCloudDash && p.actionTimer < 0.07f * state.timeScale) return
+            val dashSpeed = if (inStarfall) COSMIC_STARFALL_VERT_DASH_SPEED else CLOUD_DASH_SPEED
             state = state.copy(
                 player = p.copy(
                     action = PlayerAction.DODGE_DOWN,
@@ -1059,7 +1095,7 @@ class CombatEngine(
             else -> DODGE_IFRAMES_SEC
         }
         val speed = when {
-            inStarfall -> COSMIC_STARFALL_DASH_SPEED
+            inStarfall -> COSMIC_STARFALL_HORIZ_DASH_SPEED
             inCosmicGiant -> COSMIC_GIANT_DODGE_SPEED
             inCloud -> CLOUD_DASH_SPEED
             inCloneStorm -> STORM_DODGE_SPEED
@@ -2600,8 +2636,8 @@ class CombatEngine(
                     if (nextCooldown <= 0f) {
                         val toggle = state.angel.cloudAttackToggle
                         state = state.copy(angel = state.angel.copy(cloudAttackToggle = toggle + 1))
-                        if (toggle % 2 == 0) {
-                            // Aimed flight swoop in the clouds (player dodges with 4-way cardinal swipes!)
+                        if (toggle % 4 != 3) {
+                            // Frequent sky cardinal flight swoops (75% of cloud attacks: 3 flight swoops per 1 sword combo!)
                             startAngelFlightSwoop()
                         } else {
                             // Invisible aerial 6-7 hit sword combo WITHOUT slow-mo! Randomly Left or Right of Hero!
@@ -2633,13 +2669,14 @@ class CombatEngine(
                     return
                 }
 
-                val walkSpeed = when {
+                val baseWalkSpeed = when {
                     state.bossType == BossType.WHITE_KUNOICHI && b.phase >= 2 -> 445f
                     state.bossType == BossType.WHITE_KUNOICHI -> 390f
                     state.bossType == BossType.CELESTIAL_ANGEL -> 355f
                     b.phase >= 2 -> 390f
                     else -> 325f
                 }
+                val walkSpeed = if (state.hardMode) baseWalkSpeed * 1.22f else baseWalkSpeed
                 var nextX = b.x
                 var nextAction = BossAction.IDLE
 
@@ -2744,8 +2781,14 @@ class CombatEngine(
         else -> false
     }
 
+    private fun mindAttackLagTarget(): Float =
+        if (state.hardMode) MIND_ATTACK_LAG_TARGET_SEC * 1.24f else MIND_ATTACK_LAG_TARGET_SEC
+
+    private fun mindMovementLagTarget(): Float =
+        if (state.hardMode) MIND_MOVEMENT_LAG_TARGET_SEC * 1.24f else MIND_MOVEMENT_LAG_TARGET_SEC
+
     private fun computeMindEffectiveLag(attackLag: Float, movementLag: Float): Float {
-        return if (attackLag >= MIND_ATTACK_LAG_TARGET_SEC && movementLag >= MIND_MOVEMENT_LAG_TARGET_SEC) {
+        return if (attackLag >= mindAttackLagTarget() && movementLag >= mindMovementLagTarget()) {
             (attackLag + movementLag).coerceAtMost(MIND_LAG_MAX_SEC)
         } else {
             // Neither sword spam alone nor movement spam alone can crack Mind Reader's block — BOTH must fill!
@@ -2768,12 +2811,12 @@ class CombatEngine(
         // BOTH buckets must reach 100% before Mind Reader's input-read lag opens a breakthrough window!
         val rapidFactor = if (dtSinceLast < 0.95f) 1.0f else 0.75f
         val nextAttackLag = if (move.isAttack) {
-            (m.attackLagSec + MIND_LAG_PER_ATTACK_SEC * rapidFactor).coerceAtMost(MIND_ATTACK_LAG_TARGET_SEC)
+            (m.attackLagSec + MIND_LAG_PER_ATTACK_SEC * rapidFactor).coerceAtMost(mindAttackLagTarget())
         } else {
             m.attackLagSec
         }
         val nextMovementLag = if (!move.isAttack) {
-            (m.movementLagSec + MIND_LAG_PER_MIXUP_SEC * rapidFactor).coerceAtMost(MIND_MOVEMENT_LAG_TARGET_SEC)
+            (m.movementLagSec + MIND_LAG_PER_MIXUP_SEC * rapidFactor).coerceAtMost(mindMovementLagTarget())
         } else {
             m.movementLagSec
         }
@@ -2858,13 +2901,22 @@ class CombatEngine(
 
         val recorded = m.recordedMoves
         val hasAttack = recorded.any { it.kind.isAttack }
-        val queue = if (recorded.isNotEmpty() && hasAttack) {
+        val baseQueue = if (recorded.isNotEmpty() && hasAttack) {
             recorded
         } else {
             recorded + listOf(
                 MindRecordedMove(MindMoveKind.ATTACK_1, 0.16f),
                 MindRecordedMove(MindMoveKind.ATTACK_2, 0.18f)
             )
+        }
+        // Hard Mode: Yomi chains 2 extra mirrored strikes onto his replay sequence (longer attack, SAME damage!)
+        val queue = if (state.hardMode) {
+            baseQueue + listOf(
+                MindRecordedMove(MindMoveKind.ATTACK_2, 0.14f),
+                MindRecordedMove(MindMoveKind.ATTACK_3, 0.16f)
+            )
+        } else {
+            baseQueue
         }
 
         emitSound(CombatSoundEvent.Phase2Roar)
@@ -3539,7 +3591,6 @@ class CombatEngine(
                     // Scramble ALL 6 controls randomly (fresh derangement every time!) and resume final fight!
                     val scrambled = generateRandomControlMapping()
                     emitSound(CombatSoundEvent.SlowMoTrigger)
-                    spawnCallout("KONTROLLER KARIŞTI!", p.x, 214f, ArcaneViolet, 1.32f)
                     state = state.copy(
                         player = state.player.copy(
                             action = PlayerAction.IDLE,
@@ -3664,7 +3715,7 @@ class CombatEngine(
                 frenzyIntroActive = true,
                 frenzyIntroTimer = 0f,
                 frenzyHitIndex = 0,
-                frenzyTotalHits = FRENZY_99_TOTAL_HITS,
+                frenzyTotalHits = if (state.hardMode) HARD_MODE_FRENZY_TOTAL_HITS else FRENZY_99_TOTAL_HITS,
                 frenzyHitTimer = 0f,
                 frenzyCurrentStrikeDur = frenzyStrikeDuration(0),
                 frenzyParriedCount = 0,
@@ -4208,7 +4259,7 @@ class CombatEngine(
             cloneStormMaterializedCount = 1,
             cloneStormSpawnedCount = 0,
             cloneStormCompletedCount = 0,
-            cloneStormTotal = CLONE_STORM_TOTAL_KICKS,
+            cloneStormTotal = if (state.hardMode) HARD_MODE_CLONE_STORM_TOTAL else CLONE_STORM_TOTAL_KICKS,
             phase2BannerTimer = 2.6f,
             phaseBannerTitle = "FAZ III — YÜZ GÖLGE FIRTINASI",
             phaseBannerSubtitle = "100 BEDEN — SAĞ/SOL KAÇIN VE ZIPLA!",
@@ -4287,7 +4338,7 @@ class CombatEngine(
         var spawned = state.cloneStormSpawnedCount
         val activeClones = state.flyingKickClones.toMutableList()
         if (spawned < state.cloneStormTotal) {
-            val upcomingSlot = CLONE_STORM_SLOTS[CLONE_STORM_LAUNCH_ORDER[spawned]]
+            val upcomingSlot = CLONE_STORM_SLOTS[CLONE_STORM_LAUNCH_ORDER[spawned % CLONE_STORM_TOTAL_KICKS]]
             val hasBlockingSameLane = if (upcomingSlot.kickType == FlyingKickType.OVERHEAD_DIVE) {
                 activeClones.any {
                     it.kickType == FlyingKickType.OVERHEAD_DIVE &&
@@ -4307,9 +4358,9 @@ class CombatEngine(
                 // Rare synchronized dual side sprint (BOTH Left & Right at the exact same timing so 1 jump clears both!)
                 val canSyncDualSide = firstSlot.kickType == FlyingKickType.SIDE_LOW_SWEEP &&
                     spawned + 1 < state.cloneStormTotal &&
-                    CLONE_STORM_SLOTS[CLONE_STORM_LAUNCH_ORDER[spawned + 1]].kickType == FlyingKickType.SIDE_LOW_SWEEP &&
+                    CLONE_STORM_SLOTS[CLONE_STORM_LAUNCH_ORDER[(spawned + 1) % CLONE_STORM_TOTAL_KICKS]].kickType == FlyingKickType.SIDE_LOW_SWEEP &&
                     abs(p.x) < 230f &&
-                    rng.nextFloat() < 0.26f
+                    rng.nextFloat() < (if (state.hardMode) 0.42f else 0.26f)
 
                 if (canSyncDualSide) {
                     val maxSymDist = min(
@@ -4349,7 +4400,7 @@ class CombatEngine(
                         var consecOverhead = 0
                         while (consecOverhead < 5 &&
                             spawned + consecOverhead < state.cloneStormTotal &&
-                            CLONE_STORM_SLOTS[CLONE_STORM_LAUNCH_ORDER[spawned + consecOverhead]].kickType == FlyingKickType.OVERHEAD_DIVE
+                            CLONE_STORM_SLOTS[CLONE_STORM_LAUNCH_ORDER[(spawned + consecOverhead) % CLONE_STORM_TOTAL_KICKS]].kickType == FlyingKickType.OVERHEAD_DIVE
                         ) {
                             consecOverhead++
                         }
@@ -4411,7 +4462,13 @@ class CombatEngine(
                         }
                     }
                 }
-                cloneSpawnTimer = 0f
+                val nextIsSide = spawned < state.cloneStormTotal &&
+                    CLONE_STORM_SLOTS[CLONE_STORM_LAUNCH_ORDER[spawned % CLONE_STORM_TOTAL_KICKS]].kickType == FlyingKickType.SIDE_LOW_SWEEP
+                cloneSpawnTimer = if (firstSlot.kickType == FlyingKickType.SIDE_LOW_SWEEP && nextIsSide) {
+                    if (state.hardMode) YUKINA_SIDE_SPRINT_GAP_SEC * 0.55f else YUKINA_SIDE_SPRINT_GAP_SEC
+                } else {
+                    0f
+                }
                 }
             }
         }
@@ -4495,7 +4552,7 @@ class CombatEngine(
                                     if (p.y >= 46f) {
                                         dodged = true
                                         dodgedSparkPos = p.x to 46f
-                                        dodgedCalloutLabel = "ZIPLADIN!"
+                                        dodgedCalloutLabel = "KAÇIŞ!"
                                     } else if (p.iFramesTimer > 0f) {
                                         dodged = true
                                         dodgedSparkPos = curX to 48f
@@ -4619,10 +4676,10 @@ class CombatEngine(
         overrideTelegraphSec: Float? = null,
         overrideDiveSec: Float? = null
     ): FlyingKickClone {
-        val safeIdx = attackIndex.coerceIn(0, CLONE_STORM_TOTAL_KICKS - 1)
+        val safeIdx = (attackIndex % CLONE_STORM_TOTAL_KICKS).coerceIn(0, CLONE_STORM_TOTAL_KICKS - 1)
         val slotIndex = CLONE_STORM_LAUNCH_ORDER[safeIdx]
         val slot = CLONE_STORM_SLOTS[slotIndex]
-        val progress = safeIdx.toFloat() / CLONE_STORM_TOTAL_KICKS.toFloat()
+        val progress = (attackIndex.toFloat() / state.cloneStormTotal.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
 
         val startX: Float
         val startY: Float
@@ -5119,11 +5176,18 @@ class CombatEngine(
         }
     }
 
-    private fun startAngelFlightSwoop() {
+    private fun startAngelFlightSwoop() = startAngelFlightSwoop(chainFollowup = false)
+
+    private fun startAngelFlightSwoop(chainFollowup: Boolean) {
         val b = state.boss
         val p = state.player
         val inCloud = state.angel.cloudArenaActive
         val keepInvisible = !inCloud && b.phase == 2
+        val nextChainRemaining = when {
+            chainFollowup -> (state.angel.flightChainRemaining - 1).coerceAtLeast(0)
+            state.hardMode && state.bossType == BossType.CELESTIAL_ANGEL -> 1 // Hard Mode: chains 2 consecutive flight swoops!
+            else -> 0
+        }
 
         if (state.bossType == BossType.CELESTIAL_ANGEL) {
             emitSound(CombatSoundEvent.AngelFlightCue)
@@ -5135,7 +5199,7 @@ class CombatEngine(
             // Phase 3 Cloud Arena: Seraf is VISIBLE during flight swoops and attacks strictly along a cardinal axis:
             // - Horizontal flight (left/right) -> dodge UP or DOWN
             // - Vertical flight (top/bottom) -> dodge LEFT or RIGHT
-            val isVertical = ((state.angel.cloudAttackToggle / 2) % 2 == 1)
+            val isVertical = (((state.angel.cloudAttackToggle - 1).coerceAtLeast(0)) % 2 == 1)
             val startX: Float
             val startY: Float
             val targetX: Float
@@ -5188,7 +5252,8 @@ class CombatEngine(
                     flightAimY = p.y,
                     flightHitPlayer = false,
                     flightDodgedByPlayer = false,
-                    flightCuePlayed = true
+                    flightCuePlayed = true,
+                    flightChainRemaining = nextChainRemaining
                 )
             )
         } else {
@@ -5229,7 +5294,8 @@ class CombatEngine(
                     flightAimY = startY,
                     flightHitPlayer = false,
                     flightDodgedByPlayer = false,
-                    flightCuePlayed = true
+                    flightCuePlayed = true,
+                    flightChainRemaining = nextChainRemaining
                 )
             )
         }
@@ -5390,7 +5456,7 @@ class CombatEngine(
                                 if (!dodged) {
                                     dodged = true
                                     spawnHitSparks(p.x, 96f, Color(0xFFFFF4C2), 10)
-                                    spawnCallout("EĞİLDİN!", p.x, 165f, Color(0xFFFFF0A8), 1.05f)
+                                    spawnCallout("KAÇIŞ!", p.x, 165f, Color(0xFFFFF0A8), 1.05f)
                                     state = state.copy(stats = state.stats.copy(dodges = state.stats.dodges + 1))
                                 }
                             } else {
@@ -5446,11 +5512,20 @@ class CombatEngine(
                 val t = (timer / a.flightRecoveryDur.coerceAtLeast(0.01f)).coerceIn(0f, 1f)
                 val nextY = if (inCloud) b.y else b.y * (1f - t)
                 if (timer >= a.flightRecoveryDur) {
-                    state = state.copy(
-                        boss = state.boss.copy(y = if (inCloud) b.y else 0f),
-                        angel = state.angel.copy(flightPhase = AngelFlightPhase.NONE, flightTimer = 0f)
-                    )
-                    finishBossPattern(if (inCloud) 0.24f else 0.14f)
+                    if (a.flightChainRemaining > 0) {
+                        state = state.copy(
+                            angel = state.angel.copy(
+                                cloudAttackToggle = state.angel.cloudAttackToggle + 1
+                            )
+                        )
+                        startAngelFlightSwoop(chainFollowup = true)
+                    } else {
+                        state = state.copy(
+                            boss = state.boss.copy(y = if (inCloud) b.y else 0f),
+                            angel = state.angel.copy(flightPhase = AngelFlightPhase.NONE, flightTimer = 0f, flightChainRemaining = 0)
+                        )
+                        finishBossPattern(if (inCloud) 0.24f else 0.14f)
+                    }
                 } else {
                     state = state.copy(
                         boss = state.boss.copy(
@@ -5578,16 +5653,17 @@ class CombatEngine(
         val timer = b.actionTimer + realDt
         val dur = b.actionDuration.coerceAtLeast(0.01f)
         val t = (timer / dur).coerceIn(0f, 1f)
-        val eased = 1f - (1f - t) * (1f - t) * (1f - t)
+        // Smooth gradual S-curve (smootherstep) in deep slow-motion so Astralis NEVER pops huge suddenly!
+        val eased = t * t * t * (t * (t * 6f - 15f) + 10f)
         val scale = 1f + (COSMIC_GIANT_SCALE - 1f) * eased
 
         val nextTimeScale = when {
-            t < 0.74f -> 0.25f
-            else -> 0.25f + 0.75f * ((t - 0.74f) / 0.26f).coerceIn(0f, 1f)
+            t < 0.80f -> 0.22f
+            else -> 0.22f + 0.78f * ((t - 0.80f) / 0.20f).coerceIn(0f, 1f)
         }
         val nextSlowMoAlpha = when {
-            t < 0.74f -> 0.48f * (1f - t * 0.22f)
-            else -> 0.36f * (1f - ((t - 0.74f) / 0.26f).coerceIn(0f, 1f))
+            t < 0.80f -> 0.50f * (1f - t * 0.20f)
+            else -> 0.40f * (1f - ((t - 0.80f) / 0.20f).coerceIn(0f, 1f))
         }
 
         if (rng.nextFloat() < 0.45f) {
@@ -5801,29 +5877,31 @@ class CombatEngine(
             }
 
             SkyLeapStage.LANDED -> {
-                val dur = 0.14f
+                val dur = if (state.hardMode) 0.10f else 0.14f
                 if (timer >= dur) {
                     val nextCount = c.giantStompCount + 1
-                    val shouldHandSlam = !c.giantHandSlamDoneInCycle &&
-                        ((nextCount == 2 && rng.nextFloat() < 0.55f) || nextCount == 3)
+                    val shouldHandSlam = if (state.hardMode) {
+                        nextCount == 2 || nextCount == 4
+                    } else {
+                        !c.giantHandSlamDoneInCycle && ((nextCount == 2 && rng.nextFloat() < 0.55f) || nextCount == 3)
+                    }
                     if (shouldHandSlam) {
                         state = state.copy(cosmic = c.copy(giantStompCount = nextCount))
                         startCosmicGiantHandSlam()
                     } else if (nextCount >= c.giantStompsBeforeBreather) {
                         // Shorter urgent panting breather window on the ground!
-                        spawnCallout("SOLUKLANIYOR — SALDIR!", b.x, 320f, SunsetGold, 1.28f)
                         state = state.copy(
                             boss = b.copy(
                                 action = BossAction.COSMIC_GIANT_BREATHER,
                                 actionTimer = 0f,
-                                actionDuration = COSMIC_GIANT_BREATHER_SEC,
+                                actionDuration = if (state.hardMode) HARD_MODE_GIANT_BREATHER_SEC else COSMIC_GIANT_BREATHER_SEC,
                                 facing = if (p.x >= b.x) 1f else -1f,
                                 dangerWarningAlpha = 0f,
                                 hurtFlashTimer = nextHurtFlash
                             ),
                             cosmic = c.copy(
                                 giantStompCount = 0,
-                                giantStompsBeforeBreather = rng.nextInt(4, 6),
+                                giantStompsBeforeBreather = if (state.hardMode) rng.nextInt(5, 8) else rng.nextInt(4, 6),
                                 giantStompStage = SkyLeapStage.LANDED,
                                 giantHandSlamDoneInCycle = false
                             )
@@ -5852,10 +5930,9 @@ class CombatEngine(
         val dir = if (p.x >= b.x) 1f else -1f
         val maxX = COSMIC_GIANT_ARENA_HALF_WIDTH - 110f
         val slamX = (b.x + dir * 190f).coerceIn(-maxX, maxX)
-        val slamCount = if (rng.nextFloat() < 0.45f) 2 else 1
+        val slamCount = if (state.hardMode) rng.nextInt(2, 4) else if (rng.nextFloat() < 0.45f) 2 else 1
 
         emitSound(CombatSoundEvent.UnblockableWarning)
-        spawnCallout("YERE VURUYOR — ZIPLA!", b.x, 340f, UnblockableRed, 1.26f)
         state = state.copy(
             boss = b.copy(
                 facing = dir,
@@ -6017,6 +6094,7 @@ class CombatEngine(
         spawnHitSparks(0f, 240f, Color(0xFF9DEFFF), 42)
         spawnHitSparks(0f, 240f, SunsetGold, 28)
 
+        val starfallDur = if (state.hardMode) HARD_MODE_STARFALL_DURATION_SEC else COSMIC_STARFALL_DURATION_SEC
         state = state.copy(
             pendingImpacts = emptyList(),
             shockwaves = emptyList(),
@@ -6049,7 +6127,7 @@ class CombatEngine(
                 facing = -1f,
                 action = BossAction.COSMIC_STARFALL_HELL,
                 actionTimer = 0f,
-                actionDuration = COSMIC_STARFALL_DURATION_SEC,
+                actionDuration = starfallDur,
                 activePattern = null,
                 telegraphGlintAlpha = 0f,
                 dangerWarningAlpha = 0f
@@ -6061,7 +6139,7 @@ class CombatEngine(
                 phase4Triggered = true,
                 starfallActive = true,
                 starfallTimer = 0f,
-                starfallDuration = COSMIC_STARFALL_DURATION_SEC,
+                starfallDuration = starfallDur,
                 starfallSpawnAccum = 0f,
                 starfallWaveIndex = 0,
                 starfallStars = emptyList()
@@ -6077,8 +6155,10 @@ class CombatEngine(
         val nextTimer = c.starfallTimer + dt
         val progress = (nextTimer / c.starfallDuration.coerceAtLeast(1f)).coerceIn(0f, 1f)
 
-        // Ultra-dense, slower, smaller, breathtaking galaxy bullet hell (up to 380 active stars!)
-        val spawnInterval = (0.072f - progress * 0.026f).coerceAtLeast(0.046f)
+        // Ultra-dense, slower, smaller galaxy bullet hell: NEVER drop older stars mid-air; every star travels ALL THE WAY to the ground!
+        val maxActiveStars = if (state.hardMode) HARD_MODE_STARFALL_MAX_STARS else COSMIC_STARFALL_MAX_STARS
+        val baseSpawnInterval = (0.085f - progress * 0.030f).coerceAtLeast(0.055f)
+        val spawnInterval = if (state.hardMode) baseSpawnInterval * 0.80f else baseSpawnInterval
         var accum = c.starfallSpawnAccum + dt
         var waveIdx = c.starfallWaveIndex
         val stars = c.starfallStars.toMutableList()
@@ -6086,27 +6166,29 @@ class CombatEngine(
         while (accum >= spawnInterval) {
             accum -= spawnInterval
             waveIdx++
+            if (stars.size >= maxActiveStars) continue
 
-            // Wave 1 (0-6s): wide dense slow starry rain curtain
+            // Wave 1 (0-6s): wide dense slow starry rain curtain reaching all the way to the ground
             // Wave 2 (6-12s): sweeping sinusoidal star rivers + golden aimed stars
             // Wave 3 (12-18s): criss-crossing dual diagonals + huge radial nova fans
             // Wave 4 (18-24s): astronomical galaxy starstorm finale!
             val rainCount = when {
-                progress < 0.25f -> 7
-                progress < 0.55f -> 10
-                progress < 0.80f -> 13
-                else -> 16
+                progress < 0.25f -> 5
+                progress < 0.55f -> 6
+                progress < 0.80f -> 8
+                else -> 9
             }
             for (k in 0 until rainCount) {
+                if (stars.size >= maxActiveStars) break
                 val sx = (rng.nextFloat() * 2f - 1f) * (COSMIC_STARFALL_HALF_WIDTH + 240f)
-                val sy = COSMIC_STARFALL_SPAWN_Y + rng.nextFloat() * 210f
+                val sy = COSMIC_STARFALL_SPAWN_Y + rng.nextFloat() * 160f
                 val driftVx = when {
                     progress < 0.25f -> (rng.nextFloat() * 2f - 1f) * 65f
                     progress < 0.55f -> sin(nextTimer * 1.6f) * 145f + (rng.nextFloat() - 0.5f) * 55f
                     progress < 0.80f -> (if ((waveIdx + k) % 2 == 0) 1f else -1f) * (125f + rng.nextFloat() * 75f)
                     else -> (rng.nextFloat() * 2f - 1f) * 185f
                 }
-                val fallVy = -(195f + progress * 105f + rng.nextFloat() * 95f)
+                val fallVy = -(235f + progress * 105f + rng.nextFloat() * 95f)
                 val kind = if (k % 4 == 0 && waveIdx % 2 == 0) 2 else 0
                 stars.add(
                     CosmicFallingStar(
@@ -6122,12 +6204,12 @@ class CombatEngine(
             }
 
             // Slow side-sweeping diagonal star stream from upper cosmos edges for rich bullet-hell density
-            if (waveIdx % 3 == 0) {
+            if (waveIdx % 3 == 0 && stars.size < maxActiveStars) {
                 val fromLeft = (waveIdx / 3) % 2 == 0
                 val sideX = if (fromLeft) -COSMIC_STARFALL_HALF_WIDTH - 140f else COSMIC_STARFALL_HALF_WIDTH + 140f
-                val sideY = 480f + rng.nextFloat() * 920f
+                val sideY = 480f + rng.nextFloat() * 980f
                 val vx = (if (fromLeft) 1f else -1f) * (170f + progress * 75f)
-                val vy = -(145f + rng.nextFloat() * 75f)
+                val vy = -(175f + rng.nextFloat() * 80f)
                 stars.add(
                     CosmicFallingStar(
                         id = nextId++,
@@ -6142,13 +6224,13 @@ class CombatEngine(
             }
 
             // Periodic slow aimed golden supernova star tracking Hero's position so standing still is impossible!
-            if (waveIdx % (if (progress > 0.65f) 4 else 6) == 0) {
+            if (waveIdx % (if (progress > 0.65f) 4 else 6) == 0 && stars.size < maxActiveStars) {
                 val spawnX = (p.x + (rng.nextFloat() - 0.5f) * 520f).coerceIn(-COSMIC_STARFALL_HALF_WIDTH, COSMIC_STARFALL_HALF_WIDTH)
-                val spawnY = COSMIC_STARFALL_SPAWN_Y + 60f
+                val spawnY = COSMIC_STARFALL_SPAWN_Y + 40f
                 val dx = p.x - spawnX
                 val dy = (p.y + 72f) - spawnY
                 val dist = hypot(dx, dy).coerceAtLeast(1f)
-                val speed = 310f + progress * 115f
+                val speed = 330f + progress * 115f
                 stars.add(
                     CosmicFallingStar(
                         id = nextId++,
@@ -6163,17 +6245,17 @@ class CombatEngine(
             }
 
             // Majestic radial star nova bursts from Astralis hovering high above!
-            if (progress >= 0.18f && waveIdx % 9 == 0) {
+            if (progress >= 0.18f && waveIdx % 10 == 0 && stars.size < maxActiveStars - 20) {
                 val bx = state.boss.x
                 val by = state.boss.y
                 val fanCount = when {
-                    progress >= 0.78f -> 22
-                    progress >= 0.48f -> 18
-                    else -> 14
+                    progress >= 0.78f -> 20
+                    progress >= 0.48f -> 16
+                    else -> 12
                 }
                 for (i in 0 until fanCount) {
                     val angle = -PI.toFloat() * (0.08f + 0.84f * (i / (fanCount - 1f)))
-                    val spd = 250f + progress * 85f
+                    val spd = 275f + progress * 85f
                     stars.add(
                         CosmicFallingStar(
                             id = nextId++,
@@ -6189,7 +6271,7 @@ class CombatEngine(
             }
         }
 
-        // Advance all falling stars & check FORGIVING star-specific core collision against Hero!
+        // Advance ALL falling stars all the way down to/past the ground (y <= 0f) — NEVER delete mid-air!
         val heroCenterX = p.x
         val heroCenterY = p.y + 72f
         val nextStars = ArrayList<CosmicFallingStar>(stars.size)
@@ -6199,7 +6281,12 @@ class CombatEngine(
         for (st in stars) {
             val nx = st.x + st.vx * dt
             val ny = st.y + st.vy * dt
-            if (ny < -90f || abs(nx) > COSMIC_STARFALL_HALF_WIDTH + 520f) continue
+            // Despawn ONLY after passing completely into/past the ground line (y <= -120f) or far off horizontal sides!
+            if (ny < -120f || abs(nx) > COSMIC_STARFALL_HALF_WIDTH + 560f) continue
+
+            if (st.y > 0f && ny <= 0f && rng.nextFloat() < 0.20f) {
+                spawnHitSparks(nx, 4f, if (st.colorKind == 1) SunsetGold else Color(0xFF9DEFFF), 2)
+            }
 
             var hit = st.hasHitPlayer
             if (!hit && !hitPlayerThisFrame && p.iFramesTimer <= 0f) {
@@ -6217,9 +6304,6 @@ class CombatEngine(
                 spawnHitSparks(nx, ny, if (st.colorKind == 1) SunsetGold else Color(0xFF9DEFFF), 10)
             }
         }
-
-        // High cap (380 simultaneous stars!) for true bullet-hell spectacle while keeping 60-120 FPS rock-solid!
-        val cappedStars = if (nextStars.size > 380) nextStars.takeLast(380) else nextStars
 
         if (hitPlayerThisFrame) {
             applyDamageToPlayer(
@@ -6248,18 +6332,20 @@ class CombatEngine(
                 starfallTimer = nextTimer,
                 starfallSpawnAccum = accum,
                 starfallWaveIndex = waveIdx,
-                starfallStars = cappedStars
+                starfallStars = nextStars
             )
         )
     }
 
     private fun startCosmicRiftPhase5() {
         val b = state.boss
-        // Generate a fresh random sequence of 8..10 Dimensional Rift waves from random bosses & random phases every playthrough!
-        val pool = CosmicRiftAttackKind.entries.toMutableList()
-        pool.shuffle(rng)
-        val waveCount = rng.nextInt(COSMIC_RIFT_MIN_WAVES, COSMIC_RIFT_MAX_WAVES + 1).coerceAtMost(pool.size)
-        val riftQueue = pool.take(waveCount)
+        // Generate an extended random sequence of Dimensional Rift waves (12..15 Normal, 16..20 Hard Mode!)
+        val firstPass = CosmicRiftAttackKind.entries.toMutableList().apply { shuffle(rng) }
+        val extraPass = CosmicRiftAttackKind.entries.toMutableList().apply { shuffle(rng) }
+        val minW = if (state.hardMode) HARD_MODE_RIFT_MIN_WAVES else COSMIC_RIFT_MIN_WAVES
+        val maxW = if (state.hardMode) HARD_MODE_RIFT_MAX_WAVES else COSMIC_RIFT_MAX_WAVES
+        val waveCount = rng.nextInt(minW, maxW + 1)
+        val riftQueue = (firstPass + extraPass).take(waveCount)
         val phase5Hp = min(b.hp, (b.maxHp * (bossDef.phase5HpThresholdRatio ?: 0.20f)).toInt()).coerceAtLeast(180)
 
         emitSound(CombatSoundEvent.SlowMoTrigger)
@@ -6713,7 +6799,23 @@ class CombatEngine(
         }
     }
 
-    private fun startBossPattern(pattern: BossPattern) {
+    private fun applyHardModePattern(pattern: BossPattern): BossPattern {
+        if (!state.hardMode || state.screenMode != ScreenMode.PLAYING) return pattern
+        if (pattern.category != AttackCategory.PARRYABLE_SWORD || pattern.hits.isEmpty()) return pattern
+        // Hard Mode: extend EVERY boss sword combo by +2 chained strikes (longer, more aggressive combo — SAME damage!)
+        val baseHits = pattern.hits
+        val midA = baseHits[(baseHits.size / 2).coerceIn(0, baseHits.lastIndex)]
+        val midB = baseHits[(baseHits.size - 2).coerceIn(0, baseHits.lastIndex)]
+        val extendedHits = if (baseHits.size >= 2) {
+            baseHits.dropLast(1) + listOf(midA, midB, baseHits.last())
+        } else {
+            baseHits + listOf(midA, midB)
+        }
+        return pattern.copy(hits = extendedHits)
+    }
+
+    private fun startBossPattern(rawPattern: BossPattern) {
+        val pattern = applyHardModePattern(rawPattern)
         // Boss 2 Phase 1: constantly shadow-step across Left <-> Right when initiating attacks!
         if (state.bossType == BossType.WHITE_KUNOICHI && state.boss.phase == 1) {
             performKunoichiPhase1SideSwitch(emitPoofSound = true)
@@ -6776,15 +6878,22 @@ class CombatEngine(
 
             AttackCategory.JUMP_SHOCKWAVE -> {
                 val roll = rng.nextFloat()
-                val chainCount = when {
-                    b.phase >= 2 && roll < 0.28f -> 3
-                    b.phase >= 2 && roll < 0.72f -> 2
-                    b.phase == 1 && roll < 0.56f -> 2
-                    else -> 1
+                val chainCount = if (state.hardMode) {
+                    when {
+                        b.phase >= 2 && roll < 0.42f -> 4
+                        b.phase >= 2 -> 3
+                        roll < 0.55f -> 3
+                        else -> 2
+                    }
+                } else {
+                    when {
+                        b.phase >= 2 && roll < 0.28f -> 3
+                        b.phase >= 2 && roll < 0.72f -> 2
+                        b.phase == 1 && roll < 0.56f -> 2
+                        else -> 1
+                    }
                 }
                 emitSound(CombatSoundEvent.JumpWhoosh)
-                val label = if (chainCount > 1) "ZIPLA! x$chainCount" else "ZIPLA!"
-                spawnCallout(label, b.x, 224f, SunsetEmberOrange, 1.14f)
                 state = state.copy(
                     boss = b.copy(
                         facing = dir,
@@ -6806,9 +6915,9 @@ class CombatEngine(
                 // Boss 1 Arcane Beam is ALWAYS extended/long (requires holding crouch!) and auto-aims airborne jumps!
                 val extended = true
                 val chargeDur = beamChargeDurSec(b.phase)
-                val fireDur = if (b.phase >= 2) 1.44f else 1.32f
+                val baseFireDur = if (b.phase >= 2) 1.44f else 1.32f
+                val fireDur = if (state.hardMode) baseFireDur * 1.35f else baseFireDur
                 emitSound(CombatSoundEvent.BeamCharge)
-                spawnCallout("UZUN IŞIN — EĞİL TUT!", b.x, 224f, ArcaneViolet, 1.14f)
                 val airborne = p.y > 10f
                 state = state.copy(
                     boss = b.copy(
@@ -7292,8 +7401,6 @@ class CombatEngine(
                         // Immediately launch consecutive Sky Leap Slam!
                         val dir = if (p.x >= b.x) 1f else -1f
                         emitSound(CombatSoundEvent.JumpWhoosh)
-                        val stepNum = b.skyLeapTotalChain - b.skyLeapRemainingChain + 1
-                        spawnCallout("ZIPLA! ($stepNum/${b.skyLeapTotalChain})", b.x, 224f, SunsetEmberOrange, 1.12f)
                         state = state.copy(
                             boss = b.copy(
                                 facing = dir,
@@ -7442,8 +7549,9 @@ class CombatEngine(
             beginCosmicRiftExitPull()
             return
         }
-        val jitter = rng.nextFloat() * 0.06f
-        val nextCooldown = if (state.screenMode == ScreenMode.TUTORIAL) 0.72f else cooldownBase + jitter
+        val jitter = rng.nextFloat() * (if (state.hardMode) 0.03f else 0.06f)
+        val scaledBase = if (state.hardMode) cooldownBase * HARD_MODE_COOLDOWN_MULT else cooldownBase
+        val nextCooldown = if (state.screenMode == ScreenMode.TUTORIAL) 0.72f else scaledBase + jitter
         state = state.copy(
             boss = state.boss.copy(
                 action = BossAction.IDLE,
@@ -7771,14 +7879,15 @@ class CombatEngine(
             return
         }
 
-        // Boss 4 Phase 3 Cloud Finale: when HP drops sufficiently low (<= ANGEL_CLOUD_FALL_HP),
+        // Boss 4 Phase 3 Cloud Finale: when HP drops sufficiently low (scales with Hard Mode maxHp!),
         // BOTH fighters fall back to the ground and Seraf is staggered for 10 seconds!
+        val cloudFallHp = if (state.hardMode) (ANGEL_CLOUD_FALL_HP * HARD_MODE_BOSS_HP_MULT).toInt() else ANGEL_CLOUD_FALL_HP
         if (state.bossType == BossType.CELESTIAL_ANGEL &&
             state.angel.cloudArenaActive &&
             !state.angel.cloudFallTriggered &&
-            nextHp <= ANGEL_CLOUD_FALL_HP
+            nextHp <= cloudFallHp
         ) {
-            nextHp = max(ANGEL_CLOUD_FALL_HP, nextHp)
+            nextHp = max(cloudFallHp, nextHp)
             state = state.copy(
                 boss = b.copy(
                     hp = nextHp,
@@ -8020,8 +8129,10 @@ class CombatEngine(
         val inCloudAscent = b.action == BossAction.ANGEL_CLOUD_ASCENT
         val inCloudFall = b.action == BossAction.ANGEL_CLOUD_FALL
         val inCosmicStarfall = state.bossType == BossType.COSMIC_ENTITY && state.cosmic.starfallActive
-        val inCosmicGiant = state.bossType == BossType.COSMIC_ENTITY && !inCosmicStarfall &&
-            (state.cosmic.giantScale > 1.25f || b.action == BossAction.COSMIC_GIANT_GROW || b.action == BossAction.COSMIC_GIANT_STOMP || b.action == BossAction.COSMIC_GIANT_HAND_SLAM || b.action == BossAction.COSMIC_GIANT_BREATHER)
+        val inCosmicRift = state.bossType == BossType.COSMIC_ENTITY && state.cosmic.riftActive
+        val inCosmicGiantGrow = state.bossType == BossType.COSMIC_ENTITY && b.action == BossAction.COSMIC_GIANT_GROW
+        val inCosmicGiant = state.bossType == BossType.COSMIC_ENTITY && !inCosmicStarfall && !inCosmicGiantGrow &&
+            (state.cosmic.giantScale > 1.25f || b.action == BossAction.COSMIC_GIANT_STOMP || b.action == BossAction.COSMIC_GIANT_HAND_SLAM || b.action == BossAction.COSMIC_GIANT_BREATHER)
         val hasTwinClone = state.twinClone?.active == true
 
         val isKunoichiSplit = state.bossType == BossType.WHITE_KUNOICHI && b.action == BossAction.PHASE_TRANSITION
@@ -8029,7 +8140,8 @@ class CombatEngine(
 
         val midX = when {
             inCosmicStarfall -> (p.x * 0.25f).coerceIn(-360f, 360f)
-            inCosmicGiant -> ((p.x * 0.55f + b.x * 0.45f)).coerceIn(-420f, 420f)
+            inCosmicGiant || inCosmicGiantGrow -> ((p.x * 0.55f + b.x * 0.45f)).coerceIn(-420f, 420f)
+            inCosmicRift -> ((p.x * 0.55f + b.x * 0.45f)).coerceIn(-210f, 210f)
             inCloneStorm -> (p.x * 0.42f).coerceIn(-180f, 180f)
             inCloud -> ((p.x * 0.60f + b.x * 0.40f)).coerceIn(-210f, 210f)
             isKunoichiSplit && splitT < 0.36f -> ((p.x * 0.35f + b.x * 0.65f)).coerceIn(-210f, 210f)
@@ -8038,9 +8150,17 @@ class CombatEngine(
         }
         val dist = abs(p.x - b.x)
 
+        val giantGrowFrac = if (inCosmicGiantGrow) {
+            ((state.cosmic.giantScale - 1f) / (COSMIC_GIANT_SCALE - 1f)).coerceIn(0f, 1f)
+        } else {
+            0f
+        }
+
         val targetZoom = when {
             inCosmicStarfall -> COSMIC_STARFALL_ZOOM // Ultra-far zoom-out (0.18x) framing hundreds of slow small falling stars!
-            inCosmicGiant -> COSMIC_GIANT_ZOOM // Ultra-deep Phase 3 zoom-out (0.25x) framing gigantic 5.4x Astralis!
+            inCosmicGiantGrow -> 0.94f + (COSMIC_GIANT_ZOOM - 0.94f) * giantGrowFrac // Smoothly zooms out in sync with gradual slow-mo growth!
+            inCosmicGiant -> COSMIC_GIANT_ZOOM // Ultra-deep Phase 3 zoom-out (0.25x) framing gigantic Astralis!
+            inCosmicRift -> COSMIC_RIFT_ZOOM // Zoomed-out Phase 5 (0.50x) so overhead ceiling portals at y=475 are always clearly visible!
             inCloneStorm -> 0.56f // Panoramic zoom-out framing the multiplying 100-body amphitheater!
             inCloud -> CLOUD_ARENA_ZOOM // Deep panoramic sky zoom-out (0.48x) framing wide 4-way aerial dodging & flights!
             inCloudAscent -> 0.56f
@@ -8062,7 +8182,9 @@ class CombatEngine(
         }
         val targetY = when {
             inCosmicStarfall -> 560f
+            inCosmicGiantGrow -> 102f + (340f - 102f) * giantGrowFrac
             inCosmicGiant -> 340f
+            inCosmicRift -> 155f
             inCloud -> (CLOUD_ARENA_CENTER_Y + (p.y - CLOUD_ARENA_CENTER_Y) * 0.45f).coerceIn(150f, 340f)
             inCloudAscent || inCloudFall -> (102f + p.y * 0.72f).coerceIn(102f, 290f)
             inCloneStorm -> 152f
@@ -8071,7 +8193,7 @@ class CombatEngine(
             else -> 102f
         }
 
-        val lerpRate = if (inCloneStorm || inCloud || inCosmicGiant || inCosmicStarfall) 4.2f else 6.5f
+        val lerpRate = if (inCloneStorm || inCloud || inCosmicGiant || inCosmicGiantGrow || inCosmicStarfall || inCosmicRift) 4.2f else 6.5f
         val lerpFactor = (realDt * lerpRate).coerceIn(0f, 1f)
         val nextX = cam.x + (midX - cam.x) * lerpFactor
         val nextY = cam.y + (targetY - cam.y) * lerpFactor

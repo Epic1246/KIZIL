@@ -28,7 +28,8 @@ import kotlin.math.sin
  */
 internal object CosmicRenderer {
 
-    const val COSMIC_BASE_SCALE = 1.18f
+    /** Larger imposing base scale in Phases 1 & 2 right from the start! */
+    const val COSMIC_BASE_SCALE = 1.52f
     /** COLOSSAL galactic greatsword — still unmistakably huge, refined slightly sleeker than 268f! */
     const val COSMIC_SWORD_LEN = 228f
 

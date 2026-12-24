@@ -3,6 +3,8 @@ package com.example.ui
 import android.graphics.BitmapFactory
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
@@ -18,10 +20,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.SportsMartialArts
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -185,7 +183,7 @@ fun CombatScreen(
 
         // 4. Dynamic Phase Transition Banner (positioned high at TopCenter, menu-consistent cream/sumi style, zero info subtitle)
         AnimatedVisibility(
-            visible = hud.phaseBannerVisible,
+            visible = hud.phaseBannerVisible && !hud.mindControlActive,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier
@@ -198,7 +196,7 @@ fun CombatScreen(
             )
         }
 
-        // 5. Title Overlay (Minimalist Cream Top-Left Vertical List with sequential Boss Locking)
+        // 5. Title Overlay (Minimalist Cream Top-Left Vertical List with sequential Boss Locking + Hard Mode toggle)
         AnimatedVisibility(
             visible = hud.screenMode == ScreenMode.TITLE,
             enter = fadeIn(),
@@ -207,23 +205,11 @@ fun CombatScreen(
             TitleScreenOverlay(
                 selectedBoss = hud.bossType,
                 unlockedBossCount = hud.unlockedBossCount,
+                hardMode = hud.hardMode,
                 onSelectBoss = { viewModel.selectBoss(it) },
+                onToggleHardMode = { viewModel.toggleHardMode() },
                 onStartBattle = { viewModel.startBattle() },
                 onStartTutorial = { viewModel.startTutorial() }
-            )
-        }
-
-        // 5b. Warm-Cream Pre-Boss Intro Curtain ("1 / 5" .. "5 / 5") before every boss duel!
-        AnimatedVisibility(
-            visible = hud.screenMode == ScreenMode.BOSS_INTRO,
-            enter = fadeIn(),
-            exit = fadeOut()
-        ) {
-            BossIntroCreamOverlay(
-                bossType = hud.bossType,
-                bossTitle = hud.bossTitle,
-                bossName = hud.bossName,
-                onTapToSkip = { viewModel.skipBossIntro() }
             )
         }
 
@@ -260,6 +246,21 @@ fun CombatScreen(
                 onRematch = { viewModel.startBattle() },
                 onNextBoss = { nextBossType?.let { viewModel.startBattleForBoss(it) } },
                 onMainMenu = { viewModel.returnToTitle() }
+            )
+        }
+
+        // 8. Warm-Cream Pre-Boss Intro Curtain ("1 / 5" .. "5 / 5") — highest Z-order, INSTANT opaque entry (zero arena flash!) and slow fade-out!
+        AnimatedVisibility(
+            visible = hud.screenMode == ScreenMode.BOSS_INTRO,
+            enter = EnterTransition.None,
+            exit = fadeOut(animationSpec = tween(durationMillis = 720))
+        ) {
+            BossIntroCreamOverlay(
+                bossType = hud.bossType,
+                bossTitle = hud.bossTitle,
+                bossName = hud.bossName,
+                hardMode = hud.hardMode,
+                onTapToSkip = { viewModel.skipBossIntro() }
             )
         }
     }
@@ -425,55 +426,160 @@ private fun CombatHudOverlay(
                 }
             }
 
-            // Right: Minimalist Prominent Boss Nameplate, Hairline Cream/Sumi Health Bar & Quiet Status Text
+            // Right: Aesthetic Prominent Sculpted Boss Nameplate, Hairline Cream/Sumi Health Bar & Quiet Status Text
             Column(
-                modifier = Modifier.widthIn(min = 274.dp, max = 384.dp),
+                modifier = Modifier.widthIn(min = 258.dp, max = 336.dp),
                 horizontalAlignment = Alignment.End
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    if (hud.bossPhase >= 2) {
-                        val phaseLabel = when (hud.bossPhase) {
-                            2 -> "FAZ II"
-                            3 -> "FAZ III"
-                            4 -> "FAZ IV"
-                            else -> "FAZ V"
-                        }
-                        Text(
-                            text = phaseLabel,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = MarcellusFontFamily,
-                                fontSize = 9.5.sp,
-                                letterSpacing = 1.8.sp,
-                                fontWeight = FontWeight.SemiBold
-                            ),
-                            color = hudCream,
-                            modifier = Modifier
-                                .background(hudSumi.copy(alpha = 0.92f), RoundedCornerShape(1.5.dp))
-                                .padding(horizontal = 6.dp, vertical = 1.5.dp)
-                        )
-                    }
-                    Text(
-                        text = "${hud.bossTitle}  ·  ${hud.bossName}",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = MarcellusFontFamily,
-                            fontSize = 12.5.sp,
-                            letterSpacing = 2.8.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            shadow = hudTextHalo
-                        ),
-                        color = hudSumi
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(3.5.dp))
-
                 val isKunoichi = hud.bossType == BossType.WHITE_KUNOICHI
                 val isMindReader = hud.bossType == BossType.MIND_READER
                 val isAngel = hud.bossType == BossType.CELESTIAL_ANGEL
                 val isCosmic = hud.bossType == BossType.COSMIC_ENTITY
+                val bossAccentGlow = when {
+                    isCosmic -> Color(0xFF9C7BFF)
+                    isAngel -> Color(0xFFF6C64A)
+                    isMindReader -> Color(0xFFE0308C)
+                    isKunoichi -> Color(0xFFE0324E)
+                    else -> Color(0xFFD9383A)
+                }
+                val bossEpithetColor = when {
+                    isCosmic -> Color(0xFFD8CCFF)
+                    isAngel -> Color(0xFFFFE59E)
+                    isMindReader -> Color(0xFFF5B8DA)
+                    isKunoichi -> Color(0xFFFFD0D8)
+                    else -> Color(0xFFF3D4B0)
+                }
+
+                // Calligraphic dark-sumi feathered nameplate so every Boss name pops with prestige across daylight, clouds, and deep cosmos
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    modifier = Modifier
+                        .background(
+                            Brush.horizontalGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    Color(0xFF0E0B10).copy(alpha = 0.56f),
+                                    Color(0xFF0C090F).copy(alpha = 0.80f)
+                                )
+                            ),
+                            shape = RoundedCornerShape(topEnd = 3.dp, bottomEnd = 3.dp)
+                        )
+                        .padding(start = 26.dp, end = 8.dp, top = 2.dp, bottom = 3.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (hud.bossPhase >= 2) {
+                            val phaseLabel = when (hud.bossPhase) {
+                                2 -> "FAZ II"
+                                3 -> "FAZ III"
+                                4 -> "FAZ IV"
+                                else -> "FAZ V"
+                            }
+                            Text(
+                                text = phaseLabel,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = MarcellusFontFamily,
+                                    fontSize = 8.5.sp,
+                                    letterSpacing = 1.6.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                color = Color(0xFFFFF8EC),
+                                modifier = Modifier
+                                    .background(bossAccentGlow.copy(alpha = 0.42f), RoundedCornerShape(1.5.dp))
+                                    .border(0.6.dp, bossAccentGlow.copy(alpha = 0.85f), RoundedCornerShape(1.5.dp))
+                                    .padding(horizontal = 5.dp, vertical = 1.dp)
+                            )
+                        }
+                        if (hud.hardMode) {
+                            Text(
+                                text = "ZOR MOD",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = MarcellusFontFamily,
+                                    fontSize = 8.5.sp,
+                                    letterSpacing = 1.6.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                color = hudCream,
+                                modifier = Modifier
+                                    .background(Color(0xFF9E1A2B).copy(alpha = 0.94f), RoundedCornerShape(1.5.dp))
+                                    .padding(horizontal = 5.dp, vertical = 1.dp)
+                            )
+                        }
+                        Text(
+                            text = "◈  ${hud.bossTitle}",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = MarcellusFontFamily,
+                                fontSize = 10.sp,
+                                letterSpacing = 3.0.sp,
+                                fontWeight = FontWeight.Normal,
+                                shadow = Shadow(
+                                    color = Color(0xFF07050A),
+                                    offset = Offset(0f, 1.5f),
+                                    blurRadius = 6f
+                                )
+                            ),
+                            color = bossEpithetColor
+                        )
+                    }
+
+                    Box(contentAlignment = Alignment.CenterEnd) {
+                        // Subtle colored ambient aura behind the sculpted boss name
+                        Text(
+                            text = hud.bossName,
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontFamily = CinzelFontFamily,
+                                fontSize = 21.sp,
+                                lineHeight = 23.sp,
+                                letterSpacing = 5.4.sp,
+                                fontWeight = FontWeight.Bold,
+                                shadow = Shadow(
+                                    color = bossAccentGlow.copy(alpha = 0.72f),
+                                    offset = Offset.Zero,
+                                    blurRadius = 14f
+                                )
+                            ),
+                            color = bossAccentGlow.copy(alpha = 0.36f)
+                        )
+                        // Razor-sharp sculpted ivory foreground lettering
+                        Text(
+                            text = hud.bossName,
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontFamily = CinzelFontFamily,
+                                fontSize = 21.sp,
+                                lineHeight = 23.sp,
+                                letterSpacing = 5.4.sp,
+                                fontWeight = FontWeight.Bold,
+                                shadow = Shadow(
+                                    color = Color(0xFF060408),
+                                    offset = Offset(0f, 2f),
+                                    blurRadius = 8f
+                                )
+                            ),
+                            color = Color(0xFFFFFCF3)
+                        )
+                    }
+                }
+
+                // Delicate boss-accented calligraphic hairline separating nameplate and HP bar
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.76f)
+                        .height(1.dp)
+                        .background(
+                            Brush.horizontalGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    bossAccentGlow.copy(alpha = 0.85f),
+                                    Color(0xFFFFF5D6).copy(alpha = 0.92f)
+                                )
+                            )
+                        )
+                )
+
+                Spacer(modifier = Modifier.height(3.dp))
+
                 val bossFillColor = when {
                     isCosmic && hud.bossPhase >= 4 -> Color(0xFF3E1C78)
                     isCosmic -> Color(0xFF17275E)
@@ -604,85 +710,26 @@ private fun CombatHudOverlay(
             )
         }
 
-        // BOSS 2 PHASE 3 — 100-CLONE FLYING KICK STORM COUNTER
+        // BOSS 2 PHASE 3 — 100-TO-1 TERRIFYING BODY COUNTDOWN (anchored high at the top edge)
         if (hud.bossAction == BossAction.CLONE_STORM_100 && hud.screenMode == ScreenMode.PLAYING) {
             CloneStorm100Overlay(
                 hud = hud,
+                snapshotState = snapshotState,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = 48.dp)
+                    .padding(top = 0.dp)
             )
         }
 
-        // BOTTOM HINTS: During Mind Control, obfuscate hints so the player must discover the scrambled controls!
+        // BOSS 3 PHASE 2 — TERRIFYING UPPER-CENTER MIND CONTROL GLITCH TYPOGRAPHY
         if (hud.mindControlActive) {
-            Text(
-                text = stringResource(R.string.mind_control_active_badge),
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = 1.6.sp
-                ),
-                color = Color(0xFFFFD4EE),
+            MindControlTerrorOverlay(
+                snapshotState = snapshotState,
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .testTag("mind_control_scrambled_hint")
-                    .background(Color(0xFF280638).copy(alpha = 0.82f), RoundedCornerShape(8.dp))
-                    .border(1.dp, Color(0xFFE02B8A).copy(alpha = 0.85f), RoundedCornerShape(8.dp))
-                    .padding(horizontal = 14.dp, vertical = 5.dp)
+                    .align(Alignment.TopCenter)
+                    .padding(top = 10.dp)
             )
-        } else if (hud.controlHintAlpha > 0.02f) {
-            Column(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .alpha(hud.controlHintAlpha * 0.85f),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    ControlChip(
-                        icon = Icons.Filled.Shield,
-                        label = stringResource(R.string.hint_left_parry),
-                        accent = ParryFlashGold
-                    )
-                    ControlChip(
-                        icon = Icons.Filled.SportsMartialArts,
-                        label = stringResource(R.string.hint_right_attack),
-                        accent = SunsetEmberOrange
-                    )
-                }
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = stringResource(R.string.hint_swipes),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = SunsetPaleGold.copy(alpha = 0.85f),
-                    modifier = Modifier
-                        .background(DuskDeepVoid.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
-                        .padding(horizontal = 12.dp, vertical = 4.dp)
-                )
-            }
         }
-    }
-}
-
-@Composable
-private fun ControlChip(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    accent: Color
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = Modifier
-            .background(DuskDeepVoid.copy(alpha = 0.62f), RoundedCornerShape(10.dp))
-            .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
-            .padding(horizontal = 12.dp, vertical = 6.dp)
-    ) {
-        Icon(imageVector = icon, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
-        Text(text = label, style = MaterialTheme.typography.labelSmall, color = SunsetCreamText)
     }
 }
 
@@ -740,75 +787,253 @@ private fun PhaseTransitionBanner(
 @Composable
 private fun CloneStorm100Overlay(
     hud: CombatHudState,
+    snapshotState: State<CombatSnapshot>,
     modifier: Modifier = Modifier
 ) {
     val total = hud.cloneStormTotal.coerceAtLeast(1)
     val completed = hud.cloneStormCompletedCount.coerceIn(0, total)
-    val materialized = hud.cloneStormMaterializedCount.coerceIn(0, total)
-    val progress = if (hud.cloneStormIntroActive) {
-        (materialized.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+    val remaining = if (hud.cloneStormIntroActive) {
+        total
     } else {
-        (completed.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+        (total - completed).coerceIn(1, total)
     }
+    val remainingRatio = (remaining.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+    val intensity = (1f - remainingRatio).coerceIn(0f, 1f)
+    val shakeAmp = if (hud.cloneStormIntroActive) 4.2f else (2.4f + intensity * 5.2f)
 
     Column(
         modifier = modifier
             .testTag("clone_storm_100_overlay")
-            .background(Color(0xFF14050C).copy(alpha = 0.72f), RoundedCornerShape(10.dp))
-            .padding(horizontal = 18.dp, vertical = 6.dp),
+            .graphicsLayer {
+                val t = snapshotState.value.worldTime
+                translationX = sin(t * 84f) * (shakeAmp * 0.52f)
+                translationY = cos(t * 108f) * (shakeAmp * 0.30f)
+            }
+            .background(
+                Brush.horizontalGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        Color(0xFF1A0107).copy(alpha = 0.80f),
+                        Color(0xFF34010C).copy(alpha = 0.90f),
+                        Color(0xFF1A0107).copy(alpha = 0.80f),
+                        Color.Transparent
+                    )
+                )
+            )
+            .padding(horizontal = 24.dp, vertical = 3.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
             text = stringResource(R.string.clone_storm_title),
             style = MaterialTheme.typography.labelSmall.copy(
                 fontFamily = CinzelFontFamily,
-                letterSpacing = 2.6.sp,
-                fontWeight = FontWeight.Black
+                fontSize = 11.sp,
+                letterSpacing = 4.4.sp,
+                fontWeight = FontWeight.Black,
+                shadow = Shadow(
+                    color = Color(0xFF990016),
+                    offset = Offset.Zero,
+                    blurRadius = 14f
+                )
             ),
-            color = Color(0xFFFFC5D0)
+            color = UnblockableRed
         )
-        Spacer(modifier = Modifier.height(2.dp))
+
+        // Terrifying 100 -> 1 chromatic-aberration countdown numeral
         Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Text(
-                text = if (hud.cloneStormIntroActive) "$materialized / $total" else "$completed / $total",
-                style = MaterialTheme.typography.titleLarge.copy(
-                    fontFamily = CinzelFontFamily,
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = 1.5.sp
-                ),
-                color = Color.White
-            )
-            Box(
-                modifier = Modifier
-                    .width(136.dp)
-                    .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp))
-                    .background(Color.Black.copy(alpha = 0.70f))
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .fillMaxWidth(progress)
-                        .background(
-                            Brush.horizontalGradient(
-                                listOf(Color(0xFFFFFFFF), Color(0xFFFF3854), Color(0xFF9C041B))
-                            )
+            Box(contentAlignment = Alignment.Center) {
+                Text(
+                    text = "$remaining",
+                    style = MaterialTheme.typography.displayMedium.copy(
+                        fontFamily = CinzelFontFamily,
+                        fontSize = 46.sp,
+                        lineHeight = 42.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 1.5.sp
+                    ),
+                    color = Color(0xFF7D0012).copy(alpha = 0.78f),
+                    modifier = Modifier.graphicsLayer {
+                        val t = snapshotState.value.worldTime
+                        translationX = -(sin(t * 64f) * (3.2f + intensity * 4.5f))
+                        translationY = -1.8f
+                    }
+                )
+                Text(
+                    text = "$remaining",
+                    style = MaterialTheme.typography.displayMedium.copy(
+                        fontFamily = CinzelFontFamily,
+                        fontSize = 46.sp,
+                        lineHeight = 42.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 1.5.sp
+                    ),
+                    color = UnblockableRed.copy(alpha = 0.80f),
+                    modifier = Modifier.graphicsLayer {
+                        val t = snapshotState.value.worldTime
+                        translationX = sin(t * 64f) * (3.2f + intensity * 4.5f)
+                        translationY = 2.0f
+                    }
+                )
+                Text(
+                    text = "$remaining",
+                    style = MaterialTheme.typography.displayMedium.copy(
+                        fontFamily = CinzelFontFamily,
+                        fontSize = 46.sp,
+                        lineHeight = 42.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 1.5.sp,
+                        shadow = Shadow(
+                            color = Color(0xFFFF0024),
+                            offset = Offset.Zero,
+                            blurRadius = 24f
                         )
+                    ),
+                    color = Color(0xFFFFECEF)
                 )
             }
+            Text(
+                text = "BEDEN",
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontFamily = CinzelFontFamily,
+                    fontSize = 12.sp,
+                    letterSpacing = 3.0.sp,
+                    fontWeight = FontWeight.Black,
+                    shadow = Shadow(
+                        color = Color(0xFFB3001B),
+                        offset = Offset.Zero,
+                        blurRadius = 12f
+                    )
+                ),
+                color = Color(0xFFFFADB8),
+                modifier = Modifier.padding(bottom = 7.dp)
+            )
         }
+
+        Box(
+            modifier = Modifier
+                .width(156.dp)
+                .height(5.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(Color.Black.copy(alpha = 0.85f))
+                .border(0.8.dp, UnblockableRed.copy(alpha = 0.82f), RoundedCornerShape(2.dp))
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(remainingRatio)
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(SunsetCrimsonDark, UnblockableRed, Color(0xFFFFD8DF))
+                        )
+                    )
+            )
+        }
+    }
+}
+
+@Composable
+private fun MindControlTerrorOverlay(
+    snapshotState: State<CombatSnapshot>,
+    modifier: Modifier = Modifier
+) {
+    val titleText = stringResource(R.string.mind_control_active_badge)
+    val subText = stringResource(R.string.mind_control_scrambled_sub)
+
+    Column(
+        modifier = modifier
+            .testTag("mind_control_scrambled_hint")
+            .graphicsLayer {
+                val t = snapshotState.value.worldTime
+                val spike = if (sin(t * 17.3f) * cos(t * 7.1f) > 0.72f) 1f else 0f
+                translationX = sin(t * 62f) * (2.2f + spike * 7.5f)
+                translationY = cos(t * 78f) * (1.2f + spike * 3.0f)
+            }
+            .background(
+                Brush.horizontalGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        Color(0xFF1A0224).copy(alpha = 0.72f),
+                        Color(0xFF2D0328).copy(alpha = 0.86f),
+                        Color(0xFF1A0224).copy(alpha = 0.72f),
+                        Color.Transparent
+                    )
+                )
+            )
+            .padding(horizontal = 32.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        // 3-layer chromatic-aberration horror typography
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = titleText,
+                style = MaterialTheme.typography.headlineSmall.copy(
+                    fontFamily = CinzelFontFamily,
+                    fontSize = 24.sp,
+                    letterSpacing = 5.4.sp,
+                    fontWeight = FontWeight.Black
+                ),
+                color = Color(0xFFFF0E5C).copy(alpha = 0.80f),
+                modifier = Modifier.graphicsLayer {
+                    val t = snapshotState.value.worldTime
+                    translationX = -(3.4f + sin(t * 54f) * 4.2f)
+                    translationY = -1.6f
+                }
+            )
+            Text(
+                text = titleText,
+                style = MaterialTheme.typography.headlineSmall.copy(
+                    fontFamily = CinzelFontFamily,
+                    fontSize = 24.sp,
+                    letterSpacing = 5.4.sp,
+                    fontWeight = FontWeight.Black
+                ),
+                color = Color(0xFF1AE6EE).copy(alpha = 0.72f),
+                modifier = Modifier.graphicsLayer {
+                    val t = snapshotState.value.worldTime
+                    translationX = 3.4f + cos(t * 48f) * 4.2f
+                    translationY = 1.8f
+                }
+            )
+            Text(
+                text = titleText,
+                style = MaterialTheme.typography.headlineSmall.copy(
+                    fontFamily = CinzelFontFamily,
+                    fontSize = 24.sp,
+                    letterSpacing = 5.4.sp,
+                    fontWeight = FontWeight.Black,
+                    shadow = Shadow(
+                        color = Color(0xFFE0147A),
+                        offset = Offset.Zero,
+                        blurRadius = 26f
+                    )
+                ),
+                color = Color(0xFFFFEFF8)
+            )
+        }
+
         Spacer(modifier = Modifier.height(2.dp))
+
         Text(
-            text = stringResource(R.string.clone_storm_hint),
+            text = subText,
             style = MaterialTheme.typography.labelSmall.copy(
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.2.sp
+                fontFamily = CinzelFontFamily,
+                fontSize = 11.sp,
+                letterSpacing = 3.8.sp,
+                fontWeight = FontWeight.Black,
+                shadow = Shadow(
+                    color = Color(0xFF9E0038),
+                    offset = Offset.Zero,
+                    blurRadius = 14f
+                )
             ),
-            color = ParryFlashGold
+            color = Color(0xFFFFB2D4),
+            modifier = Modifier.graphicsLayer {
+                val t = snapshotState.value.worldTime
+                alpha = 0.68f + 0.32f * sin(t * 14f)
+            }
         )
     }
 }
@@ -1046,7 +1271,9 @@ private fun MinimalCreamCenteredAction(
 private fun TitleScreenOverlay(
     selectedBoss: BossType,
     unlockedBossCount: Int,
+    hardMode: Boolean,
     onSelectBoss: (BossType) -> Unit,
+    onToggleHardMode: () -> Unit,
     onStartBattle: () -> Unit,
     onStartTutorial: () -> Unit
 ) {
@@ -1172,11 +1399,52 @@ private fun TitleScreenOverlay(
                     modifier = Modifier.testTag("select_boss_5")
                 )
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
                 MinimalCreamHairline(inkColor = hairlineInk, modifier = Modifier.width(40.dp))
 
-                Spacer(modifier = Modifier.height(26.dp))
+                Spacer(modifier = Modifier.height(12.dp))
+
+                // Minimalist Hard Mode difficulty toggle (ZOR MOD: AÇIK / KAPALI)
+                val hardModeInteraction = remember { MutableInteractionSource() }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .clickable(
+                            interactionSource = hardModeInteraction,
+                            indication = null,
+                            onClick = onToggleHardMode
+                        )
+                        .padding(vertical = 3.dp)
+                        .testTag("toggle_hard_mode_button")
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .background(
+                                if (hardMode) Color(0xFF9E1A2B) else Color.Transparent,
+                                CircleShape
+                            )
+                            .border(
+                                width = 1.1.dp,
+                                color = if (hardMode) Color(0xFF9E1A2B) else mutedInk,
+                                shape = CircleShape
+                            )
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = if (hardMode) "ZOR MOD  ·  AÇIK" else "ZOR MOD  ·  KAPALI",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = MarcellusFontFamily,
+                            fontSize = 11.5.sp,
+                            letterSpacing = 2.4.sp,
+                            fontWeight = if (hardMode) FontWeight.SemiBold else FontWeight.Normal
+                        ),
+                        color = if (hardMode) Color(0xFF9E1A2B) else mutedInk
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
 
                 // Primary start action shifted comfortably lower (sound toggle removed)
                 MinimalCreamListAction(
@@ -1519,6 +1787,7 @@ private fun BossIntroCreamOverlay(
     bossType: BossType,
     bossTitle: String,
     bossName: String,
+    hardMode: Boolean,
     onTapToSkip: () -> Unit
 ) {
     val paperTop = Color(0xFFFAF8F2)
@@ -1529,11 +1798,12 @@ private fun BossIntroCreamOverlay(
     val hairlineInk = sumiBlack.copy(alpha = 0.22f)
     val order = bossType.orderNumber
     val total = BossType.entries.size
-    val subtitle = if (order == total) {
+    val baseSubtitle = if (order == total) {
         "$total BOSTAN $order. BOSS  ·  SON BOSS"
     } else {
         "$total BOSTAN $order. BOSS"
     }
+    val subtitle = if (hardMode) "$baseSubtitle  ·  ZOR MOD" else baseSubtitle
     val interaction = remember { MutableInteractionSource() }
 
     Box(

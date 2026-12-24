@@ -234,7 +234,7 @@ internal object CharacterRenderer {
         // Hybrid Hand-Drawn 2D Anime Sprite Rig — consistent uniform scale across all strikes (no fire VFX / no size jumps)
         if (spriteBank != null && spriteBank.hasHeroRig) {
             val heroHeadBmp = when {
-                isHurt || isMindControlled || player.action == PlayerAction.CLOUD_ASCENT ||
+                isHurt || isMindControlled || mindReader.mindControlActive || player.action == PlayerAction.CLOUD_ASCENT ||
                     player.action == PlayerAction.HURT || player.action == PlayerAction.KNOCKDOWN_STUN ||
                     player.action == PlayerAction.DEAD ->
                     spriteBank.heroHeadHurt ?: spriteBank.heroHeadIdle
@@ -411,7 +411,18 @@ internal object CharacterRenderer {
             )
 
             drawHeroObiBelt(pPelvis, facing, tr, fabricDark, rimColor)
-            drawHeroHead(pHead, pNeck, facing, tr, baseInk, fabricSheen, rimColor, player.action == PlayerAction.PARRY_WHIFF)
+            drawHeroHead(
+                pHead,
+                pNeck,
+                facing,
+                tr,
+                baseInk,
+                fabricSheen,
+                rimColor,
+                isWhiff = player.action == PlayerAction.PARRY_WHIFF,
+                isAgony = isHurt || isMindControlled || mindReader.mindControlActive ||
+                    player.action == PlayerAction.HURT || player.action == PlayerAction.KNOCKDOWN_STUN
+            )
 
             drawSamuraiArm(
                 shoulder = pNeck,
@@ -655,7 +666,8 @@ internal object CharacterRenderer {
         baseInk: Color,
         hairSheen: Color,
         rimColor: Color,
-        isWhiff: Boolean
+        isWhiff: Boolean,
+        isAgony: Boolean = false
     ) {
         val headR = tr.len(13.2f)
         // Neck connector
@@ -713,16 +725,36 @@ internal object CharacterRenderer {
             center = Offset(headCenter.x - facing * headR * 0.96f, headCenter.y - headR * 0.24f)
         )
 
-        // Glowing focused samurai eye slit
-        val eyeStart = Offset(headCenter.x + facing * headR * 0.20f, headCenter.y - headR * 0.02f)
-        val eyeEnd = Offset(headCenter.x + facing * headR * 0.78f, headCenter.y - headR * 0.14f)
-        drawLine(
-            color = if (isWhiff) SunsetMutedText else Color(0xFFFFF8D6),
-            start = eyeStart,
-            end = eyeEnd,
-            strokeWidth = tr.len(3.0f),
-            cap = StrokeCap.Round
-        )
+        // Glowing focused samurai eye slit (or clenched agony brow during hurt/mind control)
+        if (isAgony) {
+            val eyeMid = Offset(headCenter.x + facing * headR * 0.48f, headCenter.y - headR * 0.06f)
+            val dx = facing * headR * 0.24f
+            val dy = headR * 0.14f
+            drawLine(
+                color = Color(0xFFFFD6E0),
+                start = Offset(eyeMid.x - dx, eyeMid.y - dy),
+                end = Offset(eyeMid.x + dx, eyeMid.y + dy * 0.45f),
+                strokeWidth = tr.len(2.6f),
+                cap = StrokeCap.Round
+            )
+            drawLine(
+                color = Color(0xFFFFD6E0),
+                start = Offset(eyeMid.x - dx, eyeMid.y + dy),
+                end = Offset(eyeMid.x + dx, eyeMid.y - dy * 0.45f),
+                strokeWidth = tr.len(2.6f),
+                cap = StrokeCap.Round
+            )
+        } else {
+            val eyeStart = Offset(headCenter.x + facing * headR * 0.20f, headCenter.y - headR * 0.02f)
+            val eyeEnd = Offset(headCenter.x + facing * headR * 0.78f, headCenter.y - headR * 0.14f)
+            drawLine(
+                color = if (isWhiff) SunsetMutedText else Color(0xFFFFF8D6),
+                start = eyeStart,
+                end = eyeEnd,
+                strokeWidth = tr.len(3.0f),
+                cap = StrokeCap.Round
+            )
+        }
     }
 
     // ------------------------------------------------------------------------

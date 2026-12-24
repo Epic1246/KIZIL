@@ -754,13 +754,19 @@ class CombatEngineTest {
                 if (verifiedSideSprintDamageAndStun &&
                     !verifiedOverheadDamageOnly &&
                     incomingSideRunner != null &&
-                    overheadTarget == null &&
                     snap.player.y == 0f
                 ) {
                     engine2.onJumpSwipe()
+                } else if (verifiedSideSprintDamageAndStun &&
+                    !verifiedOverheadDamageOnly &&
+                    incomingSideRunner == null &&
+                    overheadTarget != null &&
+                    snap.player.y > 40f
+                ) {
+                    engine2.onCrouchSwipe()
                 } else if (overheadTarget != null &&
                     !verifiedOverheadDamageOnly &&
-                    snap.player.action == PlayerAction.IDLE &&
+                    snap.player.action != PlayerAction.KNOCKDOWN_STUN &&
                     snap.player.iFramesTimer <= 0f
                 ) {
                     // Stand still under vertical overhead dive -> must deal 5 dmg WITHOUT KNOCKDOWN_STUN!
@@ -1795,11 +1801,18 @@ class CombatEngineTest {
         val ratio = p2Hit1Total / p1Hit1Total
         assertTrue("Phase 2 hit duration must be ~0.75x of Phase 1 (ratio=$ratio, p1=$p1Hit1Total, p2=$p2Hit1Total)", ratio in 0.65f..0.82f)
 
-        // Transition to Phase 3 (<= 60% HP): Slow-Mo Giant Grow -> Fast Colossal Stomps + Occasional Hand-Slam Shockwaves -> Shorter Breather!
+        // Transition to Phase 3 (<= 60% HP): Gradual Slow-Mo Giant Grow -> Fast Colossal Stomps + Occasional Hand-Slam Shockwaves -> Shorter Breather!
         dmgMethod.invoke(engine, 520, true)
         assertEquals(3, engine.getSnapshot().boss.phase)
         assertEquals(BossAction.COSMIC_GIANT_GROW, engine.getSnapshot().boss.action)
         assertTrue("Cosmic Phase 2->3 transition must enter slow motion", engine.getSnapshot().timeScale < 0.5f)
+        // Verify gradual slow-mo growth (at 25% of grow duration, Astralis must NOT have snapped full-size!)
+        advance(engine, CombatEngine.COSMIC_GIANT_GROW_SEC * 0.25f)
+        val quarterGrow = engine.getSnapshot()
+        assertTrue(
+            "Phase 3 growth must be gradual in slow motion (got giantScale=${quarterGrow.cosmic.giantScale})",
+            quarterGrow.cosmic.giantScale in 1.05f..2.20f
+        )
 
         var sawGiantScale = false
         var sawDeepZoom = false
@@ -1857,7 +1870,7 @@ class CombatEngineTest {
         assertTrue("Phase 4 must activate Starfall Bullet Hell", startSnap.cosmic.starfallActive)
         assertEquals(CombatEngine.COSMIC_STARFALL_DURATION_SEC, startSnap.cosmic.starfallDuration, 0.01f)
 
-        // 1. Verify 4-way cardinal sky dodging works (Up, Down, Left, Right)
+        // 1. Verify 4-way cardinal sky dodging works (Up, Down, Left, Right) with much tighter horizontal micro-dodge!
         val y0 = startSnap.player.y
         engine.onJumpSwipe()
         advance(engine, 0.25f)
@@ -1868,7 +1881,11 @@ class CombatEngineTest {
         engine.onDodgeSwipe(1f)
         advance(engine, 0.25f)
         val afterRight = engine.getSnapshot().player.x
-        assertTrue("Swipe RIGHT in Starfall Bullet Hell must dash Hero rightward (before=$x0, after=$afterRight)", afterRight > x0 + 25f)
+        assertTrue("Swipe RIGHT in Starfall Bullet Hell must dash Hero rightward (before=$x0, after=$afterRight)", afterRight > x0 + 18f)
+        assertTrue(
+            "Horizontal Starfall dash must be much tighter than normal dodge (got ${CombatEngine.COSMIC_STARFALL_HORIZ_DASH_SPEED})",
+            CombatEngine.COSMIC_STARFALL_HORIZ_DASH_SPEED < CombatEngine.CLOUD_DASH_SPEED * 0.6f
+        )
 
         // 2. Verify ultra-far zoom-out (0.18x) and massive dense slow small star rain spawning
         advance(engine, 3.0f)
@@ -1887,12 +1904,14 @@ class CombatEngineTest {
             midSnap.cosmic.starfallStars.all { it.radius <= 14f }
         )
 
-        // 3. Survive the full 24s bullet hell (keep Hero healed during headless automated soak) -> advances cleanly into Phase 5 in slow-mo!
+        // 3. Survive the full 24s bullet hell (keep Hero healed during headless automated soak) & verify stars reach the ground!
         val stateField = CombatEngine::class.java.getDeclaredField("state").apply { isAccessible = true }
         var maxStarsObserved = midSnap.cosmic.starfallStars.size
+        var sawStarReachGround = false
         for (f in 0 until 1800) {
             val s = engine.getSnapshot()
             if (s.cosmic.starfallStars.size > maxStarsObserved) maxStarsObserved = s.cosmic.starfallStars.size
+            if (s.cosmic.starfallStars.any { it.y <= 15f }) sawStarReachGround = true
             if (s.boss.phase >= 5) break
             // Periodic 4-way evasion & test HP keep-alive so we verify full 24s duration transition
             if (s.player.hp < 50) {
@@ -1902,6 +1921,7 @@ class CombatEngineTest {
             engine.tick(1f / 60f)
         }
         assertTrue("Countless stars must fill the zoomed-out cosmos (peak=$maxStarsObserved)", maxStarsObserved >= 120)
+        assertTrue("Starfall stars must descend ALL THE WAY to the ground (y <= 15) without vanishing mid-air", sawStarReachGround)
         val p5Snap = engine.getSnapshot()
         assertEquals("Surviving Phase 4 Starfall Bullet Hell must advance directly to Phase 5", 5, p5Snap.boss.phase)
         assertTrue("Phase 4->5 transition must enter in slow motion", p5Snap.timeScale < 0.5f)
@@ -1929,7 +1949,7 @@ class CombatEngineTest {
             e.getSnapshot().cosmic.riftQueue
         }
         assertTrue(
-            "Phase 5 rift waves must be in 8..10 range",
+            "Phase 5 rift waves must be in 12..15 range",
             queues.all { it.size in CombatEngine.COSMIC_RIFT_MIN_WAVES..CombatEngine.COSMIC_RIFT_MAX_WAVES }
         )
         assertTrue(
@@ -1942,8 +1962,12 @@ class CombatEngineTest {
         val engine = CombatEngine(onSoundEvent = { soundEvents.add(it) })
         enterPhase5(engine)
         assertTrue("Phase 5 entry must begin in slow motion", engine.getSnapshot().timeScale < 0.5f)
-        // Finish the Phase 5 slow-mo intro cleanly
+        // Finish the Phase 5 slow-mo intro cleanly & verify zoomed-out camera framing ceiling portals!
         advance(engine, 1.65f)
+        assertTrue(
+            "Phase 5 camera must zoom out (<= 0.56) so overhead ceiling portals are clearly visible (got ${engine.getSnapshot().camera.zoom})",
+            engine.getSnapshot().camera.zoom <= CombatEngine.COSMIC_RIFT_ZOOM + 0.06f
+        )
         val q = engine.getSnapshot().cosmic.riftQueue
         var sawEnterDropFromCeiling = false
         var sawClosedPortalDuringAttack = false
@@ -2148,6 +2172,68 @@ class CombatEngineTest {
         advance(engine, CombatEngine.BOSS_INTRO_SKIP_MIN_ELAPSED_SEC + 0.05f)
         engine.skipBossIntro()
         assertEquals(ScreenMode.PLAYING, engine.getSnapshot().screenMode)
+    }
+
+    @Test
+    fun `hard mode boosts boss HP, extends combos and attack durations, shortens waits, and keeps boss damage unchanged`() {
+        val dmgMethod = CombatEngine::class.java.getDeclaredMethod("applyDamageToBoss", Int::class.javaPrimitiveType, Boolean::class.javaPrimitiveType).apply { isAccessible = true }
+
+        // 1. Normal vs Hard Mode Boss HP (+40% more HP) and shorter initial attack cooldown
+        val normalEngine = CombatEngine()
+        normalEngine.startBattleForBoss(BossType.COSMIC_ENTITY)
+        val normalCosmic = normalEngine.getSnapshot()
+
+        val hardEngine = CombatEngine()
+        hardEngine.setHardMode(true)
+        hardEngine.startBattleForBoss(BossType.COSMIC_ENTITY)
+        val hardCosmic = hardEngine.getSnapshot()
+
+        assertTrue("Hard mode flag must be active in snapshot", hardCosmic.hardMode)
+        assertEquals(
+            "Hard mode must boost boss HP by +40%",
+            (normalCosmic.boss.maxHp * CombatEngine.HARD_MODE_BOSS_HP_MULT).toInt(),
+            hardCosmic.boss.maxHp
+        )
+        assertTrue(
+            "Hard mode bosses must wait less before attacking",
+            hardCosmic.boss.attackCooldown < normalCosmic.boss.attackCooldown
+        )
+
+        // 2. Extended sword combos (+2 hits: Cosmic 10 -> 12 hits) with IDENTICAL per-hit damage (no damage increase!)
+        var hardComboHits: List<com.example.game.model.SwordHitSpec>? = null
+        for (f in 0 until 240) {
+            val s = hardEngine.getSnapshot()
+            if (s.boss.action == BossAction.SWORD_COMBO) {
+                hardComboHits = s.boss.activePattern?.hits
+                break
+            }
+            hardEngine.tick(1f / 60f)
+        }
+        assertNotNull("Hard mode Cosmic Entity must start sword combo", hardComboHits)
+        assertEquals("Hard mode Cosmic sword combo must extend from 10 to 12 hits", 12, hardComboHits!!.size)
+        assertTrue("Hard mode must NOT increase sword hit damage (remains 10)", hardComboHits.all { it.damage == 10 })
+
+        // 3. Hard mode Phase 4 Starfall lasts longer (32s) and Phase 5 Rift has more waves (16..20)
+        dmgMethod.invoke(hardEngine, 800, true) // Phase 2
+        dmgMethod.invoke(hardEngine, 800, true) // Phase 3
+        dmgMethod.invoke(hardEngine, 800, true) // Phase 4
+        val hardP4 = hardEngine.getSnapshot()
+        assertEquals(CombatEngine.HARD_MODE_STARFALL_DURATION_SEC, hardP4.cosmic.starfallDuration, 0.01f)
+
+        dmgMethod.invoke(hardEngine, 800, true) // Phase 5
+        val hardP5 = hardEngine.getSnapshot()
+        assertTrue(
+            "Hard mode Phase 5 rift waves must be extended (16..20, got ${hardP5.cosmic.riftQueue.size})",
+            hardP5.cosmic.riftQueue.size in CombatEngine.HARD_MODE_RIFT_MIN_WAVES..CombatEngine.HARD_MODE_RIFT_MAX_WAVES
+        )
+
+        // 4. Hard mode Boss 1 Frenzy extends to 125 hits
+        val hardKaran = CombatEngine()
+        hardKaran.setHardMode(true)
+        hardKaran.startBattleForBoss(BossType.CRIMSON_RONIN)
+        dmgMethod.invoke(hardKaran, 1100, true) // Phase 2
+        dmgMethod.invoke(hardKaran, 950, true) // Phase 3 Frenzy
+        assertEquals(CombatEngine.HARD_MODE_FRENZY_TOTAL_HITS, hardKaran.getSnapshot().boss.frenzyTotalHits)
     }
 }
 
