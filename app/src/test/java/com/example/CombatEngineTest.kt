@@ -1301,5 +1301,36 @@ class CombatEngineTest {
         }
         assertTrue("Timely parries against rapid enemy attacks must set cooldown yet bypass it cleanly on next timely strike", verifiedBypassParry)
     }
+
+    @Test
+    fun `boss 1 frenzy 99 deals damage even when player spams left and right dodges`() {
+        val engine = CombatEngine()
+        engine.startBattleForBoss(BossType.CRIMSON_RONIN)
+        // Put Boss 1 directly into Phase 3 FRENZY_99
+        val snapField = CombatEngine::class.java.getDeclaredField("state").apply { isAccessible = true }
+        val s0 = engine.getSnapshot()
+        snapField.set(engine, s0.copy(boss = s0.boss.copy(phase = 2, hp = 300)))
+        val dmgMethod = CombatEngine::class.java.getDeclaredMethod("applyDamageToBoss", Int::class.javaPrimitiveType, Boolean::class.javaPrimitiveType).apply { isAccessible = true }
+        dmgMethod.invoke(engine, 50, true)
+        assertEquals(BossAction.FRENZY_99, engine.getSnapshot().boss.action)
+
+        // Advance past intro and spam left/right dodges nonstop without parrying
+        advance(engine, CombatEngine.FRENZY_99_INTRO_SEC + 0.05f)
+        val hpStart = engine.getSnapshot().player.hp
+        var dir = 1f
+        for (frame in 0 until 240) {
+            if (frame % 10 == 0) {
+                engine.onDodgeSwipe(dir)
+                dir = -dir
+            }
+            engine.tick(1f / 60f)
+            if (engine.getSnapshot().screenMode == ScreenMode.DEFEAT) break
+        }
+        val finalSnap = engine.getSnapshot()
+        assertTrue(
+            "Spamming left/right dodges during Boss 1 99-hit frenzy must still take full damage (start=$hpStart, end=${finalSnap.player.hp})",
+            finalSnap.player.hp <= hpStart - 40 || finalSnap.screenMode == ScreenMode.DEFEAT
+        )
+    }
 }
 

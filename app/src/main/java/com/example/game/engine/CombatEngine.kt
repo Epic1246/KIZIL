@@ -2799,7 +2799,7 @@ class CombatEngine(
         val b = state.boss
         val p = state.player
         val dir = if (p.x >= b.x) 1f else -1f
-        val nextX = magnetBossToIdealDistance(b.x, p.x, dt, rate = 9.5f)
+        val nextX = magnetBossToIdealDistance(b.x, p.x, dt, rate = 15.0f)
 
         // Dramatic terrifying intro before hit 1 begins
         if (b.frenzyIntroActive) {
@@ -2912,9 +2912,8 @@ class CombatEngine(
 
     private fun evaluateFrenzyImpact(bossX: Float, bossFacing: Float, hitIndex: Int) {
         val p = state.player
-        val dist = abs(p.x - bossX)
-        if (dist > BOSS_SWORD_REACH + 20f || p.y > 125f) return
-        if (p.iFramesTimer > 0f) return
+        if (p.action == PlayerAction.DEAD || p.action == PlayerAction.SLOWMO_COUNTER) return
+        // Boss 1's 99-hit frenzy MUST be parried — spamming left/right dodges (or dodge i-frames) NEVER avoids damage!
 
         val contactX = (bossX + p.x) * 0.5f
         val contactY = 118f + ((hitIndex % 3) - 1) * 14f
