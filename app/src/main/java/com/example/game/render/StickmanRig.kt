@@ -1320,7 +1320,7 @@ object StickmanRig {
                 )
             }
 
-            BossAction.COSMIC_MAZE_ACTIVE, BossAction.COSMIC_RIFT_GAUNTLET -> {
+            BossAction.COSMIC_STARFALL_HELL, BossAction.COSMIC_RIFT_GAUNTLET -> {
                 // Ominous floating Alien X meditation/channeling pose controlling the maze or dimensional rifts!
                 val hover = sin(worldTime * 3.6f) * 4f
                 idle.copy(

@@ -1,6 +1,7 @@
 package com.example.ui
 
 import android.app.Application
+import android.content.Context
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
@@ -13,6 +14,7 @@ import com.example.game.model.BossType
 import com.example.game.model.CombatSnapshot
 import com.example.game.model.CombatStats
 import com.example.game.model.ScreenMode
+import com.example.game.model.TutorialStep
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -68,10 +70,17 @@ data class CombatHudState(
     val mindHitsRequired: Int,
     val angelInvisible: Boolean,
     val angelCloudArenaActive: Boolean,
-    val cosmicMazeActive: Boolean,
+    val cosmicStarfallActive: Boolean,
     val cosmicRiftActive: Boolean,
     val cosmicRiftWaveIndex: Int,
     val cosmicRiftWaveTotal: Int,
+    val unlockedBossCount: Int,
+    val tutorialCompleted: Boolean,
+    val tutorialStep: TutorialStep,
+    val tutorialProgress: Int,
+    val tutorialTarget: Int,
+    val tutorialFeedbackText: String,
+    val tutorialFeedbackIsError: Boolean,
     val resultStats: CombatStats?
 ) {
     val controlHintAlpha: Float get() = controlHintStep / 20f
@@ -83,6 +92,7 @@ data class CombatHudState(
             val m = s.mindReader
             val a = s.angel
             val c = s.cosmic
+            val tut = s.tutorial
             val isPlaying = s.screenMode == ScreenMode.PLAYING
             val isResult = s.screenMode == ScreenMode.VICTORY || s.screenMode == ScreenMode.DEFEAT
             val urgency = when {
@@ -127,7 +137,7 @@ data class CombatHudState(
                 frenzyBossOnRight = b.x >= p.x,
                 showComboBadge = false,
                 showStaggerBadge = false,
-                hasCallouts = s.screenMode != ScreenMode.TITLE && s.callouts.isNotEmpty(),
+                hasCallouts = isPlaying && s.callouts.isNotEmpty(),
                 mindControlActive = isPlaying && s.bossType == BossType.MIND_READER && m.mindControlActive,
                 mindControlHitsCompleted = m.mindControlHitsCompleted,
                 mindAttackLagPct = atkPct,
@@ -136,10 +146,17 @@ data class CombatHudState(
                 mindHitsRequired = m.hitsRequiredForReplay,
                 angelInvisible = isPlaying && s.bossType == BossType.CELESTIAL_ANGEL && a.invisible,
                 angelCloudArenaActive = isPlaying && s.bossType == BossType.CELESTIAL_ANGEL && a.cloudArenaActive,
-                cosmicMazeActive = isPlaying && s.bossType == BossType.COSMIC_ENTITY && c.mazeActive,
+                cosmicStarfallActive = isPlaying && s.bossType == BossType.COSMIC_ENTITY && c.starfallActive,
                 cosmicRiftActive = isPlaying && s.bossType == BossType.COSMIC_ENTITY && c.riftActive,
                 cosmicRiftWaveIndex = c.riftWaveIndex,
                 cosmicRiftWaveTotal = c.riftQueue.size,
+                unlockedBossCount = s.unlockedBossCount,
+                tutorialCompleted = s.tutorialCompleted,
+                tutorialStep = tut.step,
+                tutorialProgress = tut.stepProgress,
+                tutorialTarget = tut.stepTarget,
+                tutorialFeedbackText = tut.feedbackText,
+                tutorialFeedbackIsError = tut.feedbackIsError,
                 resultStats = if (isResult) s.stats else null
             )
         }
@@ -148,10 +165,30 @@ data class CombatHudState(
 
 class CombatViewModel(application: Application) : AndroidViewModel(application) {
 
+    companion object {
+        private const val PREFS_NAME = "kizil_kilic_progress"
+        private const val KEY_UNLOCKED_BOSS_COUNT = "unlocked_boss_count"
+        private const val KEY_TUTORIAL_COMPLETED = "tutorial_completed"
+    }
+
+    private val prefs = application.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private var persistedUnlockedCount: Int = prefs.getInt(KEY_UNLOCKED_BOSS_COUNT, 1).coerceIn(1, BossType.entries.size)
+    private var persistedTutorialDone: Boolean = prefs.getBoolean(KEY_TUTORIAL_COMPLETED, false)
+
     private val soundEngine = CombatSoundEngine(application.applicationContext)
     private val engine = CombatEngine(
-        onSoundEvent = { event -> soundEngine.play(event) }
-    )
+        onSoundEvent = { event -> soundEngine.play(event) },
+        enforceProgressionLock = true
+    ).apply {
+        configureProgression(
+            unlockedCount = persistedUnlockedCount,
+            tutorialDone = persistedTutorialDone
+        )
+        // First-time players immediately start with the fast aesthetic practice tutorial on the cream menu backdrop!
+        if (!persistedTutorialDone) {
+            startTutorial()
+        }
+    }
 
     private val initialSnapshot = engine.getSnapshot()
 
@@ -167,8 +204,20 @@ class CombatViewModel(application: Application) : AndroidViewModel(application) 
     private val _snapshot = MutableStateFlow(initialSnapshot)
     val snapshot: StateFlow<CombatSnapshot> = _snapshot.asStateFlow()
 
+    private fun persistProgressionIfNeeded(next: CombatSnapshot) {
+        if (next.unlockedBossCount != persistedUnlockedCount || next.tutorialCompleted != persistedTutorialDone) {
+            persistedUnlockedCount = next.unlockedBossCount
+            persistedTutorialDone = next.tutorialCompleted
+            prefs.edit()
+                .putInt(KEY_UNLOCKED_BOSS_COUNT, persistedUnlockedCount)
+                .putBoolean(KEY_TUTORIAL_COMPLETED, persistedTutorialDone)
+                .apply()
+        }
+    }
+
     private fun publish() {
         val next = engine.getSnapshot()
+        persistProgressionIfNeeded(next)
         _snapshotState.value = next
         _snapshot.value = next
         val nextHud = CombatHudState.from(next)
@@ -193,12 +242,27 @@ class CombatViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun startBattle() {
-        engine.startNewBattle()
+        engine.startNewBattle(showBossIntro = true)
         publish()
     }
 
     fun startBattleForBoss(bossType: BossType) {
-        engine.startBattleForBoss(bossType)
+        engine.startBattleForBoss(bossType, showBossIntro = true)
+        publish()
+    }
+
+    fun skipBossIntro() {
+        engine.skipBossIntro()
+        publish()
+    }
+
+    fun startTutorial() {
+        engine.startTutorial()
+        publish()
+    }
+
+    fun skipTutorial() {
+        engine.skipTutorial()
         publish()
     }
 

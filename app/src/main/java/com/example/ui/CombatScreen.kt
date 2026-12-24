@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -58,6 +59,7 @@ import com.example.game.model.BossType
 import com.example.game.model.CombatSnapshot
 import com.example.game.model.CombatStats
 import com.example.game.model.ScreenMode
+import com.example.game.model.TutorialStep
 import com.example.game.render.AnimeSpriteBank
 import com.example.game.render.ArenaRenderer.renderArena
 import com.example.ui.theme.*
@@ -113,6 +115,8 @@ fun CombatScreen(
         when (hud.screenMode) {
             ScreenMode.PLAYING -> viewModel.togglePause()
             ScreenMode.PAUSED -> viewModel.togglePause()
+            ScreenMode.TUTORIAL -> viewModel.skipTutorial()
+            ScreenMode.BOSS_INTRO -> viewModel.skipBossIntro()
             ScreenMode.VICTORY, ScreenMode.DEFEAT -> viewModel.returnToTitle()
             ScreenMode.TITLE -> Unit
         }
@@ -132,7 +136,7 @@ fun CombatScreen(
                 .fillMaxSize()
                 .testTag("combat_arena_canvas")
                 .combatControls(
-                    enabled = hud.screenMode == ScreenMode.PLAYING,
+                    enabled = hud.screenMode == ScreenMode.PLAYING || hud.screenMode == ScreenMode.TUTORIAL,
                     onLeftParryTap = { comp -> viewModel.onParryTap(comp) },
                     onRightAttackTap = { viewModel.onAttackTap() },
                     onSwipeUp = { viewModel.onJumpSwipe(hold = true) },
@@ -154,8 +158,8 @@ fun CombatScreen(
             FloatingCalloutsLayer(snapshotState = snapshotState, containerSize = containerSize)
         }
 
-        // 3. In-Combat Cinematic HUD (recomposes ONLY on HP/phase/counter changes!)
-        if (hud.screenMode != ScreenMode.TITLE) {
+        // 3. In-Combat Cinematic HUD (visible ONLY in live combat / pause, never during title, tutorial, or cream boss intro)
+        if (hud.screenMode == ScreenMode.PLAYING || hud.screenMode == ScreenMode.PAUSED) {
             CombatHudOverlay(
                 hud = hud,
                 snapshotState = snapshotState,
@@ -163,21 +167,38 @@ fun CombatScreen(
             )
         }
 
-        // 4. Dynamic Phase Transition Banner (Phase II / Phase III)
+        // 3b. Fast Aesthetic Interactive Tutorial Overlay (rendered directly over the warm-cream menu canvas!)
+        AnimatedVisibility(
+            visible = hud.screenMode == ScreenMode.TUTORIAL,
+            enter = fadeIn(),
+            exit = fadeOut()
+        ) {
+            TutorialOverlay(
+                step = hud.tutorialStep,
+                progress = hud.tutorialProgress,
+                target = hud.tutorialTarget,
+                feedbackText = hud.tutorialFeedbackText,
+                feedbackIsError = hud.tutorialFeedbackIsError,
+                onSkip = { viewModel.skipTutorial() }
+            )
+        }
+
+        // 4. Dynamic Phase Transition Banner (positioned high at TopCenter, menu-consistent cream/sumi style, zero info subtitle)
         AnimatedVisibility(
             visible = hud.phaseBannerVisible,
             enter = fadeIn(),
             exit = fadeOut(),
-            modifier = Modifier.align(Alignment.Center)
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(top = 48.dp)
         ) {
             PhaseTransitionBanner(
-                title = hud.phaseBannerTitle.ifBlank { stringResource(R.string.boss_1_phase2_banner) },
-                subtitle = hud.phaseBannerSubtitle.ifBlank { "KILIÇLAR HIZLANDI — DÖRTLÜ FIRTINA AÇILDI" },
-                bossType = hud.bossType
+                title = hud.phaseBannerTitle.ifBlank { stringResource(R.string.boss_1_phase2_banner) }
             )
         }
 
-        // 5. Title Overlay (Minimalist Cream Top-Left Vertical List — zero 60Hz recompositions!)
+        // 5. Title Overlay (Minimalist Cream Top-Left Vertical List with sequential Boss Locking)
         AnimatedVisibility(
             visible = hud.screenMode == ScreenMode.TITLE,
             enter = fadeIn(),
@@ -185,10 +206,24 @@ fun CombatScreen(
         ) {
             TitleScreenOverlay(
                 selectedBoss = hud.bossType,
-                soundEnabled = hud.soundEnabled,
+                unlockedBossCount = hud.unlockedBossCount,
                 onSelectBoss = { viewModel.selectBoss(it) },
                 onStartBattle = { viewModel.startBattle() },
-                onToggleSound = { viewModel.toggleSound() }
+                onStartTutorial = { viewModel.startTutorial() }
+            )
+        }
+
+        // 5b. Warm-Cream Pre-Boss Intro Curtain ("1 / 5" .. "5 / 5") before every boss duel!
+        AnimatedVisibility(
+            visible = hud.screenMode == ScreenMode.BOSS_INTRO,
+            enter = fadeIn(),
+            exit = fadeOut()
+        ) {
+            BossIntroCreamOverlay(
+                bossType = hud.bossType,
+                bossTitle = hud.bossTitle,
+                bossName = hud.bossName,
+                onTapToSkip = { viewModel.skipBossIntro() }
             )
         }
 
@@ -653,42 +688,51 @@ private fun ControlChip(
 
 @Composable
 private fun PhaseTransitionBanner(
-    title: String,
-    subtitle: String,
-    bossType: BossType
+    title: String
 ) {
+    val paperCream = Color(0xFFF7F4EC)
+    val sumiBlack = Color(0xFF161514)
+    val hairline = sumiBlack.copy(alpha = 0.28f)
+
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
             .background(
                 Brush.horizontalGradient(
-                    listOf(Color.Transparent, DuskDeepVoid.copy(alpha = 0.88f), Color.Transparent)
+                    listOf(
+                        Color.Transparent,
+                        paperCream.copy(alpha = 0.90f),
+                        paperCream.copy(alpha = 0.94f),
+                        paperCream.copy(alpha = 0.90f),
+                        Color.Transparent
+                    )
                 )
             )
-            .padding(horizontal = 48.dp, vertical = 14.dp)
+            .padding(horizontal = 46.dp, vertical = 9.dp)
     ) {
+        Box(
+            modifier = Modifier
+                .width(76.dp)
+                .height(0.8.dp)
+                .background(hairline)
+        )
+        Spacer(modifier = Modifier.height(6.dp))
         Text(
             text = title,
-            style = MaterialTheme.typography.headlineSmall.copy(letterSpacing = 4.sp),
-            color = when (bossType) {
-                BossType.WHITE_KUNOICHI -> Color(0xFFFFF2F5)
-                BossType.MIND_READER -> Color(0xFFE7C6FF)
-                BossType.CELESTIAL_ANGEL -> Color(0xFFFFFBE8)
-                BossType.COSMIC_ENTITY -> Color(0xFFE2FAFF)
-                BossType.CRIMSON_RONIN -> BossPhase2Flame
-            }
+            style = MaterialTheme.typography.titleMedium.copy(
+                fontFamily = MarcellusFontFamily,
+                fontSize = 18.sp,
+                letterSpacing = 5.2.sp,
+                fontWeight = FontWeight.Normal
+            ),
+            color = sumiBlack
         )
-        Spacer(modifier = Modifier.height(2.dp))
-        Text(
-            text = subtitle,
-            style = MaterialTheme.typography.labelSmall,
-            color = when (bossType) {
-                BossType.WHITE_KUNOICHI -> Color(0xFFFF6680)
-                BossType.MIND_READER -> Color(0xFFE02B8A)
-                BossType.CELESTIAL_ANGEL -> Color(0xFFF5C842)
-                BossType.COSMIC_ENTITY -> Color(0xFF8BEFFF)
-                BossType.CRIMSON_RONIN -> SunsetPaleGold
-            }
+        Spacer(modifier = Modifier.height(6.dp))
+        Box(
+            modifier = Modifier
+                .width(76.dp)
+                .height(0.8.dp)
+                .background(hairline)
         )
     }
 }
@@ -786,12 +830,7 @@ private fun Frenzy99TerrorOverlay(
     }
     val secondaryTag = if (hud.frenzyIntroActive) "VURUŞ" else "/ ${hud.frenzyTotalHits}"
 
-    val urgencyText = when (hud.frenzyUrgencyTier) {
-        0 -> "HAZIRLAN!!"
-        3 -> "DURMA!! SPAMLA!!"
-        2 -> "HIZLANIYOR!"
-        else -> "RİTMİ YAKALA..."
-    }
+    val urgencyText = "PES ETME"
 
     val panelColors = if (isRightSide) {
         listOf(
@@ -955,34 +994,23 @@ private fun Frenzy99TerrorOverlay(
 }
 
 @Composable
-private fun MinimalLuminousHairline(
-    accent: Color = SunsetGold,
+private fun MinimalCreamHairline(
+    inkColor: Color = Color(0xFF161514).copy(alpha = 0.20f),
     modifier: Modifier = Modifier
 ) {
     Box(
         modifier = modifier
-            .height(1.dp)
-            .background(
-                Brush.horizontalGradient(
-                    listOf(
-                        Color.Transparent,
-                        accent.copy(alpha = 0.85f),
-                        Color(0xFFFFF6DE),
-                        accent.copy(alpha = 0.85f),
-                        Color.Transparent
-                    )
-                )
-            )
+            .height(0.8.dp)
+            .background(inkColor)
     )
 }
 
 @Composable
-private fun MinimalMenuTextAction(
+private fun MinimalCreamCenteredAction(
     text: String,
     onClick: () -> Unit,
+    inkColor: Color,
     modifier: Modifier = Modifier,
-    color: Color = Color(0xFFFFF8EA),
-    glowColor: Color = SunsetGold,
     primary: Boolean = false
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -990,26 +1018,26 @@ private fun MinimalMenuTextAction(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-            .padding(horizontal = 24.dp, vertical = 10.dp)
+            .padding(horizontal = 20.dp, vertical = 8.dp)
     ) {
         Text(
             text = text,
-            style = (if (primary) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium).copy(
-                fontFamily = CinzelFontFamily,
-                fontSize = if (primary) 20.sp else 14.5.sp,
-                fontWeight = if (primary) FontWeight.Bold else FontWeight.SemiBold,
-                letterSpacing = if (primary) 5.sp else 3.2.sp,
-                shadow = Shadow(
-                    color = glowColor.copy(alpha = if (primary) 0.90f else 0.55f),
-                    offset = Offset(0f, 0f),
-                    blurRadius = if (primary) 22f else 12f
-                )
+            style = MaterialTheme.typography.bodyMedium.copy(
+                fontFamily = MarcellusFontFamily,
+                fontSize = if (primary) 16.5.sp else 13.sp,
+                letterSpacing = if (primary) 4.4.sp else 3.0.sp,
+                fontWeight = FontWeight.Normal
             ),
-            color = color
+            color = inkColor
         )
         if (primary) {
-            Spacer(modifier = Modifier.height(6.dp))
-            MinimalLuminousHairline(accent = glowColor, modifier = Modifier.width(156.dp))
+            Spacer(modifier = Modifier.height(4.dp))
+            Box(
+                modifier = Modifier
+                    .width(96.dp)
+                    .height(0.9.dp)
+                    .background(inkColor.copy(alpha = 0.56f))
+            )
         }
     }
 }
@@ -1017,10 +1045,10 @@ private fun MinimalMenuTextAction(
 @Composable
 private fun TitleScreenOverlay(
     selectedBoss: BossType,
-    soundEnabled: Boolean,
+    unlockedBossCount: Int,
     onSelectBoss: (BossType) -> Unit,
     onStartBattle: () -> Unit,
-    onToggleSound: () -> Unit
+    onStartTutorial: () -> Unit
 ) {
     val paperCream = Color(0xFFF7F4EC)
     val paperCreamEdge = Color(0xFFF1ECE0)
@@ -1088,20 +1116,16 @@ private fun TitleScreenOverlay(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                Box(
-                    modifier = Modifier
-                        .width(40.dp)
-                        .height(0.8.dp)
-                        .background(hairlineInk)
-                )
+                MinimalCreamHairline(inkColor = hairlineInk, modifier = Modifier.width(40.dp))
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // Boss list stacked vertically from top-left
+                // Boss list stacked vertically from top-left (sequentially unlocked!)
                 MinimalCreamBossItem(
                     numeral = "I",
                     name = "KARAN",
                     selected = selectedBoss == BossType.CRIMSON_RONIN,
+                    unlocked = BossType.CRIMSON_RONIN.orderNumber <= unlockedBossCount,
                     inkColor = sumiBlack,
                     mutedColor = mutedInk,
                     onClick = { onSelectBoss(BossType.CRIMSON_RONIN) },
@@ -1111,6 +1135,7 @@ private fun TitleScreenOverlay(
                     numeral = "II",
                     name = "YUKİNA",
                     selected = selectedBoss == BossType.WHITE_KUNOICHI,
+                    unlocked = BossType.WHITE_KUNOICHI.orderNumber <= unlockedBossCount,
                     inkColor = sumiBlack,
                     mutedColor = mutedInk,
                     onClick = { onSelectBoss(BossType.WHITE_KUNOICHI) },
@@ -1120,6 +1145,7 @@ private fun TitleScreenOverlay(
                     numeral = "III",
                     name = "ZİHİN OKUYAN",
                     selected = selectedBoss == BossType.MIND_READER,
+                    unlocked = BossType.MIND_READER.orderNumber <= unlockedBossCount,
                     inkColor = sumiBlack,
                     mutedColor = mutedInk,
                     onClick = { onSelectBoss(BossType.MIND_READER) },
@@ -1129,6 +1155,7 @@ private fun TitleScreenOverlay(
                     numeral = "IV",
                     name = "GÖK MELEĞİ",
                     selected = selectedBoss == BossType.CELESTIAL_ANGEL,
+                    unlocked = BossType.CELESTIAL_ANGEL.orderNumber <= unlockedBossCount,
                     inkColor = sumiBlack,
                     mutedColor = mutedInk,
                     onClick = { onSelectBoss(BossType.CELESTIAL_ANGEL) },
@@ -1138,40 +1165,26 @@ private fun TitleScreenOverlay(
                     numeral = "V",
                     name = "KOZMİK VARLIK",
                     selected = selectedBoss == BossType.COSMIC_ENTITY,
+                    unlocked = BossType.COSMIC_ENTITY.orderNumber <= unlockedBossCount,
                     inkColor = sumiBlack,
                     mutedColor = mutedInk,
                     onClick = { onSelectBoss(BossType.COSMIC_ENTITY) },
                     modifier = Modifier.testTag("select_boss_5")
                 )
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
-                Box(
-                    modifier = Modifier
-                        .width(40.dp)
-                        .height(0.8.dp)
-                        .background(hairlineInk)
-                )
+                MinimalCreamHairline(inkColor = hairlineInk, modifier = Modifier.width(40.dp))
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(26.dp))
 
-                // Primary start action and sound toggle in the same top-left vertical list
+                // Primary start action shifted comfortably lower (sound toggle removed)
                 MinimalCreamListAction(
                     text = stringResource(R.string.btn_start_battle),
                     inkColor = sumiBlack,
                     primary = true,
                     onClick = onStartBattle,
                     modifier = Modifier.testTag("start_battle_button")
-                )
-
-                Spacer(modifier = Modifier.height(4.dp))
-
-                MinimalCreamListAction(
-                    text = if (soundEnabled) "SES  ·  AÇIK" else "SES  ·  KAPALI",
-                    inkColor = mutedInk,
-                    primary = false,
-                    onClick = onToggleSound,
-                    modifier = Modifier.testTag("title_sound_button")
                 )
             }
 
@@ -1187,6 +1200,17 @@ private fun TitleScreenOverlay(
                 color = mutedInk.copy(alpha = 0.85f),
                 modifier = Modifier.align(Alignment.BottomStart)
             )
+
+            // Quiet bottom-right replay tutorial link
+            MinimalCreamListAction(
+                text = "EĞİTİM",
+                inkColor = mutedInk,
+                primary = false,
+                onClick = onStartTutorial,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .testTag("title_tutorial_button")
+            )
         }
     }
 }
@@ -1196,6 +1220,7 @@ private fun MinimalCreamBossItem(
     numeral: String,
     name: String,
     selected: Boolean,
+    unlocked: Boolean,
     inkColor: Color,
     mutedColor: Color,
     onClick: () -> Unit,
@@ -1205,19 +1230,32 @@ private fun MinimalCreamBossItem(
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .then(
+                if (unlocked) {
+                    Modifier.clickable(interactionSource = interaction, indication = null, onClick = onClick)
+                } else {
+                    Modifier
+                }
+            )
             .padding(vertical = 4.5.dp, horizontal = 2.dp)
     ) {
         Box(
             modifier = Modifier.width(18.dp),
             contentAlignment = Alignment.CenterStart
         ) {
-            if (selected) {
+            if (selected && unlocked) {
                 Box(
                     modifier = Modifier
                         .width(11.dp)
                         .height(1.dp)
                         .background(inkColor)
+                )
+            } else if (!unlocked) {
+                Icon(
+                    imageVector = Icons.Filled.Lock,
+                    contentDescription = null,
+                    tint = mutedColor.copy(alpha = 0.42f),
+                    modifier = Modifier.size(11.dp)
                 )
             }
         }
@@ -1229,7 +1267,11 @@ private fun MinimalCreamBossItem(
                 letterSpacing = 1.4.sp,
                 fontWeight = FontWeight.Normal
             ),
-            color = if (selected) inkColor else mutedColor.copy(alpha = 0.72f),
+            color = when {
+                !unlocked -> mutedColor.copy(alpha = 0.34f)
+                selected -> inkColor
+                else -> mutedColor.copy(alpha = 0.72f)
+            },
             modifier = Modifier.width(28.dp)
         )
         Text(
@@ -1240,7 +1282,11 @@ private fun MinimalCreamBossItem(
                 letterSpacing = 3.4.sp,
                 fontWeight = FontWeight.Normal
             ),
-            color = if (selected) inkColor else mutedColor.copy(alpha = 0.78f)
+            color = when {
+                !unlocked -> mutedColor.copy(alpha = 0.34f)
+                selected -> inkColor
+                else -> mutedColor.copy(alpha = 0.78f)
+            }
         )
     }
 }
@@ -1283,25 +1329,311 @@ private fun MinimalCreamListAction(
 }
 
 @Composable
+private fun TutorialOverlay(
+    step: TutorialStep,
+    progress: Int,
+    target: Int,
+    feedbackText: String,
+    feedbackIsError: Boolean,
+    onSkip: () -> Unit
+) {
+    val sumiBlack = Color(0xFF161514)
+    val mutedInk = Color(0xFF7D7870)
+    val crimsonInk = Color(0xFF8B1726)
+    val sageInk = Color(0xFF277A52)
+    val hairlineInk = sumiBlack.copy(alpha = 0.22f)
+
+    val stepOrdinal = when (step) {
+        TutorialStep.PARRY_TIMING -> "I  /  V"
+        TutorialStep.ATTACK -> "II  /  V"
+        TutorialStep.JUMP_SHOCKWAVE -> "III  /  V"
+        TutorialStep.CROUCH_BEAM -> "IV  /  V"
+        TutorialStep.DODGE_SWIPE -> "V  /  V"
+        TutorialStep.COMPLETE -> "TAMAMLANDI"
+    }
+    val stepTitle = when (step) {
+        TutorialStep.PARRY_TIMING -> "BLOK ZAMANLAMASI"
+        TutorialStep.ATTACK -> "SALDIRI"
+        TutorialStep.JUMP_SHOCKWAVE -> "ZIPLAMA"
+        TutorialStep.CROUCH_BEAM -> "EĞİLME"
+        TutorialStep.DODGE_SWIPE -> "KAÇINMA"
+        TutorialStep.COMPLETE -> "HAZIRSIN"
+    }
+    val mainGuide = when (step) {
+        TutorialStep.PARRY_TIMING -> "KILIÇ TAM DEĞDİĞİNDE SOLA DOKUN"
+        TutorialStep.ATTACK -> "SAĞ TARAFA DOKUNARAK SALDIR"
+        TutorialStep.JUMP_SHOCKWAVE -> "DALGA GELİRKEN YUKARI KAYDIR"
+        TutorialStep.CROUCH_BEAM -> "IŞIN GEÇERKEN AŞAĞI KAYDIRIP BASILI TUT"
+        TutorialStep.DODGE_SWIPE -> "SOLA VEYA SAĞA KAYDIRARAK KAÇIN"
+        TutorialStep.COMPLETE -> "DÜELLOYA HAZIRSIN"
+    }
+    val emphasisNote = when (step) {
+        TutorialStep.PARRY_TIMING -> "ÖNCEDEN BASMA  ·  TAM TEMAS ANINI BEKLE"
+        TutorialStep.CROUCH_BEAM -> "IŞIN BİTENE KADAR PARMAĞINI BASILI TUT"
+        else -> null
+    }
+
+    // Outer Box stays touch-transparent so every tap/swipe goes straight to live practice Canvas!
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .padding(horizontal = 24.dp, vertical = 14.dp)
+            .testTag("tutorial_overlay")
+    ) {
+        // Quiet emblem watermark echoing the minimalist cream menu
+        Image(
+            painter = painterResource(id = R.drawable.ic_kizil_kilic_minimal_fg),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .padding(end = 18.dp)
+                .size(200.dp)
+                .alpha(0.055f)
+        )
+
+        // Quiet top-right skip button
+        MinimalCreamListAction(
+            text = "ATLA",
+            inkColor = mutedInk,
+            primary = false,
+            onClick = onSkip,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .testTag("tutorial_skip_button")
+        )
+
+        // Top-center aesthetic instruction calligraphy
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = "EĞİTİM  ·  $stepOrdinal",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFamily = MarcellusFontFamily,
+                    fontSize = 10.sp,
+                    letterSpacing = 3.2.sp,
+                    fontWeight = FontWeight.Normal
+                ),
+                color = mutedInk
+            )
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            Text(
+                text = stepTitle,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontFamily = MarcellusFontFamily,
+                    fontSize = 19.sp,
+                    letterSpacing = 5.0.sp,
+                    fontWeight = FontWeight.Normal
+                ),
+                color = sumiBlack
+            )
+
+            Spacer(modifier = Modifier.height(6.dp))
+            MinimalCreamHairline(inkColor = hairlineInk, modifier = Modifier.width(84.dp))
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Text(
+                text = mainGuide,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontFamily = MarcellusFontFamily,
+                    fontSize = 14.sp,
+                    letterSpacing = 2.4.sp,
+                    fontWeight = FontWeight.Normal
+                ),
+                color = sumiBlack,
+                textAlign = TextAlign.Center
+            )
+
+            if (emphasisNote != null) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = emphasisNote,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = MarcellusFontFamily,
+                        fontSize = 11.5.sp,
+                        letterSpacing = 2.6.sp,
+                        fontWeight = FontWeight.Normal
+                    ),
+                    color = crimsonInk,
+                    textAlign = TextAlign.Center
+                )
+            }
+
+            if (step != TutorialStep.COMPLETE && target > 1) {
+                Spacer(modifier = Modifier.height(7.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    for (i in 0 until target) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(if (i < progress) sumiBlack else sumiBlack.copy(alpha = 0.20f))
+                        )
+                    }
+                }
+            }
+
+            if (feedbackText.isNotBlank()) {
+                Spacer(modifier = Modifier.height(7.dp))
+                Text(
+                    text = feedbackText,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = MarcellusFontFamily,
+                        fontSize = 11.sp,
+                        letterSpacing = 2.2.sp,
+                        fontWeight = FontWeight.Normal
+                    ),
+                    color = if (feedbackIsError) crimsonInk else sageInk,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+
+        // Quiet bottom-center whisper bar
+        Text(
+            text = "SOL TARAF: BLOK   ·   SAĞ TARAF: SALDIRI   ·   ↑ ZIPLA   ·   ↓ TUT: EĞİL   ·   ←/→ KAÇIN",
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontFamily = MarcellusFontFamily,
+                fontSize = 10.sp,
+                letterSpacing = 1.6.sp,
+                fontWeight = FontWeight.Normal
+            ),
+            color = mutedInk.copy(alpha = 0.80f),
+            modifier = Modifier.align(Alignment.BottomCenter)
+        )
+    }
+}
+
+@Composable
+private fun BossIntroCreamOverlay(
+    bossType: BossType,
+    bossTitle: String,
+    bossName: String,
+    onTapToSkip: () -> Unit
+) {
+    val paperTop = Color(0xFFFAF8F2)
+    val paperCream = Color(0xFFF7F4EC)
+    val paperEdge = Color(0xFFF1ECE0)
+    val sumiBlack = Color(0xFF161514)
+    val mutedInk = Color(0xFF7D7870)
+    val hairlineInk = sumiBlack.copy(alpha = 0.22f)
+    val order = bossType.orderNumber
+    val total = BossType.entries.size
+    val subtitle = if (order == total) {
+        "$total BOSTAN $order. BOSS  ·  SON BOSS"
+    } else {
+        "$total BOSTAN $order. BOSS"
+    }
+    val interaction = remember { MutableInteractionSource() }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(listOf(paperTop, paperCream, paperEdge)))
+            .clickable(interactionSource = interaction, indication = null, onClick = onTapToSkip)
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .testTag("boss_intro_overlay"),
+        contentAlignment = Alignment.Center
+    ) {
+        Image(
+            painter = painterResource(id = R.drawable.ic_kizil_kilic_minimal_fg),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .padding(end = 36.dp)
+                .size(230.dp)
+                .alpha(0.08f)
+        )
+
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(horizontal = 28.dp)
+        ) {
+            Text(
+                text = "$order  /  $total",
+                style = MaterialTheme.typography.displayMedium.copy(
+                    fontFamily = MarcellusFontFamily,
+                    fontSize = 40.sp,
+                    letterSpacing = 10.sp,
+                    fontWeight = FontWeight.Normal
+                ),
+                color = sumiBlack
+            )
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFamily = MarcellusFontFamily,
+                    fontSize = 11.5.sp,
+                    letterSpacing = 3.8.sp,
+                    fontWeight = FontWeight.Normal
+                ),
+                color = mutedInk
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
+            MinimalCreamHairline(inkColor = hairlineInk, modifier = Modifier.width(108.dp))
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Text(
+                text = "$bossTitle  ·  $bossName",
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontFamily = MarcellusFontFamily,
+                    fontSize = 18.sp,
+                    letterSpacing = 4.8.sp,
+                    fontWeight = FontWeight.Normal
+                ),
+                color = sumiBlack,
+                textAlign = TextAlign.Center
+            )
+        }
+    }
+}
+
+@Composable
 private fun PauseOverlay(
     onResume: () -> Unit,
     onRestart: () -> Unit,
     onMainMenu: () -> Unit
 ) {
+    val paperTop = Color(0xFFFAF8F2).copy(alpha = 0.94f)
+    val paperMid = Color(0xFFF7F4EC).copy(alpha = 0.95f)
+    val paperEdge = Color(0xFFF1ECE0).copy(alpha = 0.96f)
+    val sumiBlack = Color(0xFF161514)
+    val mutedInk = Color(0xFF7D7870)
+    val hairlineInk = sumiBlack.copy(alpha = 0.20f)
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.radialGradient(
-                    listOf(
-                        Color(0xFF3A121D).copy(alpha = 0.72f),
-                        Color(0xFF0A050D).copy(alpha = 0.86f)
-                    )
-                )
-            )
+            .background(Brush.verticalGradient(listOf(paperTop, paperMid, paperEdge)))
             .windowInsetsPadding(WindowInsets.safeDrawing),
         contentAlignment = Alignment.Center
     ) {
+        Image(
+            painter = painterResource(id = R.drawable.ic_kizil_kilic_minimal_fg),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .padding(end = 36.dp)
+                .size(210.dp)
+                .alpha(0.065f)
+        )
+
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -1309,49 +1641,48 @@ private fun PauseOverlay(
             Text(
                 text = stringResource(R.string.status_paused),
                 style = MaterialTheme.typography.headlineMedium.copy(
-                    fontFamily = CinzelFontFamily,
+                    fontFamily = MarcellusFontFamily,
+                    fontSize = 26.sp,
                     letterSpacing = 7.sp,
-                    fontWeight = FontWeight.Bold,
-                    shadow = Shadow(SunsetGold.copy(alpha = 0.65f), Offset(0f, 0f), 20f)
+                    fontWeight = FontWeight.Normal
                 ),
-                color = Color(0xFFFFFAF0)
+                color = sumiBlack
             )
 
-            MinimalLuminousHairline(accent = SunsetGold, modifier = Modifier.width(200.dp))
+            MinimalCreamHairline(inkColor = hairlineInk, modifier = Modifier.width(120.dp))
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-            MinimalMenuTextAction(
+            MinimalCreamCenteredAction(
                 text = stringResource(R.string.btn_resume),
                 onClick = onResume,
-                color = Color(0xFFFFFAF0),
-                glowColor = SunsetGold,
+                inkColor = sumiBlack,
                 primary = true,
                 modifier = Modifier.testTag("resume_button")
             )
 
+            Spacer(modifier = Modifier.height(2.dp))
+
             Row(
-                horizontalArrangement = Arrangement.spacedBy(28.dp),
+                horizontalArrangement = Arrangement.spacedBy(24.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                MinimalMenuTextAction(
+                MinimalCreamCenteredAction(
                     text = stringResource(R.string.btn_restart),
                     onClick = onRestart,
-                    color = SunsetPaleGold.copy(alpha = 0.90f),
-                    glowColor = SunsetGold,
+                    inkColor = mutedInk,
                     modifier = Modifier.testTag("pause_restart_button")
                 )
                 Box(
                     modifier = Modifier
-                        .width(1.dp)
+                        .width(0.8.dp)
                         .height(14.dp)
-                        .background(Color.White.copy(alpha = 0.25f))
+                        .background(hairlineInk)
                 )
-                MinimalMenuTextAction(
+                MinimalCreamCenteredAction(
                     text = stringResource(R.string.btn_main_menu),
                     onClick = onMainMenu,
-                    color = SunsetCreamText.copy(alpha = 0.76f),
-                    glowColor = Color.White,
+                    inkColor = mutedInk,
                     modifier = Modifier.testTag("pause_menu_button")
                 )
             }
@@ -1368,7 +1699,14 @@ private fun DuelResultOverlay(
     onNextBoss: () -> Unit,
     onMainMenu: () -> Unit
 ) {
-    val accent = if (isVictory) SunsetGold else UnblockableRed
+    val paperTop = Color(0xFFFAF8F2)
+    val paperCream = Color(0xFFF7F4EC)
+    val paperEdge = Color(0xFFF1ECE0)
+    val sumiBlack = Color(0xFF161514)
+    val mutedInk = Color(0xFF7D7870)
+    val hankoCrimson = Color(0xFF8B1726)
+    val titleColor = if (isVictory) sumiBlack else hankoCrimson
+    val hairlineInk = (if (isVictory) sumiBlack else hankoCrimson).copy(alpha = 0.22f)
     val seconds = stats.elapsedSec.toInt()
     val formattedTime = "%02d:%02d".format(seconds / 60, seconds % 60)
     val showNextBoss = isVictory && bossType != BossType.COSMIC_ENTITY
@@ -1376,17 +1714,22 @@ private fun DuelResultOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.radialGradient(
-                    listOf(
-                        (if (isVictory) Color(0xFF422214) else Color(0xFF420914)).copy(alpha = 0.76f),
-                        Color(0xFF07030A).copy(alpha = 0.90f)
-                    )
-                )
-            )
+            .background(Brush.verticalGradient(listOf(paperTop, paperCream, paperEdge)))
             .windowInsetsPadding(WindowInsets.safeDrawing),
         contentAlignment = Alignment.Center
     ) {
+        // Quiet minimalist Japanese sumi-ink emblem watermark echoing TitleScreenOverlay
+        Image(
+            painter = painterResource(id = R.drawable.ic_kizil_kilic_minimal_fg),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .padding(end = 36.dp)
+                .size(230.dp)
+                .alpha(0.08f)
+        )
+
         Column(
             modifier = Modifier
                 .widthIn(max = 560.dp)
@@ -1396,18 +1739,17 @@ private fun DuelResultOverlay(
             Text(
                 text = stringResource(if (isVictory) R.string.status_victory else R.string.status_defeat),
                 style = MaterialTheme.typography.displayMedium.copy(
-                    fontFamily = CinzelFontFamily,
-                    fontSize = 40.sp,
+                    fontFamily = MarcellusFontFamily,
+                    fontSize = 36.sp,
                     letterSpacing = 9.sp,
-                    fontWeight = FontWeight.Bold,
-                    shadow = Shadow(accent.copy(alpha = 0.85f), Offset(0f, 0f), 26f)
+                    fontWeight = FontWeight.Normal
                 ),
-                color = if (isVictory) Color(0xFFFFF6DE) else Color(0xFFFFDCE2)
+                color = titleColor
             )
 
-            Spacer(modifier = Modifier.height(6.dp))
-            MinimalLuminousHairline(accent = accent, modifier = Modifier.width(220.dp))
             Spacer(modifier = Modifier.height(8.dp))
+            MinimalCreamHairline(inkColor = hairlineInk, modifier = Modifier.width(128.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
             Text(
                 text = when {
@@ -1419,27 +1761,29 @@ private fun DuelResultOverlay(
                     else -> stringResource(R.string.victory_subtitle)
                 },
                 style = MaterialTheme.typography.bodyMedium.copy(
-                    letterSpacing = 0.6.sp,
-                    shadow = Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 1f), 5f)
+                    fontFamily = MarcellusFontFamily,
+                    fontSize = 13.5.sp,
+                    letterSpacing = 1.4.sp,
+                    fontWeight = FontWeight.Normal
                 ),
-                color = SunsetCreamText.copy(alpha = 0.86f),
+                color = mutedInk,
                 textAlign = TextAlign.Center
             )
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(18.dp))
 
-            // Minimalist borderless stats row floating directly on luminous background
+            // Minimalist borderless stats row styled in warm cream & sumi ink
             Row(
-                horizontalArrangement = Arrangement.spacedBy(26.dp),
+                horizontalArrangement = Arrangement.spacedBy(28.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                MinimalStatItem(stringResource(R.string.stat_duration), formattedTime)
-                MinimalStatItem(stringResource(R.string.stat_parries), stats.perfectParries.toString())
-                MinimalStatItem(stringResource(R.string.stat_counters), stats.slowMoCounters.toString())
-                MinimalStatItem(stringResource(R.string.stat_max_streak), stats.maxParryStreak.toString())
+                MinimalStatItem(stringResource(R.string.stat_duration), formattedTime, sumiBlack, mutedInk)
+                MinimalStatItem(stringResource(R.string.stat_parries), stats.perfectParries.toString(), sumiBlack, mutedInk)
+                MinimalStatItem(stringResource(R.string.stat_counters), stats.slowMoCounters.toString(), sumiBlack, mutedInk)
+                MinimalStatItem(stringResource(R.string.stat_max_streak), stats.maxParryStreak.toString(), sumiBlack, mutedInk)
             }
 
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(20.dp))
 
             if (showNextBoss) {
                 val nextLabelRes = when (bossType) {
@@ -1448,46 +1792,37 @@ private fun DuelResultOverlay(
                     BossType.MIND_READER -> R.string.btn_next_boss_angel
                     else -> R.string.btn_next_boss_cosmic
                 }
-                val nextGlow = when (bossType) {
-                    BossType.CRIMSON_RONIN -> Color(0xFFFF3854)
-                    BossType.WHITE_KUNOICHI -> Color(0xFFB54CFF)
-                    BossType.MIND_READER -> Color(0xFFF5C842)
-                    else -> Color(0xFF8BEFFF)
-                }
-                MinimalMenuTextAction(
+                MinimalCreamCenteredAction(
                     text = stringResource(nextLabelRes),
                     onClick = onNextBoss,
-                    color = Color(0xFFFFF4F6),
-                    glowColor = nextGlow,
+                    inkColor = sumiBlack,
                     primary = true,
                     modifier = Modifier.testTag("next_boss_button")
                 )
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(4.dp))
             }
 
             Row(
-                horizontalArrangement = Arrangement.spacedBy(28.dp),
+                horizontalArrangement = Arrangement.spacedBy(24.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                MinimalMenuTextAction(
+                MinimalCreamCenteredAction(
                     text = stringResource(R.string.btn_rematch),
                     onClick = onRematch,
-                    color = Color(0xFFFFFAF0),
-                    glowColor = accent,
+                    inkColor = if (!showNextBoss) titleColor else mutedInk,
                     primary = !showNextBoss,
                     modifier = Modifier.testTag("rematch_button")
                 )
                 Box(
                     modifier = Modifier
-                        .width(1.dp)
+                        .width(0.8.dp)
                         .height(14.dp)
-                        .background(Color.White.copy(alpha = 0.25f))
+                        .background(sumiBlack.copy(alpha = 0.20f))
                 )
-                MinimalMenuTextAction(
+                MinimalCreamCenteredAction(
                     text = stringResource(R.string.btn_main_menu),
                     onClick = onMainMenu,
-                    color = SunsetCreamText.copy(alpha = 0.78f),
-                    glowColor = Color.White,
+                    inkColor = mutedInk,
                     modifier = Modifier.testTag("result_menu_button")
                 )
             }
@@ -1496,25 +1831,33 @@ private fun DuelResultOverlay(
 }
 
 @Composable
-private fun MinimalStatItem(label: String, value: String) {
+private fun MinimalStatItem(
+    label: String,
+    value: String,
+    inkColor: Color,
+    mutedColor: Color
+) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             text = value,
             style = MaterialTheme.typography.titleLarge.copy(
-                fontFamily = CinzelFontFamily,
+                fontFamily = MarcellusFontFamily,
                 fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
-                shadow = Shadow(SunsetGold.copy(alpha = 0.55f), Offset(0f, 0f), 12f)
+                letterSpacing = 1.6.sp,
+                fontWeight = FontWeight.Normal
             ),
-            color = Color(0xFFFFF6DE)
+            color = inkColor
         )
+        Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = label.uppercase(),
             style = MaterialTheme.typography.labelSmall.copy(
-                fontSize = 9.sp,
-                letterSpacing = 1.6.sp
+                fontFamily = MarcellusFontFamily,
+                fontSize = 9.5.sp,
+                letterSpacing = 1.8.sp,
+                fontWeight = FontWeight.Normal
             ),
-            color = SunsetMutedText.copy(alpha = 0.85f),
+            color = mutedColor,
             textAlign = TextAlign.Center,
             maxLines = 1
         )

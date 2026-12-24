@@ -650,17 +650,18 @@ object CelestialAngelBoss : BossDefinition {
 }
 
 /**
- * Boss 5 (Final Boss): Kozmik Varlık — Astralis (Alien X-inspired Starfield Galactic Entity)
+ * Boss 5 (Final Boss): Kozmik Varlık — Astralis (Original Celestial Sovereign Galactic Alien)
  * - 5 Phases (2500 HP, equal 20% slices: 100%->80%->60%->40%->20%->0%)
- * - Phase 1 (100% -> 80%): 10-hit Giant Galaxy Sword Combos at Angel / Boss 1 Phase 1 speed.
- * - Phase 2 (80% -> 60%): Very fast (0.75 duration multiplier) 10-hit Giant Galaxy Sword Combos.
+ * - Phase 1 (100% -> 80%): 10-hit Colossal Galaxy Sword Combos at Angel / Boss 1 Phase 1 speed.
+ * - Phase 2 (80% -> 60%): Very fast (0.75 duration multiplier) 10-hit Colossal Galaxy Sword Combos.
  * - Phase 3 (60% -> 40%): Grows MASSIVE (3.15x scale, deep camera zoom-out), relentlessly leaps & slams
  *   to crush Hero (ZERO shockwaves), rarely pauses panting on the ground so player can strike!
- * - Phase 4 (40% -> 20%): Even deeper zoom-out — randomly generated solvable crimson-laser-bar maze!
- *   Fixed lethal beam on the left while maze & Hero drift leftward together; 4-way swipes navigate
- *   left->right without touching any red wall (instant defeat on wall or beam contact).
- * - Phase 5 (20% -> 0%): Dimensional Rifts unleash a randomized gauntlet of previous bosses' random
- *   phases and random attacks in random order (shortened whenever a final-phase attack rolls).
+ * - Phase 4 (40% -> 20%): Ultra-far zoom-out (0.30x) long & intense Falling-Star Bullet Hell (24s):
+ *   countless stars, diagonals, waves, radial nova bursts & aimed supernovas rain from the cosmos while
+ *   Hero dodges in 4 cardinal directions in the sky.
+ * - Phase 5 (20% -> 0%): Overhead Ceiling Dimensional Portals (never open on the ground): random bosses'
+ *   random phases and random attacks plummet rapidly from the ceiling rift, execute, and get yanked
+ *   rapidly back up into the ceiling portal (shortened whenever a final-phase attack rolls).
  *   Surviving all waves collapses the rifts and staggers Astralis for 10 seconds!
  */
 object CosmicEntityBoss : BossDefinition {
@@ -746,112 +747,4 @@ object CosmicEntityBoss : BossDefinition {
             weightPhase2 = 2.8f
         )
     )
-}
-
-/**
- * Generates a fresh, guaranteed-solvable randomized 2D crimson laser maze for Cosmic Entity Phase 4.
- * Row 0 = bottom (lowest world Y), Row (rows-1) = top (highest world Y).
- */
-object CosmicMazeGenerator {
-    data class GeneratedMaze(
-        val cols: Int,
-        val rows: Int,
-        val startRow: Int,
-        val exitRow: Int,
-        val cells: List<com.example.game.model.CosmicMazeCell>
-    )
-
-    fun generate(
-        cols: Int = 9,
-        rows: Int = 5,
-        rng: kotlin.random.Random = kotlin.random.Random.Default
-    ): GeneratedMaze {
-        val total = cols * rows
-        val top = BooleanArray(total) { true }
-        val right = BooleanArray(total) { true }
-        val bottom = BooleanArray(total) { true }
-        val left = BooleanArray(total) { true }
-        val visited = BooleanArray(total) { false }
-
-        fun idx(c: Int, r: Int) = r * cols + c
-
-        val startRow = rng.nextInt(rows)
-        val exitRow = rng.nextInt(rows)
-
-        // Iterative randomized DFS backtracker -> guaranteed spanning tree connecting every cell
-        val stack = ArrayDeque<Pair<Int, Int>>()
-        visited[idx(0, startRow)] = true
-        stack.addLast(0 to startRow)
-
-        val dirs = arrayOf(
-            intArrayOf(0, 1),   // UP (+row)
-            intArrayOf(1, 0),   // RIGHT (+col)
-            intArrayOf(0, -1),  // DOWN (-row)
-            intArrayOf(-1, 0)   // LEFT (-col)
-        )
-
-        while (stack.isNotEmpty()) {
-            val (c, r) = stack.last()
-            val neighbors = mutableListOf<Int>()
-            for (d in 0 until 4) {
-                val nc = c + dirs[d][0]
-                val nr = r + dirs[d][1]
-                if (nc in 0 until cols && nr in 0 until rows && !visited[idx(nc, nr)]) {
-                    neighbors.add(d)
-                }
-            }
-            if (neighbors.isEmpty()) {
-                stack.removeLast()
-            } else {
-                val d = neighbors[rng.nextInt(neighbors.size)]
-                val nc = c + dirs[d][0]
-                val nr = r + dirs[d][1]
-                val curIdx = idx(c, r)
-                val nxtIdx = idx(nc, nr)
-                when (d) {
-                    0 -> { top[curIdx] = false; bottom[nxtIdx] = false }
-                    1 -> { right[curIdx] = false; left[nxtIdx] = false }
-                    2 -> { bottom[curIdx] = false; top[nxtIdx] = false }
-                    3 -> { left[curIdx] = false; right[nxtIdx] = false }
-                }
-                visited[nxtIdx] = true
-                stack.addLast(nc to nr)
-            }
-        }
-
-        // Lightly braid 3 random internal walls so there are occasional tactical choices without losing maze challenge
-        repeat(3) {
-            val c = rng.nextInt(cols - 1)
-            val r = rng.nextInt(rows - 1)
-            val curIdx = idx(c, r)
-            if (rng.nextBoolean()) {
-                right[curIdx] = false
-                left[idx(c + 1, r)] = false
-            } else {
-                top[curIdx] = false
-                bottom[idx(c, r + 1)] = false
-            }
-        }
-
-        // Open the golden exit portal on the right edge of (cols - 1, exitRow)
-        right[idx(cols - 1, exitRow)] = false
-
-        val cells = List(total) { i ->
-            com.example.game.model.CosmicMazeCell(
-                col = i % cols,
-                row = i / cols,
-                wallTop = top[i],
-                wallRight = right[i],
-                wallBottom = bottom[i],
-                wallLeft = left[i]
-            )
-        }
-        return GeneratedMaze(
-            cols = cols,
-            rows = rows,
-            startRow = startRow,
-            exitRow = exitRow,
-            cells = cells
-        )
-    }
 }

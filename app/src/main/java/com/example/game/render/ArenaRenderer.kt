@@ -85,8 +85,10 @@ object ArenaRenderer {
         // 1. Hand-Painted Multi-Layer Parallax Anime Backdrop (or safe fallback to daylight bitmap)
         drawDaylightBackdrop(snapshot, backdropBitmap, spriteBank, tr)
 
-        // 2. Ambient Rising Sunlit Motes / Embers (behind fighters)
-        drawParticles(snapshot.ambientEmbers, tr, alphaScale = 0.72f)
+        // 2. Ambient Rising Sunlit Motes / Embers (behind fighters; omitted on serene warm-cream tutorial paper)
+        if (snapshot.screenMode != ScreenMode.TUTORIAL) {
+            drawParticles(snapshot.ambientEmbers, tr, alphaScale = 0.72f)
+        }
 
         // 3. Stone Terrace Ground Glow, Blood Stains & Contact Shadows
         drawGroundFloor(snapshot, tr)
@@ -112,7 +114,7 @@ object ArenaRenderer {
         if (snapshot.bossType == BossType.COSMIC_ENTITY) {
             with(CosmicRenderer) {
                 drawCosmicGiantStompTelegraph(snapshot, tr)
-                drawCosmicCrimsonMaze(snapshot, tr)
+                drawCosmicStarfallBulletHell(snapshot, tr)
                 drawCosmicDimensionalRiftPortal(snapshot, tr)
             }
         }
@@ -177,12 +179,16 @@ object ArenaRenderer {
         // 7b. Active Boss Rig (Boss 1–5; in Boss 5 Phase 5 Dimensional Rifts, renders the summoned boss while Astralis floats above!)
         val isCosmicRiftSummon = snapshot.bossType == BossType.COSMIC_ENTITY &&
             snapshot.cosmic.riftActive &&
+            snapshot.cosmic.riftStage != CosmicRiftStage.IDLE &&
             snapshot.cosmic.riftCurrentBoss != null
-        if (isCosmicRiftSummon) {
-            // Astralis hovering majestically above the arena orchestrating the dimensional rifts!
+        val hideBossDuringRiftIdle = snapshot.bossType == BossType.COSMIC_ENTITY &&
+            snapshot.cosmic.riftActive &&
+            snapshot.cosmic.riftStage == CosmicRiftStage.IDLE
+        if (snapshot.bossType == BossType.COSMIC_ENTITY && snapshot.cosmic.riftActive) {
+            // Astralis hovering majestically above the arena orchestrating the ceiling dimensional rifts!
             val watcherBoss = snapshot.boss.copy(
                 x = sin(snapshot.worldTime * 1.1f) * 110f,
-                y = 265f + sin(snapshot.worldTime * 2.4f) * 12f,
+                y = 295f + sin(snapshot.worldTime * 2.4f) * 12f,
                 facing = if (snapshot.player.x >= 0f) 1f else -1f,
                 action = BossAction.COSMIC_RIFT_GAUNTLET
             )
@@ -197,14 +203,14 @@ object ArenaRenderer {
                 rootX = watcherBoss.x,
                 rootY = watcherBoss.y,
                 facing = watcherBoss.facing,
-                scale = CosmicRenderer.COSMIC_BASE_SCALE * 0.88f,
+                scale = CosmicRenderer.COSMIC_BASE_SCALE * 0.86f,
                 pose = watcherPose,
-                swordLength = CosmicRenderer.COSMIC_SWORD_LEN * 0.88f
+                swordLength = CosmicRenderer.COSMIC_SWORD_LEN * 0.86f
             )
             with(CosmicRenderer) {
                 drawCosmicBoss(
                     boss = watcherBoss,
-                    cosmic = snapshot.cosmic.copy(giantScale = 0.88f),
+                    cosmic = snapshot.cosmic.copy(giantScale = 0.86f),
                     joints = watcherJoints,
                     tr = tr,
                     worldTime = snapshot.worldTime,
@@ -214,7 +220,7 @@ object ArenaRenderer {
             }
         }
 
-        val renderBossType = if (isCosmicRiftSummon) (snapshot.cosmic.riftCurrentBoss ?: snapshot.bossType) else snapshot.bossType
+        val renderBossType: BossType = if (isCosmicRiftSummon) requireNotNull(snapshot.cosmic.riftCurrentBoss) else snapshot.bossType
         val bossPose = StickmanRig.computeBossPose(
             boss = snapshot.boss,
             worldTime = snapshot.worldTime,
@@ -223,7 +229,7 @@ object ArenaRenderer {
             mind = snapshot.mindReader,
             cosmic = snapshot.cosmic
         )
-        when (renderBossType) {
+        if (!hideBossDuringRiftIdle) when (renderBossType) {
             BossType.WHITE_KUNOICHI -> {
                 val kunoichiJoints = StickmanRig.buildSkeleton(
                     rootX = snapshot.boss.x,
@@ -321,9 +327,9 @@ object ArenaRenderer {
             }
         }
 
-        // 8. Hero Detailed Ronin Samurai Rig (+ Cloud Arena & Cosmic Maze hovering flying legs!)
+        // 8. Hero Detailed Ronin Samurai Rig (+ Cloud Arena & Starfall Bullet Hell hovering flying legs!)
         val heroInCloud = (snapshot.bossType == BossType.CELESTIAL_ANGEL && snapshot.angel.cloudArenaActive) ||
-            (snapshot.bossType == BossType.COSMIC_ENTITY && snapshot.cosmic.mazeActive)
+            (snapshot.bossType == BossType.COSMIC_ENTITY && snapshot.cosmic.starfallActive)
         val heroPose = StickmanRig.computePlayerPose(
             player = snapshot.player,
             worldTime = snapshot.worldTime,
@@ -334,9 +340,9 @@ object ArenaRenderer {
             rootX = snapshot.player.x,
             rootY = snapshot.player.y,
             facing = snapshot.player.facing,
-            scale = if (snapshot.cosmic.mazeActive) 0.72f else 1.0f,
+            scale = 1.0f,
             pose = heroPose,
-            swordLength = CharacterRenderer.HERO_SWORD_LEN * (if (snapshot.cosmic.mazeActive) 0.72f else 1.0f)
+            swordLength = CharacterRenderer.HERO_SWORD_LEN
         )
         with(CharacterRenderer) {
             drawHeroCharacter(
@@ -397,6 +403,16 @@ object ArenaRenderer {
         spriteBank: AnimeSpriteBank?,
         tr: WorldTransform
     ) {
+        // Minimalist warm-cream menu paper backdrop for the interactive pre-battle tutorial!
+        if (snapshot.screenMode == ScreenMode.TUTORIAL) {
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colors = listOf(Color(0xFFFAF8F2), Color(0xFFF7F4EC), Color(0xFFF1ECE0))
+                )
+            )
+            return
+        }
+
         val bossThemedBackdrop = when (snapshot.bossType) {
             BossType.CRIMSON_RONIN -> spriteBank?.bgRonin
             BossType.MIND_READER -> spriteBank?.bgMindReader
@@ -613,6 +629,28 @@ object ArenaRenderer {
     }
 
     private fun DrawScope.drawGroundFloor(snapshot: CombatSnapshot, tr: WorldTransform) {
+        if (snapshot.screenMode == ScreenMode.TUTORIAL) {
+            val groundY = tr.groundScreenY
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colors = listOf(Color(0xFFEEE8DA), Color(0xFFE5DEC9)),
+                    startY = groundY,
+                    endY = size.height
+                ),
+                topLeft = Offset(0f, groundY),
+                size = Size(size.width, max(0f, size.height - groundY))
+            )
+            drawLine(
+                color = Color(0xFF161514).copy(alpha = 0.28f),
+                start = Offset(0f, groundY),
+                end = Offset(size.width, groundY),
+                strokeWidth = 2.0f
+            )
+            drawContactShadow(tr.toScreen(snapshot.player.x, 0f), tr.len(42f), snapshot.player.y)
+            drawContactShadow(tr.toScreen(snapshot.boss.x, 0f), tr.len(48f), snapshot.boss.y)
+            return
+        }
+
         // Hide ground terrace once ascended high into the Phase 3 Cloud Arena!
         val cloudBlend = snapshot.angel.cloudBlend.coerceIn(0f, 1f)
         if (cloudBlend >= 0.85f) return
@@ -650,8 +688,8 @@ object ArenaRenderer {
             drawBloodStains(snapshot.bloodStains, tr)
         }
 
-        // Contact shadows beneath Player, Boss & Phase 2 Twin Clone (hidden when Angel is invisible or inside Phase 4 maze!)
-        if (cloudBlend < 0.2f && !snapshot.cosmic.mazeActive) {
+        // Contact shadows beneath Player, Boss & Phase 2 Twin Clone (hidden when Angel is invisible or during Starfall Bullet Hell!)
+        if (cloudBlend < 0.2f && !snapshot.cosmic.starfallActive) {
             drawContactShadow(tr.toScreen(snapshot.player.x, 0f), tr.len(42f), snapshot.player.y)
             val bossShadowAlpha = if (snapshot.bossType == BossType.CELESTIAL_ANGEL ||
                 (snapshot.bossType == BossType.COSMIC_ENTITY && snapshot.cosmic.riftCurrentBoss == BossType.CELESTIAL_ANGEL)
