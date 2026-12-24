@@ -279,19 +279,19 @@ private fun CombatHudOverlay(
     onSoundToggle: () -> Unit
 ) {
     val hudCream = Color(0xFFF7F4EC)
-    val hudSumi = Color(0xFF161514)
-    val hudMutedInk = Color(0xFF5D5850)
-    val hudCrimson = Color(0xFF8F1D2C)
-    val hudHealSage = Color(0xFF2B7A54)
-    val hudTextHalo = Shadow(color = hudCream.copy(alpha = 0.94f), offset = Offset.Zero, blurRadius = 6f)
+    val hudSumi = Color(0xFF141312)
+    val hudMutedInk = Color(0xFF3E3A34)
+    val hudCrimson = Color(0xFF9E1A2B)
+    val hudHealSage = Color(0xFF277A52)
+    val hudTextHalo = Shadow(color = hudCream.copy(alpha = 0.96f), offset = Offset.Zero, blurRadius = 8f)
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
-            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp)
+            .padding(start = 16.dp, end = 16.dp, top = 5.dp, bottom = 8.dp)
     ) {
-        // TOP BAR: Higher, ultra-clean minimalist cream & sumi-black HP bars matching the new menu aesthetic
+        // TOP BAR: Prominent, ultra-clean minimalist cream & sumi-black HP bars matching the new menu aesthetic
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -299,46 +299,46 @@ private fun CombatHudOverlay(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.Top
         ) {
-            // Left: Minimalist Cream Utility Buttons + Player Vitality Bar
+            // Left: Minimalist Cream Utility Buttons + Prominent Player Vitality Bar
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 IconButton(
                     onClick = onPauseClick,
                     modifier = Modifier
-                        .size(28.dp)
+                        .size(32.dp)
                         .testTag("pause_button")
-                        .background(hudCream.copy(alpha = 0.88f), CircleShape)
-                        .border(0.8.dp, hudSumi.copy(alpha = 0.34f), CircleShape)
+                        .background(hudCream.copy(alpha = 0.92f), CircleShape)
+                        .border(1.dp, hudSumi.copy(alpha = 0.48f), CircleShape)
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Pause,
                         contentDescription = stringResource(R.string.cd_pause_button),
                         tint = hudSumi,
-                        modifier = Modifier.size(15.dp)
+                        modifier = Modifier.size(16.dp)
                     )
                 }
 
                 IconButton(
                     onClick = onSoundToggle,
                     modifier = Modifier
-                        .size(28.dp)
+                        .size(32.dp)
                         .testTag("sound_toggle_button")
-                        .background(hudCream.copy(alpha = 0.88f), CircleShape)
-                        .border(0.8.dp, hudSumi.copy(alpha = 0.34f), CircleShape)
+                        .background(hudCream.copy(alpha = 0.92f), CircleShape)
+                        .border(1.dp, hudSumi.copy(alpha = 0.48f), CircleShape)
                 ) {
                     Icon(
                         imageVector = if (hud.soundEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
                         contentDescription = stringResource(R.string.cd_sound_toggle),
                         tint = hudSumi,
-                        modifier = Modifier.size(15.dp)
+                        modifier = Modifier.size(16.dp)
                     )
                 }
 
                 Spacer(modifier = Modifier.width(4.dp))
 
-                Column(modifier = Modifier.width(178.dp)) {
+                Column(modifier = Modifier.width(216.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -348,15 +348,15 @@ private fun CombatHudOverlay(
                             text = "SAVAŞÇI",
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontFamily = MarcellusFontFamily,
-                                fontSize = 9.5.sp,
-                                letterSpacing = 2.4.sp,
-                                fontWeight = FontWeight.Normal,
+                                fontSize = 11.5.sp,
+                                letterSpacing = 2.6.sp,
+                                fontWeight = FontWeight.SemiBold,
                                 shadow = hudTextHalo
                             ),
                             color = hudSumi
                         )
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             if (hud.playerHealGlow) {
@@ -364,7 +364,7 @@ private fun CombatHudOverlay(
                                     text = "+5",
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         fontFamily = MarcellusFontFamily,
-                                        fontSize = 9.5.sp,
+                                        fontSize = 11.5.sp,
                                         fontWeight = FontWeight.Bold,
                                         shadow = hudTextHalo
                                     ),
@@ -375,26 +375,26 @@ private fun CombatHudOverlay(
                                 text = "${hud.playerHp}/${hud.playerMaxHp}",
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontFamily = MarcellusFontFamily,
-                                    fontSize = 9.5.sp,
+                                    fontSize = 11.5.sp,
                                     letterSpacing = 1.4.sp,
-                                    fontWeight = FontWeight.Normal,
+                                    fontWeight = FontWeight.SemiBold,
                                     shadow = hudTextHalo
                                 ),
                                 color = hudSumi
                             )
                         }
                     }
-                    Spacer(modifier = Modifier.height(3.dp))
+                    Spacer(modifier = Modifier.height(3.5.dp))
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(RoundedCornerShape(1.dp))
-                            .background(hudCream.copy(alpha = 0.90f))
+                            .height(10.dp)
+                            .clip(RoundedCornerShape(1.5.dp))
+                            .background(hudCream.copy(alpha = 0.94f))
                             .border(
-                                0.8.dp,
-                                if (hud.playerHealGlow) hudHealSage else hudSumi.copy(alpha = 0.56f),
-                                RoundedCornerShape(1.dp)
+                                1.2.dp,
+                                if (hud.playerHealGlow) hudHealSage else hudSumi.copy(alpha = 0.84f),
+                                RoundedCornerShape(1.5.dp)
                             )
                     ) {
                         val ratio = (hud.playerHp.toFloat() / hud.playerMaxHp).coerceIn(0f, 1f)
@@ -408,14 +408,14 @@ private fun CombatHudOverlay(
                 }
             }
 
-            // Right: Minimalist Boss Nameplate, Hairline Cream/Sumi Health Bar & Quiet Status Text
+            // Right: Minimalist Prominent Boss Nameplate, Hairline Cream/Sumi Health Bar & Quiet Status Text
             Column(
-                modifier = Modifier.widthIn(min = 236.dp, max = 330.dp),
+                modifier = Modifier.widthIn(min = 274.dp, max = 384.dp),
                 horizontalAlignment = Alignment.End
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     if (hud.bossPhase >= 2) {
                         val phaseLabel = if (hud.bossPhase >= 3) "FAZ III" else "FAZ II"
@@ -423,48 +423,48 @@ private fun CombatHudOverlay(
                             text = phaseLabel,
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontFamily = MarcellusFontFamily,
-                                fontSize = 8.sp,
+                                fontSize = 9.5.sp,
                                 letterSpacing = 1.8.sp,
-                                fontWeight = FontWeight.Normal
+                                fontWeight = FontWeight.SemiBold
                             ),
                             color = hudCream,
                             modifier = Modifier
-                                .background(hudSumi.copy(alpha = 0.88f), RoundedCornerShape(1.dp))
-                                .padding(horizontal = 5.dp, vertical = 1.dp)
+                                .background(hudSumi.copy(alpha = 0.92f), RoundedCornerShape(1.5.dp))
+                                .padding(horizontal = 6.dp, vertical = 1.5.dp)
                         )
                     }
                     Text(
                         text = "${hud.bossTitle}  ·  ${hud.bossName}",
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontFamily = MarcellusFontFamily,
-                            fontSize = 10.5.sp,
-                            letterSpacing = 2.6.sp,
-                            fontWeight = FontWeight.Normal,
+                            fontSize = 12.5.sp,
+                            letterSpacing = 2.8.sp,
+                            fontWeight = FontWeight.SemiBold,
                             shadow = hudTextHalo
                         ),
                         color = hudSumi
                     )
                 }
 
-                Spacer(modifier = Modifier.height(3.dp))
+                Spacer(modifier = Modifier.height(3.5.dp))
 
                 val isKunoichi = hud.bossType == BossType.WHITE_KUNOICHI
                 val isMindReader = hud.bossType == BossType.MIND_READER
                 val bossFillColor = when {
-                    isMindReader && hud.bossPhase >= 2 -> Color(0xFF6B1839)
-                    isMindReader -> Color(0xFF231C2B)
-                    isKunoichi && hud.bossPhase >= 3 -> Color(0xFF8F1D2C)
-                    isKunoichi -> Color(0xFF9C2234)
-                    hud.bossPhase >= 2 -> Color(0xFF8F1D2C)
+                    isMindReader && hud.bossPhase >= 2 -> Color(0xFF7A193F)
+                    isMindReader -> Color(0xFF1F1828)
+                    isKunoichi && hud.bossPhase >= 3 -> Color(0xFF9E1A2B)
+                    isKunoichi -> Color(0xFFA82135)
+                    hud.bossPhase >= 2 -> Color(0xFF9E1A2B)
                     else -> hudSumi
                 }
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(7.dp)
-                        .clip(RoundedCornerShape(1.dp))
-                        .background(hudCream.copy(alpha = 0.92f))
-                        .border(0.8.dp, hudSumi.copy(alpha = 0.60f), RoundedCornerShape(1.dp))
+                        .height(11.5.dp)
+                        .clip(RoundedCornerShape(1.5.dp))
+                        .background(hudCream.copy(alpha = 0.95f))
+                        .border(1.2.dp, hudSumi.copy(alpha = 0.88f), RoundedCornerShape(1.5.dp))
                 ) {
                     val bossRatio = (hud.bossHp.toFloat() / hud.bossMaxHp).coerceIn(0f, 1f)
                     Box(
@@ -481,16 +481,16 @@ private fun CombatHudOverlay(
                             Spacer(modifier = Modifier.weight((1f - p2).coerceAtLeast(0.01f)))
                             Box(
                                 modifier = Modifier
-                                    .width(1.dp)
+                                    .width(1.5.dp)
                                     .fillMaxHeight()
-                                    .background(hudCream.copy(alpha = 0.92f))
+                                    .background(hudCream.copy(alpha = 0.95f))
                             )
                             Spacer(modifier = Modifier.weight((p2 - p3).coerceAtLeast(0.01f)))
                             Box(
                                 modifier = Modifier
-                                    .width(1.dp)
+                                    .width(1.5.dp)
                                     .fillMaxHeight()
-                                    .background(hudCream.copy(alpha = 0.92f))
+                                    .background(hudCream.copy(alpha = 0.95f))
                             )
                             Spacer(modifier = Modifier.weight(p3.coerceAtLeast(0.01f)))
                         }
@@ -500,9 +500,9 @@ private fun CombatHudOverlay(
                             Spacer(modifier = Modifier.weight((1f - p2).coerceAtLeast(0.01f)))
                             Box(
                                 modifier = Modifier
-                                    .width(1.dp)
+                                    .width(1.5.dp)
                                     .fillMaxHeight()
-                                    .background(hudCream.copy(alpha = 0.92f))
+                                    .background(hudCream.copy(alpha = 0.95f))
                             )
                             Spacer(modifier = Modifier.weight(p2.coerceAtLeast(0.01f)))
                         }
@@ -515,9 +515,9 @@ private fun CombatHudOverlay(
                         text = stringResource(R.string.twin_clone_active_badge),
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontFamily = MarcellusFontFamily,
-                            fontSize = 8.5.sp,
+                            fontSize = 10.sp,
                             letterSpacing = 1.6.sp,
-                            fontWeight = FontWeight.Normal,
+                            fontWeight = FontWeight.SemiBold,
                             shadow = hudTextHalo
                         ),
                         color = hudSumi
@@ -539,9 +539,9 @@ private fun CombatHudOverlay(
                         text = statusLine,
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontFamily = MarcellusFontFamily,
-                            fontSize = 8.5.sp,
-                            letterSpacing = 1.5.sp,
-                            fontWeight = FontWeight.Normal,
+                            fontSize = 10.sp,
+                            letterSpacing = 1.6.sp,
+                            fontWeight = FontWeight.SemiBold,
                             shadow = hudTextHalo
                         ),
                         color = if (hud.mindControlActive) hudCrimson else hudMutedInk,
@@ -1049,7 +1049,7 @@ private fun TitleScreenOverlay(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(start = 34.dp, top = 24.dp, end = 28.dp, bottom = 16.dp)
+                .padding(start = 34.dp, top = 20.dp, end = 28.dp, bottom = 14.dp)
         ) {
             // Top-left vertical minimalist menu list
             Column(
@@ -1060,9 +1060,9 @@ private fun TitleScreenOverlay(
                     text = stringResource(R.string.app_name).uppercase(trLocale),
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontFamily = MarcellusFontFamily,
-                        fontSize = 16.sp,
-                        lineHeight = 20.sp,
-                        letterSpacing = 5.sp,
+                        fontSize = 20.sp,
+                        lineHeight = 24.sp,
+                        letterSpacing = 5.5.sp,
                         fontWeight = FontWeight.Normal
                     ),
                     color = sumiBlack
@@ -1074,23 +1074,23 @@ private fun TitleScreenOverlay(
                     text = "紅  ·  KILIÇ DÜELLOSU",
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontFamily = MarcellusFontFamily,
-                        fontSize = 8.5.sp,
-                        letterSpacing = 3.sp,
+                        fontSize = 10.5.sp,
+                        letterSpacing = 3.2.sp,
                         fontWeight = FontWeight.Normal
                     ),
                     color = mutedInk
                 )
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
                 Box(
                     modifier = Modifier
-                        .width(34.dp)
+                        .width(40.dp)
                         .height(0.8.dp)
                         .background(hairlineInk)
                 )
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
                 // Boss list stacked vertically from top-left
                 MinimalCreamBossItem(
@@ -1121,16 +1121,16 @@ private fun TitleScreenOverlay(
                     modifier = Modifier.testTag("select_boss_3")
                 )
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
                 Box(
                     modifier = Modifier
-                        .width(34.dp)
+                        .width(40.dp)
                         .height(0.8.dp)
                         .background(hairlineInk)
                 )
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
                 // Primary start action and sound toggle in the same top-left vertical list
                 MinimalCreamListAction(
@@ -1157,11 +1157,11 @@ private fun TitleScreenOverlay(
                 text = "SOL: BLOK   ·   SAĞ: SALDIRI   ·   ↑ ZIPLA   ·   ↓ EĞİL   ·   ←/→ KAÇIN",
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontFamily = MarcellusFontFamily,
-                    fontSize = 8.5.sp,
+                    fontSize = 10.5.sp,
                     letterSpacing = 1.6.sp,
                     fontWeight = FontWeight.Normal
                 ),
-                color = mutedInk.copy(alpha = 0.82f),
+                color = mutedInk.copy(alpha = 0.85f),
                 modifier = Modifier.align(Alignment.BottomStart)
             )
         }
@@ -1186,13 +1186,13 @@ private fun MinimalCreamBossItem(
             .padding(vertical = 4.5.dp, horizontal = 2.dp)
     ) {
         Box(
-            modifier = Modifier.width(16.dp),
+            modifier = Modifier.width(18.dp),
             contentAlignment = Alignment.CenterStart
         ) {
             if (selected) {
                 Box(
                     modifier = Modifier
-                        .width(9.dp)
+                        .width(11.dp)
                         .height(1.dp)
                         .background(inkColor)
                 )
@@ -1202,19 +1202,19 @@ private fun MinimalCreamBossItem(
             text = numeral,
             style = MaterialTheme.typography.labelSmall.copy(
                 fontFamily = MarcellusFontFamily,
-                fontSize = 10.sp,
-                letterSpacing = 1.2.sp,
+                fontSize = 12.sp,
+                letterSpacing = 1.4.sp,
                 fontWeight = FontWeight.Normal
             ),
             color = if (selected) inkColor else mutedColor.copy(alpha = 0.72f),
-            modifier = Modifier.width(24.dp)
+            modifier = Modifier.width(28.dp)
         )
         Text(
             text = name,
             style = MaterialTheme.typography.bodyMedium.copy(
                 fontFamily = MarcellusFontFamily,
-                fontSize = 12.5.sp,
-                letterSpacing = 3.2.sp,
+                fontSize = 15.5.sp,
+                letterSpacing = 3.4.sp,
                 fontWeight = FontWeight.Normal
             ),
             color = if (selected) inkColor else mutedColor.copy(alpha = 0.78f)
@@ -1241,8 +1241,8 @@ private fun MinimalCreamListAction(
             text = text,
             style = MaterialTheme.typography.bodyMedium.copy(
                 fontFamily = MarcellusFontFamily,
-                fontSize = if (primary) 13.sp else 10.5.sp,
-                letterSpacing = if (primary) 4.sp else 2.6.sp,
+                fontSize = if (primary) 16.sp else 12.5.sp,
+                letterSpacing = if (primary) 4.2.sp else 2.8.sp,
                 fontWeight = FontWeight.Normal
             ),
             color = inkColor
@@ -1251,9 +1251,9 @@ private fun MinimalCreamListAction(
             Spacer(modifier = Modifier.height(3.dp))
             Box(
                 modifier = Modifier
-                    .width(74.dp)
-                    .height(0.8.dp)
-                    .background(inkColor.copy(alpha = 0.55f))
+                    .width(92.dp)
+                    .height(0.9.dp)
+                    .background(inkColor.copy(alpha = 0.58f))
             )
         }
     }
