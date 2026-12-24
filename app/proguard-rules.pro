@@ -1,21 +1,30 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# R8 Optimization & Keep Rules for Kızıl Kılıç (Release APK)
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# Preserve readable stack traces without leaking full file paths
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# Strip low-priority debug/verbose logging in Release builds for zero-overhead 120Hz frame loops
+-assumenosideeffects class android.util.Log {
+    public static boolean isLoggable(java.lang.String, int);
+    public static int v(...);
+    public static int d(...);
+    public static int i(...);
+}
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# Keep Kotlin intrinsics & Compose runtime / ViewModel reflective entrypoints safely
+-keep class com.example.MainActivity { *; }
+-keep class com.example.ui.CombatViewModel {
+    public <init>(android.app.Application);
+}
+
+# Keep raw audio and drawable resources referenced by SoundPool / BitmapFactory
+-keepclassmembers class com.example.R$raw {
+    public static final int *;
+}
+-keepclassmembers class com.example.R$drawable {
+    public static final int *;
+}
+-keepclassmembers class com.example.R$font {
+    public static final int *;
+}

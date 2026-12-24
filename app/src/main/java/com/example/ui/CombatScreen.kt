@@ -1612,32 +1612,38 @@ private fun TutorialOverlay(
     val hairlineInk = sumiBlack.copy(alpha = 0.22f)
 
     val stepOrdinal = when (step) {
-        TutorialStep.PARRY_TIMING -> "I  /  V"
-        TutorialStep.ATTACK -> "II  /  V"
-        TutorialStep.JUMP_SHOCKWAVE -> "III  /  V"
-        TutorialStep.CROUCH_BEAM -> "IV  /  V"
-        TutorialStep.DODGE_SWIPE -> "V  /  V"
+        TutorialStep.PARRY_TIMING -> "I  /  VI"
+        TutorialStep.PARRY_COMBO -> "II  /  VI"
+        TutorialStep.ATTACK -> "III  /  VI"
+        TutorialStep.JUMP_SHOCKWAVE -> "IV  /  VI"
+        TutorialStep.CROUCH_BEAM -> "V  /  VI"
+        TutorialStep.DODGE_SWIPE -> "VI  /  VI"
         TutorialStep.COMPLETE -> "TAMAMLANDI"
     }
     val stepTitle = when (step) {
         TutorialStep.PARRY_TIMING -> "BLOK ZAMANLAMASI"
+        TutorialStep.PARRY_COMBO -> "KOMBO BLOK"
         TutorialStep.ATTACK -> "SALDIRI"
-        TutorialStep.JUMP_SHOCKWAVE -> "ZIPLAMA"
-        TutorialStep.CROUCH_BEAM -> "EĞİLME"
-        TutorialStep.DODGE_SWIPE -> "KAÇINMA"
+        TutorialStep.JUMP_SHOCKWAVE -> "ŞOK DALGASI"
+        TutorialStep.CROUCH_BEAM -> "IŞIN SALDIRISI"
+        TutorialStep.DODGE_SWIPE -> "AĞIR DARBE"
         TutorialStep.COMPLETE -> "HAZIRSIN"
     }
     val mainGuide = when (step) {
         TutorialStep.PARRY_TIMING -> "KILIÇ TAM DEĞDİĞİNDE SOLA DOKUN"
+        TutorialStep.PARRY_COMBO -> "ART ARDA 2 VURUŞU BLOKLA"
         TutorialStep.ATTACK -> "SAĞ TARAFA DOKUNARAK SALDIR"
-        TutorialStep.JUMP_SHOCKWAVE -> "DALGA GELİRKEN YUKARI KAYDIR"
-        TutorialStep.CROUCH_BEAM -> "IŞIN GEÇERKEN AŞAĞI KAYDIRIP BASILI TUT"
-        TutorialStep.DODGE_SWIPE -> "SOLA VEYA SAĞA KAYDIRARAK KAÇIN"
+        TutorialStep.JUMP_SHOCKWAVE -> "BOSS ZIPLADIKTAN SONRA DALGADAN ↑ ATLA"
+        TutorialStep.CROUCH_BEAM -> "IŞIN GELİRKEN ↓ KAYDIRIP BASILI TUT"
+        TutorialStep.DODGE_SWIPE -> "KIRMIZI UYARIDA ← VEYA → KAYDIR"
         TutorialStep.COMPLETE -> "DÜELLOYA HAZIRSIN"
     }
     val emphasisNote = when (step) {
         TutorialStep.PARRY_TIMING -> "ÖNCEDEN BASMA  ·  TAM TEMAS ANINI BEKLE"
+        TutorialStep.PARRY_COMBO -> "HER VURUŞTA AYRI DOKUN"
+        TutorialStep.JUMP_SHOCKWAVE -> "DALGA GELİRKEN YUKARI KAYDIR"
         TutorialStep.CROUCH_BEAM -> "IŞIN BİTENE KADAR PARMAĞINI BASILI TUT"
+        TutorialStep.DODGE_SWIPE -> "BLOKLANAMAZ  ·  YANA KAÇIN"
         else -> null
     }
 
@@ -1672,51 +1678,54 @@ private fun TutorialOverlay(
                 .testTag("tutorial_skip_button")
         )
 
-        // Top-center aesthetic instruction calligraphy
+        // Top-left aesthetic instruction calligraphy (leaves center arena clear for boss leaps & combat!)
         Column(
             modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = 6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .align(Alignment.TopStart)
+                .padding(top = 6.dp)
+                .widthIn(max = 380.dp),
+            horizontalAlignment = Alignment.Start
         ) {
             Text(
                 text = "EĞİTİM  ·  $stepOrdinal",
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontFamily = MarcellusFontFamily,
                     fontSize = 10.sp,
-                    letterSpacing = 3.2.sp,
+                    letterSpacing = 3.0.sp,
                     fontWeight = FontWeight.Normal
                 ),
-                color = mutedInk
+                color = mutedInk,
+                textAlign = TextAlign.Start
             )
 
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(3.dp))
 
             Text(
                 text = stepTitle,
                 style = MaterialTheme.typography.titleMedium.copy(
                     fontFamily = MarcellusFontFamily,
-                    fontSize = 19.sp,
-                    letterSpacing = 5.0.sp,
+                    fontSize = 18.sp,
+                    letterSpacing = 4.4.sp,
                     fontWeight = FontWeight.Normal
                 ),
-                color = sumiBlack
+                color = sumiBlack,
+                textAlign = TextAlign.Start
             )
 
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(5.dp))
             MinimalCreamHairline(inkColor = hairlineInk, modifier = Modifier.width(84.dp))
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(7.dp))
 
             Text(
                 text = mainGuide,
                 style = MaterialTheme.typography.bodyMedium.copy(
                     fontFamily = MarcellusFontFamily,
-                    fontSize = 14.sp,
-                    letterSpacing = 2.4.sp,
+                    fontSize = 13.5.sp,
+                    letterSpacing = 2.0.sp,
                     fontWeight = FontWeight.Normal
                 ),
                 color = sumiBlack,
-                textAlign = TextAlign.Center
+                textAlign = TextAlign.Start
             )
 
             if (emphasisNote != null) {
@@ -1725,12 +1734,12 @@ private fun TutorialOverlay(
                     text = emphasisNote,
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontFamily = MarcellusFontFamily,
-                        fontSize = 11.5.sp,
-                        letterSpacing = 2.6.sp,
+                        fontSize = 11.sp,
+                        letterSpacing = 2.2.sp,
                         fontWeight = FontWeight.Normal
                     ),
                     color = crimsonInk,
-                    textAlign = TextAlign.Center
+                    textAlign = TextAlign.Start
                 )
             }
 
@@ -1758,11 +1767,11 @@ private fun TutorialOverlay(
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontFamily = MarcellusFontFamily,
                         fontSize = 11.sp,
-                        letterSpacing = 2.2.sp,
+                        letterSpacing = 2.0.sp,
                         fontWeight = FontWeight.Normal
                     ),
                     color = if (feedbackIsError) crimsonInk else sageInk,
-                    textAlign = TextAlign.Center
+                    textAlign = TextAlign.Start
                 )
             }
         }

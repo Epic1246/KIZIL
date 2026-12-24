@@ -2203,7 +2203,7 @@ class CombatEngineTest {
     }
 
     @Test
-    fun `interactive tutorial warns on early parry, practices parry attack jump crouch dodge, and finishes cleanly`() {
+    fun `interactive tutorial warns on early parry, practices combo parry attack real jump slam crouch beam unblockable dodge, and finishes cleanly`() {
         val engine = CombatEngine()
         engine.startTutorial()
         assertEquals(ScreenMode.TUTORIAL, engine.getSnapshot().screenMode)
@@ -2219,17 +2219,26 @@ class CombatEngineTest {
             afterEarly.tutorial.feedbackText.contains("ERKEN")
         )
 
-        // 2. Complete 2 clean parries on sword contact -> advances to ATTACK
-        for (f in 0 until 400) {
+        // 2. Complete 2 clean single parries -> advances to PARRY_COMBO
+        for (f in 0 until 450) {
             val s = engine.getSnapshot()
             if (s.tutorial.step != com.example.game.model.TutorialStep.PARRY_TIMING) break
             if (s.pendingImpacts.isNotEmpty()) engine.onParryInput()
             engine.tick(1f / 60f)
         }
+        assertEquals(com.example.game.model.TutorialStep.PARRY_COMBO, engine.getSnapshot().tutorial.step)
+
+        // 3. Complete 2 back-to-back 2-hit parry combos -> advances to ATTACK
+        for (f in 0 until 720) {
+            val s = engine.getSnapshot()
+            if (s.tutorial.step != com.example.game.model.TutorialStep.PARRY_COMBO) break
+            if (s.pendingImpacts.isNotEmpty()) engine.onParryInput()
+            engine.tick(1f / 60f)
+        }
         assertEquals(com.example.game.model.TutorialStep.ATTACK, engine.getSnapshot().tutorial.step)
 
-        // 3. Land 2 attacks -> advances to JUMP_SHOCKWAVE
-        for (f in 0 until 180) {
+        // 4. Land 3 attacks -> advances to JUMP_SHOCKWAVE (let any slow-mo counter finish first)
+        for (f in 0 until 320) {
             val s = engine.getSnapshot()
             if (s.tutorial.step != com.example.game.model.TutorialStep.ATTACK) break
             if (s.player.action == PlayerAction.IDLE) engine.onAttackInput()
@@ -2237,38 +2246,124 @@ class CombatEngineTest {
         }
         assertEquals(com.example.game.model.TutorialStep.JUMP_SHOCKWAVE, engine.getSnapshot().tutorial.step)
 
-        // 4. Jump over incoming shockwave -> advances to CROUCH_BEAM
-        for (f in 0 until 240) {
+        // 5. Boss 1 actually performs SKY_LEAP_SLAM jump-and-slam; jump cleanly over 2 shockwaves -> advances to CROUCH_BEAM
+        var sawRealSkyLeap = false
+        for (f in 0 until 600) {
             val s = engine.getSnapshot()
             if (s.tutorial.step != com.example.game.model.TutorialStep.JUMP_SHOCKWAVE) break
-            val wave = s.shockwaves.firstOrNull()
+            if (s.boss.action == BossAction.SKY_LEAP_SLAM && s.boss.y > 40f) {
+                sawRealSkyLeap = true
+            }
+            val wave = s.shockwaves.firstOrNull { !it.hasHitPlayer && it.id != s.tutorial.lastCountedWaveId }
             if (wave != null && abs(wave.x - s.player.x) < 120f && s.player.y == 0f) {
                 engine.onJumpSwipe()
             }
             engine.tick(1f / 60f)
         }
+        assertTrue("Tutorial JUMP_SHOCKWAVE must show Boss 1 visibly leaping into the sky (SKY_LEAP_SLAM)", sawRealSkyLeap)
         assertEquals(com.example.game.model.TutorialStep.CROUCH_BEAM, engine.getSnapshot().tutorial.step)
 
-        // 5. Hold crouch when beam charges & fires -> advances to DODGE_SWIPE
+        // 6. Hold crouch under 2 real long ARCANE_BEAM attacks -> advances to DODGE_SWIPE
         var holdingCrouch = false
-        for (f in 0 until 240) {
+        for (f in 0 until 720) {
             val s = engine.getSnapshot()
             if (s.tutorial.step != com.example.game.model.TutorialStep.CROUCH_BEAM) break
             if ((s.beam.charging || s.beam.active) && !holdingCrouch && s.player.y == 0f) {
                 engine.onCrouchSwipe(hold = true)
                 holdingCrouch = true
+            } else if (!s.beam.charging && !s.beam.active && holdingCrouch) {
+                engine.onSwipeRelease(com.example.game.model.ControlInput.SWIPE_DOWN)
+                holdingCrouch = false
             }
             engine.tick(1f / 60f)
         }
+        if (holdingCrouch) engine.onSwipeRelease(com.example.game.model.ControlInput.SWIPE_DOWN)
         assertEquals(com.example.game.model.TutorialStep.DODGE_SWIPE, engine.getSnapshot().tutorial.step)
 
-        // 6. Swipe dodge -> enters COMPLETE -> transitions cleanly to TITLE with tutorialCompleted = true!
-        engine.onDodgeSwipe(-1f)
+        // 7. Boss 1 actually performs red UNBLOCKABLE_THRUST; side-dodge 2 real unblockable smashes -> COMPLETE -> TITLE!
+        var sawRealUnblockable = false
+        var dodgedCurrentRep = false
+        for (f in 0 until 600) {
+            val s = engine.getSnapshot()
+            if (s.tutorial.step != com.example.game.model.TutorialStep.DODGE_SWIPE) break
+            if (s.boss.action == BossAction.UNBLOCKABLE_THRUST) {
+                sawRealUnblockable = true
+                if (!dodgedCurrentRep && !s.tutorial.currentRepCounted && s.player.action == PlayerAction.IDLE) {
+                    engine.onDodgeSwipe(-1f)
+                    dodgedCurrentRep = true
+                }
+            } else {
+                dodgedCurrentRep = false
+            }
+            engine.tick(1f / 60f)
+        }
+        assertTrue("Tutorial DODGE_SWIPE must show Boss 1 performing real UNBLOCKABLE_THRUST", sawRealUnblockable)
         assertEquals(com.example.game.model.TutorialStep.COMPLETE, engine.getSnapshot().tutorial.step)
         advance(engine, CombatEngine.TUTORIAL_COMPLETE_HOLD_SEC + 0.1f)
         val finished = engine.getSnapshot()
         assertEquals(ScreenMode.TITLE, finished.screenMode)
         assertTrue("Completing tutorial must mark tutorialCompleted = true", finished.tutorialCompleted)
+    }
+
+    @Test
+    fun `boss anti-streak guarantees heavy jump crouch dodge attacks after consecutive sword combos`() {
+        val engine = CombatEngine(initialBossDef = CrimsonRoninBoss)
+        engine.startNewBattle()
+
+        var consecutiveSwords = 0
+        var maxConsecutiveSwords = 0
+        val heavyActionsSeen = mutableSetOf<BossAction>()
+        var lastRecordedAction: BossAction? = null
+        var lastPatternRef: com.example.game.model.BossPattern? = null
+
+        // Simulate extended Boss 1 duel keeping player alive & dodging/parrying neutrally so boss cycles many patterns
+        for (f in 0 until 7200) {
+            val s = engine.getSnapshot()
+            if (s.screenMode != ScreenMode.PLAYING) break
+            val b = s.boss
+            val isAttackAction = b.action == BossAction.SWORD_COMBO ||
+                b.action == BossAction.SKY_LEAP_SLAM ||
+                b.action == BossAction.ARCANE_BEAM ||
+                b.action == BossAction.UNBLOCKABLE_THRUST
+
+            if (isAttackAction && (b.action != lastRecordedAction || b.activePattern !== lastPatternRef)) {
+                lastRecordedAction = b.action
+                lastPatternRef = b.activePattern
+                if (b.action == BossAction.SWORD_COMBO) {
+                    consecutiveSwords++
+                    if (consecutiveSwords > maxConsecutiveSwords) maxConsecutiveSwords = consecutiveSwords
+                } else {
+                    consecutiveSwords = 0
+                    heavyActionsSeen.add(b.action)
+                }
+            } else if (!isAttackAction) {
+                lastRecordedAction = null
+                lastPatternRef = null
+            }
+
+            // Auto-parry sword hits & dodge heavy attacks so the duel continues smoothly through many attacks
+            if (s.pendingImpacts.isNotEmpty()) {
+                engine.onParryInput()
+            } else if (b.action == BossAction.UNBLOCKABLE_THRUST && s.player.action == PlayerAction.IDLE) {
+                engine.onDodgeSwipe(-1f)
+            } else if (s.beam.charging && s.player.action == PlayerAction.IDLE) {
+                engine.onCrouchSwipe(hold = true)
+            } else if (!s.beam.charging && !s.beam.active && s.player.crouchHeld) {
+                engine.onSwipeRelease(com.example.game.model.ControlInput.SWIPE_DOWN)
+            }
+            engine.tick(1f / 60f)
+        }
+
+        assertTrue(
+            "Boss 1 must NEVER exceed ${CombatEngine.MAX_CONSECUTIVE_SWORD_PATTERNS} consecutive sword combos (saw $maxConsecutiveSwords)",
+            maxConsecutiveSwords <= CombatEngine.MAX_CONSECUTIVE_SWORD_PATTERNS
+        )
+        assertTrue(
+            "Boss 1 must automatically mix all 3 heavy types (SKY_LEAP_SLAM, ARCANE_BEAM, UNBLOCKABLE_THRUST); saw $heavyActionsSeen",
+            heavyActionsSeen.containsAll(
+                setOf(BossAction.SKY_LEAP_SLAM, BossAction.ARCANE_BEAM, BossAction.UNBLOCKABLE_THRUST)
+            )
+        )
     }
 
     @Test

@@ -1,9 +1,12 @@
-name: Fast Signed Android APK
+name: Fast Signed Android Release APK
 
 on:
   push:
     branches: [ main, master ]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 concurrency:
   group: android-apk-${{ github.ref }}
@@ -11,7 +14,7 @@ concurrency:
 
 jobs:
   build-apk:
-    name: Build Signed APK
+    name: Build R8 Release APK
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -40,7 +43,7 @@ jobs:
       - name: Set up Gradle with cache
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Prepare persistent signing keystore
+      - name: Prepare persistent Release signing keystore
         id: signing
         env:
           RELEASE_KEYSTORE_B64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -49,58 +52,57 @@ jobs:
         run: |
           if [ -n "$RELEASE_KEYSTORE_B64" ] && [ -n "$RELEASE_STORE_PASS" ] && [ -n "$RELEASE_KEY_PASS" ]; then
             printf '%s' "$RELEASE_KEYSTORE_B64" | base64 --decode > my-upload-key.jks
-            echo "build_type=release" >> "$GITHUB_OUTPUT"
-            echo "gradle_task=:app:assembleRelease" >> "$GITHUB_OUTPUT"
-            echo "apk_path=app/build/outputs/apk/release/app-release.apk" >> "$GITHUB_OUTPUT"
+            echo "STORE_PASSWORD=$RELEASE_STORE_PASS" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=$RELEASE_KEY_PASS" >> "$GITHUB_ENV"
             echo "Signed with persistent Release keystore from GitHub Secrets."
           elif [ -f ".github/ci-debug.keystore.b64" ]; then
-            base64 --decode .github/ci-debug.keystore.b64 > debug.keystore
-            echo "build_type=signed" >> "$GITHUB_OUTPUT"
-            echo "gradle_task=:app:assembleDebug" >> "$GITHUB_OUTPUT"
-            echo "apk_path=app/build/outputs/apk/debug/app-debug.apk" >> "$GITHUB_OUTPUT"
-            echo "Signed with persistent CI keystore (.github/ci-debug.keystore.b64)."
-          elif [ -f "debug.keystore.base64" ]; then
-            base64 --decode debug.keystore.base64 > debug.keystore
-            echo "build_type=signed" >> "$GITHUB_OUTPUT"
-            echo "gradle_task=:app:assembleDebug" >> "$GITHUB_OUTPUT"
-            echo "apk_path=app/build/outputs/apk/debug/app-debug.apk" >> "$GITHUB_OUTPUT"
-            echo "Signed with repository debug.keystore.base64."
+            base64 --decode .github/ci-debug.keystore.b64 > my-upload-key.jks
+            keytool -changealias -keystore my-upload-key.jks -storepass android -alias androiddebugkey -destalias upload -keypass android
+            echo "STORE_PASSWORD=android" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=android" >> "$GITHUB_ENV"
+            echo "Signed with persistent CI certificate (.github/ci-debug.keystore.b64, alias=upload) for seamless in-place upgrades."
           else
-            echo "::warning::No persistent keystore file found; generating a fresh debug.keystore for this build."
-            keytool -genkeypair -keystore debug.keystore -storetype PKCS12 -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Kizil Kilic CI, O=Kizil Kilic, C=TR"
-            echo "build_type=signed" >> "$GITHUB_OUTPUT"
-            echo "gradle_task=:app:assembleDebug" >> "$GITHUB_OUTPUT"
-            echo "apk_path=app/build/outputs/apk/debug/app-debug.apk" >> "$GITHUB_OUTPUT"
+            echo "::warning::No persistent keystore found; generating temporary upload keystore."
+            keytool -genkeypair -keystore my-upload-key.jks -storetype PKCS12 -storepass android -alias upload -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Kizil Kilic Release, O=Kizil Kilic, C=TR"
+            echo "STORE_PASSWORD=android" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=android" >> "$GITHUB_ENV"
           fi
+          echo "KEYSTORE_PATH=${{ github.workspace }}/my-upload-key.jks" >> "$GITHUB_ENV"
 
-      - name: Build signed APK
-        env:
-          KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
-          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+      - name: Build R8-optimized signed Release APK
         run: |
           chmod +x ./gradlew
-          ./gradlew ${{ steps.signing.outputs.gradle_task }} \
+          ./gradlew :app:assembleRelease \
             -PciVersionCode=${{ github.run_number }} \
             -PciVersionName=1.0.${{ github.run_number }} \
             --build-cache \
             --parallel \
             --no-daemon
 
-      - name: Package APK artifact
+      - name: Package Release APK
         id: package
         run: |
-          OUT_NAME="KizilKilic-v1.0.${{ github.run_number }}-${{ steps.signing.outputs.build_type }}.apk"
-          cp "${{ steps.signing.outputs.apk_path }}" "$OUT_NAME"
+          OUT_NAME="KizilKilic-v1.0.${{ github.run_number }}-release.apk"
+          cp "app/build/outputs/apk/release/app-release.apk" "$OUT_NAME"
           echo "apk_name=$OUT_NAME" >> "$GITHUB_OUTPUT"
+          ls -lh "$OUT_NAME"
 
-      - name: Upload signed APK
+      - name: Upload Release APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: KizilKilic-APK-v1.0.${{ github.run_number }}
+          name: KizilKilic-Release-APK-v1.0.${{ github.run_number }}
           path: ${{ steps.package.outputs.apk_name }}
           retention-days: 30
           if-no-files-found: error
+
+      - name: Publish to GitHub Latest Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: "Kızıl Kılıç v1.0.${{ github.run_number }} (Release · R8 · 120Hz)"
+          make_latest: true
+          generate_release_notes: true
+          files: ${{ steps.package.outputs.apk_name }}
 
       - name: Clean up decoded keystores
         if: always()

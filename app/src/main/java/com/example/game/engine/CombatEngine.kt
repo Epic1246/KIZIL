@@ -322,6 +322,11 @@ class CombatEngine(
             }
         }
 
+        // Anti-streak guard: after at most 2 consecutive normal sword combos, any boss with
+        // heavy attacks (jump shockwave, crouch beam/swoop, side-dodge unblockable) automatically
+        // forces a heavy attack with variety across categories.
+        const val MAX_CONSECUTIVE_SWORD_PATTERNS = 2
+
         // Pre-boss warm-cream intro curtain & fast interactive tutorial constants
         const val BOSS_INTRO_DURATION_SEC = 1.85f
         const val BOSS_INTRO_SKIP_MIN_ELAPSED_SEC = 0.45f
@@ -343,6 +348,31 @@ class CombatEngine(
             ),
             recoverySec = 0.36f
         )
+
+        val TUTORIAL_DOUBLE_COMBO_PATTERN = BossPattern(
+            id = "tutorial_double_combo",
+            displayName = "Eğitim İkili Kombo",
+            category = AttackCategory.PARRYABLE_SWORD,
+            hits = listOf(
+                SwordHitSpec(
+                    windupSec = 0.48f,
+                    activeSec = 0.14f,
+                    damage = 10,
+                    style = SwordSwingStyle.DIAGONAL_DOWN,
+                    lungeDistance = 26f,
+                    glintLeadSec = 0.23f
+                ),
+                SwordHitSpec(
+                    windupSec = 0.44f,
+                    activeSec = 0.14f,
+                    damage = 10,
+                    style = SwordSwingStyle.OVERHEAD_CHOP,
+                    lungeDistance = 28f,
+                    glintLeadSec = 0.22f
+                )
+            ),
+            recoverySec = 0.40f
+        )
     }
 
     private var bossDef: BossDefinition = initialBossDef
@@ -353,6 +383,8 @@ class CombatEngine(
     private var hitstopTimer = 0f
     private var nextId = 1L
     private var patternIndexHint = 0
+    private var consecutiveSwordPatterns = 0
+    private val recentHeavyCategories = ArrayDeque<AttackCategory>()
     private var phase2ExchangeCount = 0
     private var cloneSpawnTimer = 0f
     private var lastDodgeCalloutTime = -10f
@@ -447,6 +479,8 @@ class CombatEngine(
         bossDef = BossCatalog.byType(bossType)
         hitstopTimer = 0f
         patternIndexHint = 0
+        consecutiveSwordPatterns = 0
+        recentHeavyCategories.clear()
         cloneSpawnTimer = 0f
         state = createInitialSnapshot(state.screenMode, state.attackSpeedPreset)
     }
@@ -467,6 +501,8 @@ class CombatEngine(
         }
         hitstopTimer = 0f
         patternIndexHint = 0
+        consecutiveSwordPatterns = 0
+        recentHeavyCategories.clear()
         phase2ExchangeCount = 0
         cloneSpawnTimer = 0f
         lastDodgeCalloutTime = -10f
@@ -487,6 +523,8 @@ class CombatEngine(
         bossDef = CrimsonRoninBoss
         hitstopTimer = 0f
         patternIndexHint = 0
+        consecutiveSwordPatterns = 0
+        recentHeavyCategories.clear()
         phase2ExchangeCount = 0
         cloneSpawnTimer = 0f
         lastDodgeCalloutTime = -10f
@@ -1133,11 +1171,37 @@ class CombatEngine(
         spawnDustBurst(p.x, if (inSkyDash) p.y else 4f, 8)
         notifyMindReaderOfPlayerMove(if (direction < 0f) MindMoveKind.DODGE_LEFT else MindMoveKind.DODGE_RIGHT)
         if (state.screenMode == ScreenMode.TUTORIAL && state.tutorial.step == TutorialStep.DODGE_SWIPE) {
-            advanceTutorialStep(
-                nextStep = TutorialStep.COMPLETE,
-                nextTarget = 1,
-                feedback = "MÜKEMMEL KAÇINMA — HAZIRSIN!"
-            )
+            val b = state.boss
+            val tut = state.tutorial
+            if (b.action == BossAction.UNBLOCKABLE_THRUST || b.dangerWarningAlpha > 0.10f) {
+                if (!tut.currentRepCounted) {
+                    val nextCount = tut.stepProgress + 1
+                    if (nextCount >= tut.stepTarget) {
+                        advanceTutorialStep(
+                            nextStep = TutorialStep.COMPLETE,
+                            nextTarget = 1,
+                            feedback = "MÜKEMMEL KAÇINMA — HAZIRSIN!"
+                        )
+                    } else {
+                        emitSound(CombatSoundEvent.ParryClang(1))
+                        state = state.copy(
+                            tutorial = tut.copy(
+                                stepProgress = nextCount,
+                                currentRepCounted = true,
+                                feedbackText = "MÜKEMMEL KAÇIŞ!  $nextCount / ${tut.stepTarget}",
+                                feedbackTimer = 1.35f,
+                                feedbackIsError = false
+                            )
+                        )
+                    }
+                }
+            } else {
+                setTutorialFeedback(
+                    message = "KIRMIZI UYARIDA ← VEYA → KAYDIR",
+                    isError = false,
+                    durationSec = 1.25f
+                )
+            }
         }
     }
 
@@ -1294,15 +1358,22 @@ class CombatEngine(
 
     private fun advanceTutorialStep(nextStep: TutorialStep, nextTarget: Int, feedback: String) {
         val isComplete = nextStep == TutorialStep.COMPLETE
+        val preserveSlowMo = state.player.action == PlayerAction.SLOWMO_COUNTER
         state = state.copy(
             pendingImpacts = emptyList(),
             shockwaves = emptyList(),
             beam = ArcaneBeamState(),
             boss = state.boss.copy(
-                action = BossAction.IDLE,
-                actionTimer = 0f,
+                action = if (preserveSlowMo) state.boss.action else BossAction.IDLE,
+                y = 0f,
+                actionTimer = if (preserveSlowMo) state.boss.actionTimer else 0f,
                 activePattern = null,
-                attackCooldown = if (nextStep == TutorialStep.JUMP_SHOCKWAVE || nextStep == TutorialStep.CROUCH_BEAM) 0.55f else 0.70f,
+                skyLeapStage = SkyLeapStage.CROUCH,
+                skyLeapRemainingChain = 0,
+                attackCooldown = when (nextStep) {
+                    TutorialStep.JUMP_SHOCKWAVE, TutorialStep.CROUCH_BEAM, TutorialStep.DODGE_SWIPE -> 0.50f
+                    else -> 0.65f
+                },
                 telegraphGlintAlpha = 0f,
                 dangerWarningAlpha = 0f
             ),
@@ -1312,8 +1383,10 @@ class CombatEngine(
                 stepTarget = nextTarget,
                 stepTimer = 0f,
                 beamCrouchHoldSec = 0f,
+                lastCountedWaveId = -1L,
+                currentRepCounted = false,
                 feedbackText = feedback,
-                feedbackTimer = 1.35f,
+                feedbackTimer = 1.40f,
                 feedbackIsError = false,
                 transitionTimer = if (isComplete) TUTORIAL_COMPLETE_HOLD_SEC else 0f
             )
@@ -1362,102 +1435,33 @@ class CombatEngine(
                 }
             }
 
-            TutorialStep.ATTACK -> {
-                val curBoss = state.boss
-                val desiredX = (state.player.x + 132f).coerceIn(-ARENA_HALF_WIDTH + 60f, ARENA_HALF_WIDTH - 60f)
-                val smoothedX = curBoss.x + (desiredX - curBoss.x) * (dt * 5f).coerceIn(0f, 1f)
-                state = state.copy(
-                    boss = curBoss.copy(
-                        x = smoothedX,
-                        action = BossAction.IDLE,
-                        facing = if (state.player.x >= smoothedX) 1f else -1f
-                    )
-                )
-            }
-
-            TutorialStep.JUMP_SHOCKWAVE -> {
-                val curBoss = state.boss
-                val desiredX = (state.player.x + 250f).coerceIn(-ARENA_HALF_WIDTH + 40f, ARENA_HALF_WIDTH - 40f)
-                val smoothedX = curBoss.x + (desiredX - curBoss.x) * (dt * 4.5f).coerceIn(0f, 1f)
-                if (state.shockwaves.isEmpty()) {
-                    val cd = curBoss.attackCooldown - dt
-                    if (cd <= 0f) {
-                        val dir = if (state.player.x >= smoothedX) 1f else -1f
-                        emitSound(CombatSoundEvent.ShockwaveSlam)
-                        spawnDustBurst(smoothedX, 6f, 12)
-                        val wave = Shockwave(
-                            id = nextId++,
-                            x = smoothedX + dir * 24f,
-                            vx = dir * 420f,
-                            width = 52f,
-                            height = 72f,
-                            life = 2.0f,
-                            maxLife = 2.0f
-                        )
-                        state = state.copy(
-                            boss = curBoss.copy(x = smoothedX, facing = dir, attackCooldown = 1.15f),
-                            shockwaves = listOf(wave)
-                        )
-                    } else {
-                        state = state.copy(boss = curBoss.copy(x = smoothedX, attackCooldown = cd))
-                    }
-                } else {
-                    state = state.copy(boss = curBoss.copy(x = smoothedX))
-                    val clearedWave = state.shockwaves.any { wave ->
-                        !wave.hasHitPlayer &&
-                            state.player.y > 46f &&
-                            abs(wave.x - state.player.x) < 115f
-                    }
-                    if (clearedWave) {
-                        emitSound(CombatSoundEvent.ParryClang(1))
-                        advanceTutorialStep(
-                            nextStep = TutorialStep.CROUCH_BEAM,
-                            nextTarget = 1,
-                            feedback = "HARİKA ZIPLAYIŞ! ŞİMDİ IŞIN ALTINA EĞİL"
-                        )
-                    }
-                }
-            }
-
-            TutorialStep.CROUCH_BEAM -> {
+            TutorialStep.PARRY_COMBO -> {
                 val curBoss = state.boss
                 when (curBoss.action) {
-                    BossAction.ARCANE_BEAM -> {
-                        updateBossArcaneBeam(dt, max(0f, curBoss.hurtFlashTimer - dt))
-                        val curBeam = state.beam
-                        val curPlayer = state.player
-                        if (curBeam.active && !curBeam.hasHitPlayer && curPlayer.action == PlayerAction.CROUCH && curPlayer.y <= 10f) {
-                            val held = state.tutorial.beamCrouchHoldSec + dt
-                            if (held >= 0.42f) {
-                                emitSound(CombatSoundEvent.ParryClang(2))
-                                advanceTutorialStep(
-                                    nextStep = TutorialStep.DODGE_SWIPE,
-                                    nextTarget = 1,
-                                    feedback = "MÜKEMMEL! SON ADIM: YANA KAÇIN"
+                    BossAction.SWORD_COMBO -> updateBossSwordCombo(dt, max(0f, curBoss.hurtFlashTimer - dt))
+                    BossAction.STAGGERED -> {
+                        val t = curBoss.actionTimer + dt
+                        if (t >= 0.45f) {
+                            state = state.copy(
+                                boss = curBoss.copy(
+                                    action = BossAction.IDLE,
+                                    actionTimer = 0f,
+                                    attackCooldown = 0.40f
                                 )
-                            } else {
-                                state = state.copy(tutorial = state.tutorial.copy(beamCrouchHoldSec = held))
-                            }
+                            )
+                        } else {
+                            state = state.copy(boss = curBoss.copy(actionTimer = t))
                         }
                     }
                     else -> {
-                        val desiredX = (state.player.x + 255f).coerceIn(-ARENA_HALF_WIDTH + 40f, ARENA_HALF_WIDTH - 40f)
-                        val smoothedX = curBoss.x + (desiredX - curBoss.x) * (dt * 4.5f).coerceIn(0f, 1f)
                         val cd = curBoss.attackCooldown - dt
+                        val desiredX = (state.player.x + 148f).coerceIn(-ARENA_HALF_WIDTH + 60f, ARENA_HALF_WIDTH - 60f)
+                        val smoothedX = curBoss.x + (desiredX - curBoss.x) * (dt * 6f).coerceIn(0f, 1f)
                         if (cd <= 0f) {
-                            val dir = if (state.player.x >= smoothedX) 1f else -1f
-                            emitSound(CombatSoundEvent.BeamCharge)
                             state = state.copy(
-                                boss = curBoss.copy(
-                                    x = smoothedX,
-                                    facing = dir,
-                                    action = BossAction.ARCANE_BEAM,
-                                    actionTimer = 0f,
-                                    actionDuration = 1.95f,
-                                    attackCooldown = 0.70f
-                                ),
-                                tutorial = state.tutorial.copy(beamCrouchHoldSec = 0f)
+                                boss = curBoss.copy(x = desiredX, facing = if (state.player.x >= desiredX) 1f else -1f)
                             )
+                            startBossPattern(TUTORIAL_DOUBLE_COMBO_PATTERN)
                         } else {
                             state = state.copy(boss = curBoss.copy(x = smoothedX, attackCooldown = cd))
                         }
@@ -1465,19 +1469,221 @@ class CombatEngine(
                 }
             }
 
-            TutorialStep.DODGE_SWIPE -> {
+            TutorialStep.ATTACK -> {
                 val curBoss = state.boss
-                val desiredX = (state.player.x + 170f).coerceIn(-ARENA_HALF_WIDTH + 50f, ARENA_HALF_WIDTH - 50f)
-                val smoothedX = curBoss.x + (desiredX - curBoss.x) * (dt * 4.5f).coerceIn(0f, 1f)
-                val pulseWarning = (0.45f + 0.45f * sin(state.worldTime * 5.2f)).coerceIn(0f, 1f)
+                val desiredX = (state.player.x + 132f).coerceIn(-ARENA_HALF_WIDTH + 60f, ARENA_HALF_WIDTH - 60f)
+                val smoothedX = curBoss.x + (desiredX - curBoss.x) * (dt * 5f).coerceIn(0f, 1f)
                 state = state.copy(
                     boss = curBoss.copy(
                         x = smoothedX,
-                        action = BossAction.IDLE,
-                        facing = if (state.player.x >= smoothedX) 1f else -1f,
-                        dangerWarningAlpha = pulseWarning
+                        y = 0f,
+                        action = if (curBoss.action == BossAction.STAGGERED) BossAction.STAGGERED else BossAction.IDLE,
+                        facing = if (state.player.x >= smoothedX) 1f else -1f
                     )
                 )
+            }
+
+            TutorialStep.JUMP_SHOCKWAVE -> {
+                // Real Boss 1 Sky Leap Slam: Karan visibly leaps high into the air, slams the ground,
+                // and releases the shockwave so the player learns the real telegraph + jump timing!
+                val curBoss = state.boss
+                when (curBoss.action) {
+                    BossAction.SKY_LEAP_SLAM -> {
+                        updateBossSkyLeap(dt, max(0f, curBoss.hurtFlashTimer - dt))
+                    }
+                    else -> {
+                        val desiredX = (state.player.x + 255f).coerceIn(-ARENA_HALF_WIDTH + 65f, ARENA_HALF_WIDTH - 65f)
+                        val smoothedX = curBoss.x + (desiredX - curBoss.x) * (dt * 4.5f).coerceIn(0f, 1f)
+                        if (state.shockwaves.isEmpty()) {
+                            val cd = curBoss.attackCooldown - dt
+                            if (cd <= 0f) {
+                                val dir = if (state.player.x >= smoothedX) 1f else -1f
+                                emitSound(CombatSoundEvent.JumpWhoosh)
+                                state = state.copy(
+                                    boss = curBoss.copy(
+                                        x = smoothedX,
+                                        y = 0f,
+                                        vx = 0f,
+                                        facing = dir,
+                                        action = BossAction.SKY_LEAP_SLAM,
+                                        skyLeapStage = SkyLeapStage.CROUCH,
+                                        skyLeapTotalChain = 1,
+                                        skyLeapRemainingChain = 0,
+                                        actionTimer = 0f,
+                                        actionDuration = 0.16f,
+                                        hitEvaluated = false
+                                    ),
+                                    tutorial = state.tutorial.copy(currentRepCounted = false)
+                                )
+                            } else {
+                                state = state.copy(boss = curBoss.copy(x = smoothedX, y = 0f, attackCooldown = cd))
+                            }
+                        } else {
+                            state = state.copy(boss = curBoss.copy(x = smoothedX, y = 0f))
+                        }
+                    }
+                }
+
+                // Count each cleanly jumped shockwave once (2 live reps)
+                val curTut = state.tutorial
+                val clearedWave = state.shockwaves.firstOrNull { wave ->
+                    !wave.hasHitPlayer &&
+                        wave.id != curTut.lastCountedWaveId &&
+                        state.player.y > 42f &&
+                        abs(wave.x - state.player.x) < 120f
+                }
+                if (clearedWave != null) {
+                    emitSound(CombatSoundEvent.ParryClang(1))
+                    val nextCount = curTut.stepProgress + 1
+                    if (nextCount >= curTut.stepTarget) {
+                        advanceTutorialStep(
+                            nextStep = TutorialStep.CROUCH_BEAM,
+                            nextTarget = 2,
+                            feedback = "HARİKA ZIPLAYIŞ! ŞİMDİ IŞINDA BASILI EĞİL"
+                        )
+                    } else {
+                        state = state.copy(
+                            tutorial = curTut.copy(
+                                stepProgress = nextCount,
+                                lastCountedWaveId = clearedWave.id,
+                                feedbackText = "GÜZEL ZIPLAYIŞ!  $nextCount / ${curTut.stepTarget}",
+                                feedbackTimer = 1.35f,
+                                feedbackIsError = false
+                            )
+                        )
+                    }
+                }
+            }
+
+            TutorialStep.CROUCH_BEAM -> {
+                // Real Boss 1 Long Arcane Beam: player must swipe down AND hold crouch under the beam (2 reps)!
+                val curBoss = state.boss
+                when (curBoss.action) {
+                    BossAction.ARCANE_BEAM -> {
+                        updateBossArcaneBeam(dt, max(0f, curBoss.hurtFlashTimer - dt))
+                        val curBeam = state.beam
+                        val curPlayer = state.player
+                        val curTut = state.tutorial
+                        if (curBeam.active && !curBeam.hasHitPlayer && !curTut.currentRepCounted) {
+                            if (curPlayer.action == PlayerAction.CROUCH && curPlayer.y <= 10f) {
+                                val held = curTut.beamCrouchHoldSec + dt
+                                if (held >= 0.48f) {
+                                    emitSound(CombatSoundEvent.ParryClang(2))
+                                    val nextCount = curTut.stepProgress + 1
+                                    if (nextCount >= curTut.stepTarget) {
+                                        advanceTutorialStep(
+                                            nextStep = TutorialStep.DODGE_SWIPE,
+                                            nextTarget = 2,
+                                            feedback = "MÜKEMMEL! ŞİMDİ AĞIR DARBEDEN KAÇIN"
+                                        )
+                                    } else {
+                                        state = state.copy(
+                                            beam = ArcaneBeamState(),
+                                            boss = state.boss.copy(
+                                                action = BossAction.IDLE,
+                                                actionTimer = 0f,
+                                                attackCooldown = 0.65f
+                                            ),
+                                            tutorial = curTut.copy(
+                                                stepProgress = nextCount,
+                                                beamCrouchHoldSec = 0f,
+                                                currentRepCounted = true,
+                                                feedbackText = "HARİKA EĞİLME!  $nextCount / ${curTut.stepTarget}",
+                                                feedbackTimer = 1.35f,
+                                                feedbackIsError = false
+                                            )
+                                        )
+                                    }
+                                } else {
+                                    state = state.copy(tutorial = curTut.copy(beamCrouchHoldSec = held))
+                                }
+                            } else if (curTut.beamCrouchHoldSec > 0.08f) {
+                                state = state.copy(
+                                    tutorial = curTut.copy(
+                                        beamCrouchHoldSec = 0f,
+                                        feedbackText = "ERKEN BIRAKTIN — BASILI TUT!",
+                                        feedbackTimer = 1.45f,
+                                        feedbackIsError = true
+                                    )
+                                )
+                            }
+                        }
+                    }
+                    else -> {
+                        val desiredX = (state.player.x + 255f).coerceIn(-ARENA_HALF_WIDTH + 55f, ARENA_HALF_WIDTH - 55f)
+                        val smoothedX = curBoss.x + (desiredX - curBoss.x) * (dt * 4.5f).coerceIn(0f, 1f)
+                        val cd = curBoss.attackCooldown - dt
+                        if (cd <= 0f) {
+                            val dir = if (state.player.x >= smoothedX) 1f else -1f
+                            val chargeDur = beamChargeDurSec(1)
+                            val fireDur = 1.32f
+                            emitSound(CombatSoundEvent.BeamCharge)
+                            state = state.copy(
+                                boss = curBoss.copy(
+                                    x = smoothedX,
+                                    y = 0f,
+                                    facing = dir,
+                                    action = BossAction.ARCANE_BEAM,
+                                    beamFireDuration = fireDur,
+                                    beamExtended = true,
+                                    actionTimer = 0f,
+                                    actionDuration = chargeDur + fireDur + 0.16f,
+                                    attackCooldown = 0.65f
+                                ),
+                                tutorial = state.tutorial.copy(
+                                    beamCrouchHoldSec = 0f,
+                                    currentRepCounted = false
+                                )
+                            )
+                        } else {
+                            state = state.copy(boss = curBoss.copy(x = smoothedX, y = 0f, attackCooldown = cd))
+                        }
+                    }
+                }
+            }
+
+            TutorialStep.DODGE_SWIPE -> {
+                // Real Boss 1 Unblockable Red Overhead Smash: player must dodge Left/Right when red strike comes (2 reps)!
+                val curBoss = state.boss
+                when (curBoss.action) {
+                    BossAction.UNBLOCKABLE_THRUST -> {
+                        updateBossUnblockable(dt, max(0f, curBoss.hurtFlashTimer - dt))
+                    }
+                    else -> {
+                        val desiredX = (state.player.x + 158f).coerceIn(-ARENA_HALF_WIDTH + 60f, ARENA_HALF_WIDTH - 60f)
+                        val smoothedX = curBoss.x + (desiredX - curBoss.x) * (dt * 5.0f).coerceIn(0f, 1f)
+                        val cd = curBoss.attackCooldown - dt
+                        if (cd <= 0f) {
+                            val dir = if (state.player.x >= smoothedX) 1f else -1f
+                            val windup = unblockableWindupSec(1)
+                            emitSound(CombatSoundEvent.UnblockableWarning)
+                            state = state.copy(
+                                boss = curBoss.copy(
+                                    x = smoothedX,
+                                    y = 0f,
+                                    vx = 0f,
+                                    facing = dir,
+                                    action = BossAction.UNBLOCKABLE_THRUST,
+                                    actionTimer = 0f,
+                                    actionDuration = windup + UNBLOCKABLE_LUNGE_DUR_SEC + 0.44f,
+                                    hitEvaluated = false,
+                                    dangerWarningAlpha = 1f
+                                ),
+                                tutorial = state.tutorial.copy(currentRepCounted = false)
+                            )
+                        } else {
+                            state = state.copy(
+                                boss = curBoss.copy(
+                                    x = smoothedX,
+                                    y = 0f,
+                                    facing = if (state.player.x >= smoothedX) 1f else -1f,
+                                    attackCooldown = cd,
+                                    dangerWarningAlpha = 0f
+                                )
+                            )
+                        }
+                    }
+                }
             }
 
             TutorialStep.COMPLETE -> {
@@ -1673,23 +1879,55 @@ class CombatEngine(
             }
         }
 
-        if (state.screenMode == ScreenMode.TUTORIAL && state.tutorial.step == TutorialStep.PARRY_TIMING) {
-            val nextCount = state.tutorial.stepProgress + 1
-            if (nextCount >= state.tutorial.stepTarget) {
-                advanceTutorialStep(
-                    nextStep = TutorialStep.ATTACK,
-                    nextTarget = 2,
-                    feedback = "MÜKEMMEL BLOK! ŞİMDİ SALDIR"
-                )
-            } else {
-                state = state.copy(
-                    tutorial = state.tutorial.copy(
-                        stepProgress = nextCount,
-                        feedbackText = "MÜKEMMEL BLOK!  $nextCount / ${state.tutorial.stepTarget}",
-                        feedbackTimer = 1.35f,
-                        feedbackIsError = false
-                    )
-                )
+        if (state.screenMode == ScreenMode.TUTORIAL) {
+            when (state.tutorial.step) {
+                TutorialStep.PARRY_TIMING -> {
+                    val nextCount = state.tutorial.stepProgress + 1
+                    if (nextCount >= state.tutorial.stepTarget) {
+                        advanceTutorialStep(
+                            nextStep = TutorialStep.PARRY_COMBO,
+                            nextTarget = 2,
+                            feedback = "MÜKEMMEL BLOK! ŞİMDİ 2'Lİ KOMBO"
+                        )
+                    } else {
+                        state = state.copy(
+                            tutorial = state.tutorial.copy(
+                                stepProgress = nextCount,
+                                feedbackText = "MÜKEMMEL BLOK!  $nextCount / ${state.tutorial.stepTarget}",
+                                feedbackTimer = 1.35f,
+                                feedbackIsError = false
+                            )
+                        )
+                    }
+                }
+                TutorialStep.PARRY_COMBO -> {
+                    if (isFullComboParry) {
+                        val nextCount = state.tutorial.stepProgress + 1
+                        if (nextCount >= state.tutorial.stepTarget) {
+                            advanceTutorialStep(
+                                nextStep = TutorialStep.ATTACK,
+                                nextTarget = 3,
+                                feedback = "KOMBO BLOKLANDI! ŞİMDİ SALDIR"
+                            )
+                        } else {
+                            state = state.copy(
+                                tutorial = state.tutorial.copy(
+                                    stepProgress = nextCount,
+                                    feedbackText = "KOMBO BLOK!  $nextCount / ${state.tutorial.stepTarget}",
+                                    feedbackTimer = 1.35f,
+                                    feedbackIsError = false
+                                )
+                            )
+                        }
+                    } else {
+                        setTutorialFeedback(
+                            message = "DEVAM — 2. VURUŞU DA BLOKLA!",
+                            isError = false,
+                            durationSec = 0.90f
+                        )
+                    }
+                }
+                else -> Unit
             }
         }
     }
@@ -2015,7 +2253,9 @@ class CombatEngine(
                         nextAction = PlayerAction.PARRY_WHIFF
                         nextTimer = 0f
                         emitSound(CombatSoundEvent.ParryWhiff)
-                        if (state.screenMode == ScreenMode.TUTORIAL && state.tutorial.step == TutorialStep.PARRY_TIMING) {
+                        if (state.screenMode == ScreenMode.TUTORIAL &&
+                            (state.tutorial.step == TutorialStep.PARRY_TIMING || state.tutorial.step == TutorialStep.PARRY_COMBO)
+                        ) {
                             setTutorialFeedback(
                                 message = "ERKEN BASTIN — KILIÇ TAM DEĞDİĞİNDE DOKUN",
                                 isError = true,
@@ -4791,13 +5031,32 @@ class CombatEngine(
             pat to w
         }.filter { it.second > 0f }
         if (weighted.isEmpty()) return eligible.first()
-        val total = weighted.sumOf { it.second.toDouble() }.toFloat()
+
+        // Anti-streak guarantee: after too many normal sword combos in a row, automatically
+        // force a heavy attack (jump shockwave, crouch beam/swoop, or side-dodge unblockable),
+        // prioritizing heavy categories not used recently so every dodge/jump/crouch type appears!
+        val heavyWeighted = weighted.filter { it.first.category != AttackCategory.PARRYABLE_SWORD }
+        val pool = if (heavyWeighted.isNotEmpty() && consecutiveSwordPatterns >= MAX_CONSECUTIVE_SWORD_PATTERNS) {
+            val distinctHeavyCategories = heavyWeighted.map { it.first.category }.toSet()
+            val unseenHeavy = heavyWeighted.filter { it.first.category !in recentHeavyCategories }
+            val lastHeavyCat = recentHeavyCategories.lastOrNull()
+            when {
+                unseenHeavy.isNotEmpty() -> unseenHeavy
+                distinctHeavyCategories.size > 1 && lastHeavyCat != null ->
+                    heavyWeighted.filter { it.first.category != lastHeavyCat }.ifEmpty { heavyWeighted }
+                else -> heavyWeighted
+            }
+        } else {
+            weighted
+        }
+
+        val total = pool.sumOf { it.second.toDouble() }.toFloat()
         var pick = rng.nextFloat() * total
-        for ((pat, w) in weighted) {
+        for ((pat, w) in pool) {
             pick -= w
             if (pick <= 0f) return pat
         }
-        return weighted.first().first
+        return pool.first().first
     }
 
     /**
@@ -6896,6 +7155,18 @@ class CombatEngine(
 
     private fun startBossPattern(rawPattern: BossPattern) {
         val pattern = applyHardModePattern(rawPattern)
+        if (state.screenMode == ScreenMode.PLAYING) {
+            if (pattern.category == AttackCategory.PARRYABLE_SWORD) {
+                consecutiveSwordPatterns++
+            } else {
+                consecutiveSwordPatterns = 0
+                recentHeavyCategories.remove(pattern.category)
+                recentHeavyCategories.addLast(pattern.category)
+                while (recentHeavyCategories.size > 4) {
+                    recentHeavyCategories.removeFirst()
+                }
+            }
+        }
         // Boss 2 Phase 1: constantly shadow-step across Left <-> Right when initiating attacks!
         if (state.bossType == BossType.WHITE_KUNOICHI && state.boss.phase == 1) {
             performKunoichiPhase1SideSwitch(emitPoofSound = true)
@@ -7724,9 +7995,10 @@ class CombatEngine(
             spawnHitSparks(p.x, p.y + 108f, UnblockableRed, 8)
             val feedback = when (state.tutorial.step) {
                 TutorialStep.PARRY_TIMING -> "KILIÇ TAM DEĞDİĞİNDE SOLA DOKUN — ÖNCEDEN BASMA"
-                TutorialStep.JUMP_SHOCKWAVE -> "DALGA GELİRKEN YUKARI KAYDIR"
-                TutorialStep.CROUCH_BEAM -> "AŞAĞI KAYDIRIP BASILI TUT — EĞİL!"
-                TutorialStep.DODGE_SWIPE -> "SOLA VEYA SAĞA KAYDIRARAK KAÇIN"
+                TutorialStep.PARRY_COMBO -> "ART ARDA 2 VURUŞTA SOLA DOKUN"
+                TutorialStep.JUMP_SHOCKWAVE -> "BOSS ZIPLADIKTAN SONRA DALGADAN ↑ ATLA"
+                TutorialStep.CROUCH_BEAM -> "AŞAĞI KAYDIRIP BASILI TUT — BIRAKMA!"
+                TutorialStep.DODGE_SWIPE -> "KIRMIZI UYARIDA ← VEYA → KAYDIR"
                 else -> "TEKRAR DENE"
             }
             state = state.copy(
@@ -7851,7 +8123,7 @@ class CombatEngine(
                 if (nextCount >= state.tutorial.stepTarget) {
                     advanceTutorialStep(
                         nextStep = TutorialStep.JUMP_SHOCKWAVE,
-                        nextTarget = 1,
+                        nextTarget = 2,
                         feedback = "HARİKA SALDIRI! ŞİMDİ DALGADAN ZIPLA"
                     )
                 } else {

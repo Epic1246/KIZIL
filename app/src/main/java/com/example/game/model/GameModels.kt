@@ -70,6 +70,7 @@ enum class ScreenMode {
 
 enum class TutorialStep {
     PARRY_TIMING,
+    PARRY_COMBO,
     ATTACK,
     JUMP_SHOCKWAVE,
     CROUCH_BEAM,
@@ -84,6 +85,8 @@ data class TutorialState(
     val stepTarget: Int = 2,
     val stepTimer: Float = 0f,
     val beamCrouchHoldSec: Float = 0f,
+    val lastCountedWaveId: Long = -1L,
+    val currentRepCounted: Boolean = false,
     val feedbackText: String = "",
     val feedbackTimer: Float = 0f,
     val feedbackIsError: Boolean = false,
