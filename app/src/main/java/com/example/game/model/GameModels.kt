@@ -645,6 +645,8 @@ data class CosmicEntityState(
     val riftPortalOpen: Float = 0f,
     val riftPortalX: Float = 185f,
     val riftPortalY: Float = 470f,
+    val riftExitStartX: Float = 185f,
+    val riftExitStartY: Float = 0f,
     val riftTransitionTimer: Float = 0f,
     val riftCurrentBoss: BossType? = null,
     val riftCurrentKind: CosmicRiftAttackKind? = null

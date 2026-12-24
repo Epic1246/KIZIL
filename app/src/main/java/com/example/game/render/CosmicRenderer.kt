@@ -238,8 +238,8 @@ internal object CosmicRenderer {
         val ry = tr.len(34f * open)
         val pulse = 0.85f + 0.15f * sin(wt * 18f)
 
-        // Vertical ceiling warp beam ONLY while dropping down or pulling back up!
-        if (c.riftStage == CosmicRiftStage.ENTER_DROP || c.riftStage == CosmicRiftStage.EXIT_PULL) {
+        // Overhead warp beam: vertical drop beam during ENTER_DROP; angled tractor pull beam back to SAME portal during EXIT_PULL!
+        if (c.riftStage == CosmicRiftStage.ENTER_DROP) {
             val groundPt = tr.toScreen(c.riftPortalX, 0f)
             val beamW = tr.len(54f * open)
             drawRect(
@@ -254,6 +254,30 @@ internal object CosmicRenderer {
                 ),
                 topLeft = Offset(center.x - beamW * 0.5f, center.y),
                 size = Size(beamW, (groundPt.y - center.y).coerceAtLeast(1f))
+            )
+        } else if (c.riftStage == CosmicRiftStage.EXIT_PULL) {
+            val bossPt = tr.toScreen(snapshot.boss.x, snapshot.boss.y + 84f)
+            drawLine(
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        CosmicCyan.copy(alpha = 0.55f * open),
+                        ArcaneViolet.copy(alpha = 0.40f * open),
+                        CosmicGold.copy(alpha = 0.24f * open)
+                    ),
+                    start = center,
+                    end = bossPt
+                ),
+                start = center,
+                end = bossPt,
+                strokeWidth = tr.len(46f * open),
+                cap = StrokeCap.Round
+            )
+            drawLine(
+                color = Color.White.copy(alpha = 0.55f * open),
+                start = center,
+                end = bossPt,
+                strokeWidth = tr.len(10f * open),
+                cap = StrokeCap.Round
             )
         }
 

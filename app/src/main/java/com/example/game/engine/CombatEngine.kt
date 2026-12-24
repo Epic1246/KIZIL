@@ -36,8 +36,11 @@ class CombatEngine(
         const val BOSS_SWORD_REACH = 232f
 
         // Exact -150ms (early) / +120ms (late grace) = 270ms total parry timing window
+        // Invisible Angel form widens parry window to -165ms / +165ms (330ms total)
         const val PARRY_EARLY_WINDOW_SEC = 0.155f
         const val PARRY_LATE_GRACE_SEC = 0.120f
+        const val ANGEL_INVISIBLE_PARRY_EARLY_SEC = 0.165f
+        const val ANGEL_INVISIBLE_PARRY_LATE_SEC = 0.165f
         const val PARRY_WHIFF_DURATION_SEC = 0.24f
         const val PARRY_HEAL_HP = 5
 
@@ -128,7 +131,8 @@ class CombatEngine(
         const val MIND_BLOCK_PREP_SEC = 0.055f
 
         // Boss 4: Gök Meleği — Seraf (Winged Invisible Angel + Phase 3 Cloud Sky Arena)
-        const val ANGEL_VANISH_SLOWMO_SEC = 1.65f
+        const val ANGEL_VANISH_SLOWMO_SEC = 2.85f
+        const val ANGEL_COMBO_START_SHIMMER_SEC = 0.36f
         const val ANGEL_CLOUD_ASCENT_SEC = 2.15f
         const val ANGEL_CLOUD_FALL_SEC = 0.92f
         const val ANGEL_CLOUD_FALL_HP = 160
@@ -165,15 +169,15 @@ class CombatEngine(
         const val COSMIC_STARFALL_VERT_DASH_SPEED = 860f
         const val COSMIC_STARFALL_MAX_STARS = 460
         const val COSMIC_STARFALL_STAR_DAMAGE = 10
-        const val COSMIC_STARFALL_HITBOX_STAR_MULT = 0.45f
-        const val COSMIC_STARFALL_HERO_CORE_RADIUS = 7f
+        const val COSMIC_STARFALL_HITBOX_STAR_MULT = 0.58f
+        const val COSMIC_STARFALL_HERO_CORE_RADIUS = 8.0f
         const val COSMIC_RIFT_ZOOM = 0.50f
         const val COSMIC_RIFT_MIN_WAVES = 12
         const val COSMIC_RIFT_MAX_WAVES = 15
         const val COSMIC_RIFT_CEILING_Y = 475f
-        const val COSMIC_RIFT_ENTER_DROP_SEC = 0.25f
-        const val COSMIC_RIFT_EXIT_PULL_SEC = 0.24f
-        const val COSMIC_RIFT_TRANSITION_SEC = 0.22f
+        const val COSMIC_RIFT_ENTER_DROP_SEC = 0.42f
+        const val COSMIC_RIFT_EXIT_PULL_SEC = 0.30f
+        const val COSMIC_RIFT_TRANSITION_SEC = 0.24f
         const val COSMIC_RIFT_MINI_FRENZY_HITS = 12
         const val COSMIC_RIFT_MINI_STORM_CLONES = 10
 
@@ -672,8 +676,8 @@ class CombatEngine(
         // Auto-face nearest imminent threat (Twin Clone or Boss, including invisible Angel left/right!) when raising guard!
         val autoFace = computeAutoParryFacing(p)
 
-        // 2. Enter +150ms EARLY active parry window (immediately cancels any ongoing attack before or after contact!)
-        val baseWindow = PARRY_EARLY_WINDOW_SEC
+        // 2. Enter EARLY active parry window (-155ms normal, -165ms while Angel is invisible; immediately cancels ongoing attack!)
+        val baseWindow = currentParryEarlyWindowSec()
         val effectiveWindow = max(0.095f, baseWindow - tapLatencyCompensationSec * 0.5f)
         state = state.copy(
             player = p.copy(
@@ -697,10 +701,19 @@ class CombatEngine(
      * is actively arriving within the valid timely parry window right now — allowing anti-spam block
      * cooldown to be bypassed seamlessly for genuine fast consecutive enemy attacks!
      */
+    private fun isAngelInvisibleFormActive(): Boolean =
+        effectiveAttackBossType() == BossType.CELESTIAL_ANGEL && state.angel.invisible
+
+    private fun currentParryEarlyWindowSec(): Float =
+        if (isAngelInvisibleFormActive()) ANGEL_INVISIBLE_PARRY_EARLY_SEC else PARRY_EARLY_WINDOW_SEC
+
+    private fun currentParryLateGraceSec(): Float =
+        if (isAngelInvisibleFormActive()) ANGEL_INVISIBLE_PARRY_LATE_SEC else PARRY_LATE_GRACE_SEC
+
     private fun isTimelyIncomingEnemyAttack(tapLatencyCompensationSec: Float): Boolean {
         val p = state.player
         val b = state.boss
-        val earlyThreshold = PARRY_EARLY_WINDOW_SEC + 0.03f
+        val earlyThreshold = currentParryEarlyWindowSec() + 0.03f
 
         // 0. Pending late-grace impact waiting right now
         if (state.pendingImpacts.any { (it.remainingSec + tapLatencyCompensationSec) >= 0f }) {
@@ -4836,14 +4849,15 @@ class CombatEngine(
     private fun startAngelVanishSlowMo() {
         val b = state.boss
         emitSound(CombatSoundEvent.AngelVanish)
-        spawnHitSparks(b.x, b.y + 125f, Color(0xFFFFF8D6), 34)
-        spawnHitSparks(b.x, b.y + 110f, Color(0xFFF5C842), 24)
+        emitSound(CombatSoundEvent.SlowMoTrigger)
+        spawnHitSparks(b.x, b.y + 125f, Color(0xFFFFF8D6), 40)
+        spawnHitSparks(b.x, b.y + 110f, Color(0xFFF5C842), 30)
         state = state.copy(
             pendingImpacts = emptyList(),
             beam = ArcaneBeamState(),
-            timeScale = 0.28f,
-            slowMoOverlayAlpha = 0.50f,
-            phase2BannerTimer = 2.8f,
+            timeScale = 0.22f,
+            slowMoOverlayAlpha = 0.56f,
+            phase2BannerTimer = 3.2f,
             phaseBannerTitle = "FAZ II — GÖRÜNMEZ NUR",
             phaseBannerSubtitle = "AĞIR ÇEKİMDE KAYBOLDU — RUHANİ SESLERLE BLOKLA & EĞİL",
             boss = b.copy(
@@ -4863,37 +4877,80 @@ class CombatEngine(
                 shimmerTimer = 0f,
                 flightPhase = AngelFlightPhase.NONE
             ),
-            camera = state.camera.copy(shakeIntensity = max(state.camera.shakeIntensity, 16f))
+            camera = state.camera.copy(shakeIntensity = max(state.camera.shakeIntensity, 18f))
         )
     }
 
     private fun updateBossAngelVanishSlowMo(realDt: Float, nextHurtFlash: Float) {
         val b = state.boss
-        val timer = b.actionTimer + realDt
+        val prevTimer = b.actionTimer
+        val timer = prevTimer + realDt
         val dur = b.actionDuration.coerceAtLeast(0.01f)
+        val prevT = (prevTimer / dur).coerceIn(0f, 1f)
         val t = (timer / dur).coerceIn(0f, 1f)
 
+        // Stage 1 (0..0.24): Levitate serenely upward into divine light beam
+        // Stage 2 (0.24..0.78): Ethereal shimmering phase-out with rising golden light feathers
+        // Stage 3 (0.78..1.00): Blinding starburst flash at vanishing point & silent return to floor
+        val nextY = when {
+            t < 0.24f -> {
+                val u = (t / 0.24f).coerceIn(0f, 1f)
+                val eased = 1f - (1f - u) * (1f - u)
+                58f * eased
+            }
+            t < 0.78f -> 58f + sin((t - 0.24f) * 14f) * 4f
+            else -> {
+                val u = ((t - 0.78f) / 0.22f).coerceIn(0f, 1f)
+                58f * (1f - u * u)
+            }
+        }
+
         val nextOpacity = when {
-            t < 0.14f -> 1f
-            t < 0.84f -> (1f - ((t - 0.14f) / 0.70f)).coerceIn(0f, 1f)
+            t < 0.20f -> 1f
+            t < 0.78f -> {
+                val u = ((t - 0.20f) / 0.58f).coerceIn(0f, 1f)
+                val smoothFade = 1f - (u * u * (3f - 2f * u))
+                // Subtle ethereal phase-flicker pulse as her form dissolves into pure light
+                val flicker = 0.88f + 0.12f * sin(u * PI.toFloat() * 7f)
+                (smoothFade * flicker).coerceIn(0f, 1f)
+            }
             else -> 0f
         }
         val nextTimeScale = when {
-            t < 0.78f -> 0.26f
-            else -> 0.26f + 0.74f * ((t - 0.78f) / 0.22f).coerceIn(0f, 1f)
+            t < 0.80f -> 0.22f
+            else -> 0.22f + 0.78f * ((t - 0.80f) / 0.20f).coerceIn(0f, 1f)
         }
         val nextSlowMoAlpha = when {
-            t < 0.78f -> 0.48f * (1f - t * 0.25f)
-            else -> 0.36f * (1f - ((t - 0.78f) / 0.22f).coerceIn(0f, 1f))
+            t < 0.76f -> 0.54f * (0.85f + 0.15f * sin(t * PI.toFloat()))
+            else -> 0.46f * (1f - ((t - 0.76f) / 0.24f).coerceIn(0f, 1f))
         }
 
-        if (rng.nextFloat() < 0.45f) {
-            spawnHitSparks(
-                b.x + (rng.nextFloat() - 0.5f) * 90f,
-                b.y + 40f + rng.nextFloat() * 140f,
-                if (rng.nextBoolean()) Color(0xFFFFF8DC) else Color(0xFFF5C842),
-                1
+        // Trigger a crisp burst of ascending golden feathers/sparks right at the moment she fully disappears (t crosses 0.78)
+        var extraShake = state.camera.shakeIntensity
+        if (prevT < 0.78f && t >= 0.78f) {
+            emitSound(CombatSoundEvent.AngelVanish)
+            spawnHitSparks(b.x, nextY + 115f, Color(0xFFFFFCF0), 34)
+            spawnHitSparks(b.x, nextY + 110f, Color(0xFFF5C842), 26)
+            extraShake = max(extraShake, 14f)
+        }
+
+        // Helical ascending celestial feather-motes swirling around Seraf while dissolving
+        if (t < 0.86f && rng.nextFloat() < 0.72f) {
+            val spiralAngle = t * 18f + rng.nextFloat() * 1.4f
+            val spiralR = 26f + (1f - nextOpacity) * 58f + rng.nextFloat() * 24f
+            val mote = Particle(
+                x = b.x + cos(spiralAngle) * spiralR,
+                y = nextY + 25f + rng.nextFloat() * 155f,
+                vx = -sin(spiralAngle) * 55f + (rng.nextFloat() - 0.5f) * 32f,
+                vy = 140f + rng.nextFloat() * 190f,
+                size = 3.5f + rng.nextFloat() * 4.5f,
+                color = if (rng.nextBoolean()) Color(0xFFFFFCF0) else Color(0xFFF5C842),
+                life = 0.65f,
+                maxLife = 0.65f,
+                gravity = -180f,
+                isSpark = true
             )
+            state = state.copy(particles = appendSingleCapped(state.particles, mote, 160))
         }
 
         if (timer >= dur) {
@@ -4901,6 +4958,7 @@ class CombatEngine(
                 timeScale = 1f,
                 slowMoOverlayAlpha = 0f,
                 boss = b.copy(
+                    y = 0f,
                     action = BossAction.IDLE,
                     actionTimer = 0f,
                     attackCooldown = 0.36f,
@@ -4917,13 +4975,15 @@ class CombatEngine(
                 timeScale = nextTimeScale,
                 slowMoOverlayAlpha = nextSlowMoAlpha,
                 boss = b.copy(
+                    y = nextY,
                     actionTimer = timer,
                     hurtFlashTimer = nextHurtFlash
                 ),
                 angel = state.angel.copy(
                     invisible = nextOpacity <= 0.04f,
                     opacity = nextOpacity
-                )
+                ),
+                camera = state.camera.copy(shakeIntensity = extraShake)
             )
         }
     }
@@ -6430,13 +6490,27 @@ class CombatEngine(
                     return
                 }
                 if (nextTrans <= 0f) {
-                    // Open OVERHEAD CEILING portal and begin rapid drop-in from the sky!
-                    val side = if (rng.nextBoolean()) 1f else -1f
-                    val idealX = (p.x + side * IDEAL_DUEL_DISTANCE).coerceIn(-ARENA_HALF_WIDTH + 50f, ARENA_HALF_WIDTH - 50f)
-                    val portalX = if (abs(idealX - p.x) < 120f) {
-                        (p.x - side * IDEAL_DUEL_DISTANCE).coerceIn(-ARENA_HALF_WIDTH + 50f, ARENA_HALF_WIDTH - 50f)
+                    // Open a NEW OVERHEAD CEILING portal at a distinct spot from the previous wave & drop the boss down!
+                    val prevPortalX = c.riftPortalX
+                    val hasPrevWave = c.riftWaveIndex > 0
+                    val candidateRight = (p.x + IDEAL_DUEL_DISTANCE).coerceIn(-ARENA_HALF_WIDTH + 50f, ARENA_HALF_WIDTH - 50f)
+                    val candidateLeft = (p.x - IDEAL_DUEL_DISTANCE).coerceIn(-ARENA_HALF_WIDTH + 50f, ARENA_HALF_WIDTH - 50f)
+                    val candidates = listOf(candidateLeft, candidateRight).filter { abs(it - p.x) >= 115f }
+                    val portalX = if (hasPrevWave) {
+                        val farFromPrev = candidates.filter { abs(it - prevPortalX) >= 150f }
+                        when {
+                            farFromPrev.isNotEmpty() -> farFromPrev[rng.nextInt(farFromPrev.size)]
+                            candidates.isNotEmpty() -> candidates.maxBy { abs(it - prevPortalX) }
+                            else -> if (prevPortalX >= 0f) -220f else 220f
+                        }
                     } else {
-                        idealX
+                        val side = if (rng.nextBoolean()) 1f else -1f
+                        val idealX = (p.x + side * IDEAL_DUEL_DISTANCE).coerceIn(-ARENA_HALF_WIDTH + 50f, ARENA_HALF_WIDTH - 50f)
+                        if (abs(idealX - p.x) < 120f) {
+                            (p.x - side * IDEAL_DUEL_DISTANCE).coerceIn(-ARENA_HALF_WIDTH + 50f, ARENA_HALF_WIDTH - 50f)
+                        } else {
+                            idealX
+                        }
                     }
                     emitSound(CombatSoundEvent.CosmicRiftOpen)
                     spawnHitSparks(portalX, COSMIC_RIFT_CEILING_Y, Color(0xFF9DEFFF), 22)
@@ -6451,7 +6525,7 @@ class CombatEngine(
                         cosmic = c.copy(
                             riftStage = CosmicRiftStage.ENTER_DROP,
                             riftStageTimer = 0f,
-                            riftPortalOpen = 1f,
+                            riftPortalOpen = 0.45f,
                             riftPortalX = portalX,
                             riftPortalY = COSMIC_RIFT_CEILING_Y,
                             riftCurrentBoss = nextKind.sourceBoss,
@@ -6473,12 +6547,13 @@ class CombatEngine(
             }
 
             CosmicRiftStage.ENTER_DROP -> {
-                // Summoned random boss plummets rapidly straight DOWN from the overhead ceiling portal!
+                // Summoned random boss drops smoothly (a notch slower for readability) DOWN from the open ceiling portal!
                 val timer = c.riftStageTimer + dt
                 val t = (timer / COSMIC_RIFT_ENTER_DROP_SEC).coerceIn(0f, 1f)
-                val eased = t * t * t
+                val eased = t * t
                 val dropY = COSMIC_RIFT_CEILING_Y * (1f - eased)
-                val portalOpen = (1f - max(0f, (t - 0.55f) / 0.45f)).coerceIn(0f, 1f)
+                // Portal opens wide and STAYS OPEN overhead throughout the attack!
+                val portalOpen = (0.45f + (t / 0.25f).coerceIn(0f, 1f) * 0.55f).coerceIn(0f, 1f)
 
                 if (t >= 1f) {
                     val kind = c.riftCurrentKind ?: c.riftQueue.getOrNull(c.riftWaveIndex)
@@ -6506,12 +6581,13 @@ class CombatEngine(
             }
 
             CosmicRiftStage.EXIT_PULL -> {
-                // Attack finished -> overhead ceiling portal flashes open & yanks summoned boss rapidly back UP into ceiling!
+                // Attack finished -> yank summoned boss back UP into the EXACT SAME open overhead portal, then close it!
                 val timer = c.riftStageTimer + dt
                 val t = (timer / COSMIC_RIFT_EXIT_PULL_SEC).coerceIn(0f, 1f)
                 val eased = t * t
-                val pullY = COSMIC_RIFT_CEILING_Y * eased
-                val portalOpen = sin(t * PI.toFloat()).coerceIn(0.2f, 1f)
+                val pullX = c.riftExitStartX + (c.riftPortalX - c.riftExitStartX) * eased
+                val pullY = c.riftExitStartY + (COSMIC_RIFT_CEILING_Y - c.riftExitStartY) * eased
+                val portalOpen = if (t < 0.72f) 1f else (1f - (t - 0.72f) / 0.28f).coerceIn(0f, 1f)
 
                 if (t >= 1f) {
                     spawnHitSparks(c.riftPortalX, COSMIC_RIFT_CEILING_Y, ArcaneViolet, 18)
@@ -6519,7 +6595,7 @@ class CombatEngine(
                 } else {
                     state = state.copy(
                         boss = state.boss.copy(
-                            x = c.riftPortalX,
+                            x = pullX,
                             y = pullY,
                             actionTimer = timer,
                             hurtFlashTimer = nextHurtFlash
@@ -6543,7 +6619,7 @@ class CombatEngine(
 
         spawnCallout("${c.riftWaveIndex + 1}/${c.riftQueue.size} • ${kind.displayLabel}", landX, 232f, Color(0xFFA6F2FF), 1.06f)
 
-        // Portal closes cleanly overhead (NEVER stays open on the ground!)
+        // Portal STAYS OPEN high up in the ceiling (never on the ground!) until the boss is pulled back into it!
         state = state.copy(
             pendingImpacts = emptyList(),
             shockwaves = emptyList(),
@@ -6563,7 +6639,7 @@ class CombatEngine(
             cosmic = c.copy(
                 riftStage = CosmicRiftStage.ACTIVE_ATTACK,
                 riftStageTimer = 0f,
-                riftPortalOpen = 0f,
+                riftPortalOpen = 1f,
                 riftPortalX = landX,
                 riftPortalY = COSMIC_RIFT_CEILING_Y,
                 riftCurrentBoss = kind.sourceBoss,
@@ -6695,11 +6771,12 @@ class CombatEngine(
         }
     }
 
-    /** Begins rapidly pulling the summoned boss back UP into the overhead ceiling portal! */
+    /** Begins pulling the summoned boss back UP into the EXACT SAME open overhead ceiling portal! */
     private fun beginCosmicRiftExitPull() {
         val c = state.cosmic
         if (!c.riftActive) return
-        val pullX = state.boss.x.coerceIn(-ARENA_HALF_WIDTH + 40f, ARENA_HALF_WIDTH - 40f)
+        val startX = state.boss.x.coerceIn(-ARENA_HALF_WIDTH + 40f, ARENA_HALF_WIDTH - 40f)
+        val startY = state.boss.y.coerceIn(0f, COSMIC_RIFT_CEILING_Y)
         emitSound(CombatSoundEvent.CosmicRiftOpen)
         state = state.copy(
             pendingImpacts = emptyList(),
@@ -6710,7 +6787,8 @@ class CombatEngine(
             flyingKickClones = emptyList(),
             angel = AngelBossState(),
             boss = state.boss.copy(
-                x = pullX,
+                x = startX,
+                y = startY,
                 action = BossAction.COSMIC_RIFT_GAUNTLET,
                 actionTimer = 0f,
                 actionDuration = COSMIC_RIFT_EXIT_PULL_SEC,
@@ -6721,8 +6799,10 @@ class CombatEngine(
             cosmic = c.copy(
                 riftStage = CosmicRiftStage.EXIT_PULL,
                 riftStageTimer = 0f,
-                riftPortalX = pullX,
+                riftPortalX = c.riftPortalX,
                 riftPortalY = COSMIC_RIFT_CEILING_Y,
+                riftExitStartX = startX,
+                riftExitStartY = startY,
                 riftPortalOpen = 1f
             )
         )
@@ -6845,7 +6925,10 @@ class CombatEngine(
                         telegraphGlintAlpha = 0f
                     ),
                     angel = if (effectiveAttackBossType() == BossType.CELESTIAL_ANGEL) {
-                        state.angel.copy(swordCuePlayedForHitIndex = -1)
+                        state.angel.copy(
+                            swordCuePlayedForHitIndex = -1,
+                            shimmerTimer = if (state.angel.invisible) ANGEL_COMBO_START_SHIMMER_SEC else 0f
+                        )
                     } else {
                         state.angel
                     }
@@ -7002,14 +7085,14 @@ class CombatEngine(
                     b.y
                 }
 
-                // Boss 4 Celestial Angel emits angelic cue EARLIER during WINDUP (at 25% progress); Cosmic Entity NEVER plays Angel sound!
+                // Boss 4 Celestial Angel (and Boss 5 Phase 5 invisible Seraf attacks!) emit Boss 4's angelic sword cue EARLY during WINDUP!
                 var nextAngel = state.angel
                 if (isAngel &&
                     nextAngel.swordCuePlayedForHitIndex != b.currentHitIndex &&
                     progress >= 0.25f
                 ) {
                     emitSound(
-                        if (state.bossType == BossType.CELESTIAL_ANGEL) CombatSoundEvent.AngelSwordCue
+                        if (state.bossType == BossType.CELESTIAL_ANGEL || isAngelInvisible) CombatSoundEvent.AngelSwordCue
                         else CombatSoundEvent.CosmicSwordSwing
                     )
                     nextAngel = nextAngel.copy(
@@ -7021,7 +7104,7 @@ class CombatEngine(
                 if (subTimer >= windupDur) {
                     if (isAngel && nextAngel.swordCuePlayedForHitIndex != b.currentHitIndex) {
                         emitSound(
-                            if (state.bossType == BossType.CELESTIAL_ANGEL) CombatSoundEvent.AngelSwordCue
+                            if (state.bossType == BossType.CELESTIAL_ANGEL || isAngelInvisible) CombatSoundEvent.AngelSwordCue
                             else CombatSoundEvent.CosmicSwordSwing
                         )
                         nextAngel = nextAngel.copy(
@@ -7189,7 +7272,7 @@ class CombatEngine(
             knockbackDir = bossFacing,
             hitIndex = hitIndex,
             totalHits = totalHits,
-            remainingSec = PARRY_LATE_GRACE_SEC,
+            remainingSec = currentParryLateGraceSec(),
             contactX = contactX,
             contactY = contactY,
             isFrenzyHit = false,
@@ -8144,6 +8227,7 @@ class CombatEngine(
             inCosmicRift -> ((p.x * 0.55f + b.x * 0.45f)).coerceIn(-210f, 210f)
             inCloneStorm -> (p.x * 0.42f).coerceIn(-180f, 180f)
             inCloud -> ((p.x * 0.60f + b.x * 0.40f)).coerceIn(-210f, 210f)
+            b.action == BossAction.ANGEL_VANISH_SLOWMO -> ((p.x * 0.35f + b.x * 0.65f)).coerceIn(-210f, 210f)
             isKunoichiSplit && splitT < 0.36f -> ((p.x * 0.35f + b.x * 0.65f)).coerceIn(-210f, 210f)
             hasTwinClone -> p.x.coerceIn(-190f, 190f)
             else -> ((p.x + b.x) * 0.5f).coerceIn(-210f, 210f)
@@ -8165,7 +8249,7 @@ class CombatEngine(
             inCloud -> CLOUD_ARENA_ZOOM // Deep panoramic sky zoom-out (0.48x) framing wide 4-way aerial dodging & flights!
             inCloudAscent -> 0.56f
             inCloudFall -> 0.88f
-            b.action == BossAction.ANGEL_VANISH_SLOWMO -> 1.08f
+            b.action == BossAction.ANGEL_VANISH_SLOWMO -> 1.15f
             p.action == PlayerAction.SLOWMO_COUNTER -> 1.30f
             b.action == BossAction.FRENZY_99 -> 1.12f
             b.action == BossAction.MIND_CONTROL_INTRO -> 1.08f
@@ -8188,6 +8272,7 @@ class CombatEngine(
             inCloud -> (CLOUD_ARENA_CENTER_Y + (p.y - CLOUD_ARENA_CENTER_Y) * 0.45f).coerceIn(150f, 340f)
             inCloudAscent || inCloudFall -> (102f + p.y * 0.72f).coerceIn(102f, 290f)
             inCloneStorm -> 152f
+            b.action == BossAction.ANGEL_VANISH_SLOWMO -> 126f
             b.action == BossAction.SKY_LEAP_SLAM && b.y > 80f -> 150f
             p.action == PlayerAction.SLOWMO_COUNTER -> 112f
             else -> 102f

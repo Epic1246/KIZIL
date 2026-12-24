@@ -1957,7 +1957,13 @@ class CombatEngineTest {
             queues.distinct().size >= 2
         )
 
-        // 2. Verify overhead ceiling drop-in (ENTER_DROP), closed groundless portal during attack, rapid ceiling pull-up (EXIT_PULL), shortened ultimates & 10.0s STAGGER!
+        // 2. Verify overhead ceiling drop-in (ENTER_DROP, slightly slower), portal STAYS OPEN overhead during attack,
+        //    pulls boss back into the EXACT SAME portal (EXIT_PULL), then opens a DIFFERENT portal for next wave,
+        //    invisible Seraf attack uses Boss 4's AngelSwordCue, and gauntlet ends in 10.0s STAGGER!
+        assertTrue(
+            "Phase 5 ceiling drop must be a notch slower than before (>= 0.38s, was ${CombatEngine.COSMIC_RIFT_ENTER_DROP_SEC})",
+            CombatEngine.COSMIC_RIFT_ENTER_DROP_SEC >= 0.38f
+        )
         val soundEvents = mutableListOf<com.example.game.model.CombatSoundEvent>()
         val engine = CombatEngine(onSoundEvent = { soundEvents.add(it) })
         enterPhase5(engine)
@@ -1970,9 +1976,12 @@ class CombatEngineTest {
         )
         val q = engine.getSnapshot().cosmic.riftQueue
         var sawEnterDropFromCeiling = false
-        var sawClosedPortalDuringAttack = false
-        var sawExitPullUpToCeiling = false
+        var sawOpenPortalOverheadDuringAttack = false
+        var sawExitPullIntoSamePortal = false
+        var sawDifferentPortalNextWave = false
         var sawShortenedUltimateChecked = false
+        var sawInvisibleAngelCueInRift = false
+        var prevWavePortalX: Float? = null
 
         for (idx in q.indices) {
             // Advance past IDLE transition into ENTER_DROP from overhead ceiling portal
@@ -1989,16 +1998,33 @@ class CombatEngineTest {
                     dropSnap.cosmic.riftPortalY,
                     0.01f
                 )
-                assertTrue("Summoned boss must rapidly plummet from overhead ceiling (y=${dropSnap.boss.y})", dropSnap.boss.y > 40f)
-                sawEnterDropFromCeiling = true
+                if (dropSnap.cosmic.riftStageTimer < CombatEngine.COSMIC_RIFT_ENTER_DROP_SEC * 0.80f) {
+                    assertTrue("Summoned boss must plummet from overhead ceiling (y=${dropSnap.boss.y})", dropSnap.boss.y > 40f)
+                    sawEnterDropFromCeiling = true
+                }
+                if (prevWavePortalX != null && abs(dropSnap.cosmic.riftPortalX - prevWavePortalX) >= 80f) {
+                    sawDifferentPortalNextWave = true
+                }
             }
 
-            // Finish ENTER_DROP -> ACTIVE_ATTACK (portal must close so NO portal lingers on ground!)
+            // Finish ENTER_DROP -> ACTIVE_ATTACK (portal must STAY OPEN high in the ceiling!)
             advance(engine, CombatEngine.COSMIC_RIFT_ENTER_DROP_SEC + 0.04f)
             val activeSnap = engine.getSnapshot()
+            val wavePortalX = activeSnap.cosmic.riftPortalX
             if (activeSnap.cosmic.riftStage == com.example.game.model.CosmicRiftStage.ACTIVE_ATTACK) {
-                assertEquals("Portal must NOT sit open during active ground combat", 0f, activeSnap.cosmic.riftPortalOpen, 0.01f)
-                sawClosedPortalDuringAttack = true
+                assertEquals(
+                    "Overhead ceiling portal must STAY OPEN during active attack",
+                    1f,
+                    activeSnap.cosmic.riftPortalOpen,
+                    0.01f
+                )
+                assertEquals(
+                    "Open portal must stay high in the ceiling, never on the ground",
+                    CombatEngine.COSMIC_RIFT_CEILING_Y,
+                    activeSnap.cosmic.riftPortalY,
+                    0.01f
+                )
+                sawOpenPortalOverheadDuringAttack = true
             }
 
             val kind = activeSnap.cosmic.riftCurrentKind
@@ -2010,35 +2036,51 @@ class CombatEngineTest {
                 sawShortenedUltimateChecked = true
             } else if (kind == com.example.game.model.CosmicRiftAttackKind.SERAF_MINI_INVISIBLE_SWORD) {
                 assertEquals(4, activeSnap.boss.activePattern?.hits?.size)
+                // Advance briefly into WINDUP so invisible Seraf emits Boss 4's pre-attack cue!
+                soundEvents.clear()
+                advance(engine, 0.14f)
+                if (soundEvents.contains(com.example.game.model.CombatSoundEvent.AngelSwordCue)) {
+                    sawInvisibleAngelCueInRift = true
+                }
                 sawShortenedUltimateChecked = true
             }
 
-            // Trigger rapid ceiling pull-up (EXIT_PULL) and verify boss gets yanked UP toward ceiling portal!
+            // Trigger ceiling pull-up (EXIT_PULL) and verify boss gets pulled back into the EXACT SAME portal!
             exitPullMethod.invoke(engine)
-            advance(engine, CombatEngine.COSMIC_RIFT_EXIT_PULL_SEC * 0.55f)
+            advance(engine, CombatEngine.COSMIC_RIFT_EXIT_PULL_SEC * 0.50f)
             val pullSnap = engine.getSnapshot()
             if (pullSnap.cosmic.riftStage == com.example.game.model.CosmicRiftStage.EXIT_PULL) {
                 assertEquals(CombatEngine.COSMIC_RIFT_CEILING_Y, pullSnap.cosmic.riftPortalY, 0.01f)
-                assertTrue("Summoned boss must be yanked UP toward ceiling portal (y=${pullSnap.boss.y})", pullSnap.boss.y > 80f)
-                sawExitPullUpToCeiling = true
+                assertEquals(
+                    "Summoned boss must be pulled back into the EXACT SAME ceiling portal",
+                    wavePortalX,
+                    pullSnap.cosmic.riftPortalX,
+                    0.01f
+                )
+                assertTrue("Summoned boss must be pulled UP toward ceiling portal (y=${pullSnap.boss.y})", pullSnap.boss.y > 60f)
+                sawExitPullIntoSamePortal = true
             }
-            // Finish EXIT_PULL -> advances cleanly to next wave (or 10s finale stagger after last wave)
+            prevWavePortalX = wavePortalX
+            // Finish EXIT_PULL -> closes old portal and advances cleanly to next wave (or 10s finale stagger after last wave)
             advance(engine, CombatEngine.COSMIC_RIFT_EXIT_PULL_SEC * 0.65f)
         }
         assertTrue(
-            "Cosmic Entity must NEVER play Angel audio cues",
+            "Boss 5 Phase 5 invisible Angel attack must use Boss 4's AngelSwordCue pre-attack sound",
+            sawInvisibleAngelCueInRift
+        )
+        assertTrue(
+            "Cosmic Entity Phase 5 must not play Angel vanish/updraft sounds",
             soundEvents.none {
-                it == com.example.game.model.CombatSoundEvent.AngelSwordCue ||
-                    it == com.example.game.model.CombatSoundEvent.AngelFlightCue ||
-                    it == com.example.game.model.CombatSoundEvent.AngelVanish ||
+                it == com.example.game.model.CombatSoundEvent.AngelVanish ||
                     it == com.example.game.model.CombatSoundEvent.AngelUpdraft
             }
         )
         assertEquals("Mind Reader replay sword damage must be +12% increased (10)", 10, CombatEngine.MIND_REPLAY_SWORD_DAMAGE)
-        assertTrue("Phase 5 must drop summoned bosses rapidly from overhead ceiling portal", sawEnterDropFromCeiling)
-        assertTrue("Phase 5 portal must stay closed during active attack (never lingering on ground)", sawClosedPortalDuringAttack)
-        assertTrue("Phase 5 must yank summoned bosses rapidly back up into overhead ceiling portal", sawExitPullUpToCeiling)
-        assertTrue("Shortened final-phase attacks must appear inside the 8..10 wave Phase 5 gauntlet", sawShortenedUltimateChecked)
+        assertTrue("Phase 5 must drop summoned bosses from overhead ceiling portal", sawEnterDropFromCeiling)
+        assertTrue("Phase 5 portal must STAY OPEN high in the ceiling during active attack", sawOpenPortalOverheadDuringAttack)
+        assertTrue("Phase 5 must pull summoned bosses back into the EXACT SAME ceiling portal", sawExitPullIntoSamePortal)
+        assertTrue("Phase 5 must open a DIFFERENT ceiling portal on the next wave", sawDifferentPortalNextWave)
+        assertTrue("Shortened final-phase attacks must appear inside the 12..15 wave Phase 5 gauntlet", sawShortenedUltimateChecked)
         val finale = engine.getSnapshot()
         assertTrue("Dimensional Rift gauntlet must end after final wave", !finale.cosmic.riftActive)
         assertEquals("Surviving Phase 5 rift gauntlet must stagger Astralis", BossAction.STAGGERED, finale.boss.action)
@@ -2048,6 +2090,116 @@ class CombatEngineTest {
             finale.boss.actionDuration,
             0.01f
         )
+    }
+
+    @Test
+    fun `angel invisible combo shimmers faintly at start, vanish lasts longer with levitation, invisible parry is -165 +165ms, and star hitbox is slightly bigger`() {
+        // 1. Verify slightly larger yet still forgiving Starfall star hitbox constants
+        assertTrue(
+            "Starfall star hitbox multiplier must be slightly enlarged yet still forgiving (0.52..0.64, was ${CombatEngine.COSMIC_STARFALL_HITBOX_STAR_MULT})",
+            CombatEngine.COSMIC_STARFALL_HITBOX_STAR_MULT in 0.52f..0.64f
+        )
+        assertTrue(
+            "Starfall hero core radius must remain forgiving (7.5..9.0, was ${CombatEngine.COSMIC_STARFALL_HERO_CORE_RADIUS})",
+            CombatEngine.COSMIC_STARFALL_HERO_CORE_RADIUS in 7.5f..9.0f
+        )
+
+        // 2. Verify longer Angel slow-mo vanish with dramatic levitation
+        assertTrue(
+            "Angel vanish slow-mo must be longer (>= 2.5s, was ${CombatEngine.ANGEL_VANISH_SLOWMO_SEC})",
+            CombatEngine.ANGEL_VANISH_SLOWMO_SEC >= 2.5f
+        )
+        val engine = CombatEngine()
+        engine.startBattleForBoss(BossType.CELESTIAL_ANGEL)
+        val snapField = CombatEngine::class.java.getDeclaredField("state").apply { isAccessible = true }
+        val dmgMethod = CombatEngine::class.java.getDeclaredMethod(
+            "applyDamageToBoss",
+            Int::class.javaPrimitiveType,
+            Boolean::class.javaPrimitiveType
+        ).apply { isAccessible = true }
+        val startPatternMethod = CombatEngine::class.java.getDeclaredMethod(
+            "startBossPattern",
+            com.example.game.model.BossPattern::class.java
+        ).apply { isAccessible = true }
+
+        val s1 = engine.getSnapshot()
+        snapField.set(engine, s1.copy(boss = s1.boss.copy(hp = 1210, phase = 1)))
+        dmgMethod.invoke(engine, 30, true)
+        assertEquals(BossAction.ANGEL_VANISH_SLOWMO, engine.getSnapshot().boss.action)
+
+        // Mid-vanish: Seraf levitates above ground while dissolving
+        advance(engine, CombatEngine.ANGEL_VANISH_SLOWMO_SEC * 0.40f)
+        val midVanish = engine.getSnapshot()
+        assertTrue("Seraf should levitate during dramatic vanish (y=${midVanish.boss.y})", midVanish.boss.y > 25f)
+
+        advance(engine, CombatEngine.ANGEL_VANISH_SLOWMO_SEC * 0.70f)
+        val postVanish = engine.getSnapshot()
+        assertTrue("Seraf must be completely invisible after vanish", postVanish.angel.invisible)
+        assertEquals("Seraf must return to floor y=0 after vanish", 0f, postVanish.boss.y, 0.1f)
+
+        // 3. Verify invisible Angel combo-start ghostly shimmer (faintly visible at start, then invisible again!)
+        val swordPat = com.example.game.boss.CelestialAngelBoss.patterns.first { it.category == AttackCategory.PARRYABLE_SWORD }
+        startPatternMethod.invoke(engine, swordPat)
+        assertTrue("Starting invisible combo must trigger shimmerTimer", engine.getSnapshot().angel.shimmerTimer > 0f)
+        advance(engine, CombatEngine.ANGEL_COMBO_START_SHIMMER_SEC * 0.50f)
+        val midShimmer = engine.getSnapshot()
+        val shimmerOpacity = com.example.game.render.AngelRenderer.effectiveOpacity(midShimmer.boss, midShimmer.angel)
+        assertTrue(
+            "Angel should faintly shimmer at combo start (0.15..0.40, got $shimmerOpacity)",
+            shimmerOpacity in 0.15f..0.40f
+        )
+        advance(engine, CombatEngine.ANGEL_COMBO_START_SHIMMER_SEC * 0.65f)
+        val postShimmer = engine.getSnapshot()
+        assertEquals(
+            "Angel must turn 100% invisible again right after combo-start shimmer",
+            0f,
+            com.example.game.render.AngelRenderer.effectiveOpacity(postShimmer.boss, postShimmer.angel),
+            0.001f
+        )
+
+        // 4. Verify invisible Angel parry window is -165ms early / +165ms late!
+        assertEquals(0.165f, CombatEngine.ANGEL_INVISIBLE_PARRY_EARLY_SEC, 0.001f)
+        assertEquals(0.165f, CombatEngine.ANGEL_INVISIBLE_PARRY_LATE_SEC, 0.001f)
+        // Test early window: at 158ms (past normal 155ms!), still inside PARRY_STANCE while Angel is invisible!
+        val idleInvisible = engine.getSnapshot()
+        snapField.set(
+            engine,
+            idleInvisible.copy(
+                boss = idleInvisible.boss.copy(action = BossAction.IDLE, attackCooldown = 5f),
+                player = idleInvisible.player.copy(action = PlayerAction.IDLE, parryCooldownTimer = 0f, parryWindowTimer = 0f),
+                pendingImpacts = emptyList()
+            )
+        )
+        engine.onParryInput()
+        advance(engine, 0.158f)
+        assertEquals(
+            "Invisible Angel early parry window must stay active past 155ms (up to 165ms)",
+            PlayerAction.PARRY_STANCE,
+            engine.getSnapshot().player.action
+        )
+        advance(engine, 0.025f)
+        assertEquals(PlayerAction.PARRY_WHIFF, engine.getSnapshot().player.action)
+
+        // Test late grace window: start invisible combo and parry 150ms LATE (past normal 120ms, within +165ms!)
+        advance(engine, 0.30f)
+        startPatternMethod.invoke(engine, swordPat)
+        var guard = 0
+        while (engine.getSnapshot().pendingImpact == null && guard < 180) {
+            engine.tick(1f / 60f)
+            guard++
+        }
+        val impact = engine.getSnapshot().pendingImpact
+        assertNotNull("Invisible Angel sword strike must create pendingImpact", impact)
+        assertTrue(
+            "Invisible Angel late grace must be ~165ms (got ${impact!!.remainingSec})",
+            impact.remainingSec >= 0.145f
+        )
+        advance(engine, 0.142f)
+        val hpBefore = engine.getSnapshot().player.hp
+        val parriesBefore = engine.getSnapshot().stats.perfectParries
+        engine.onParryInput()
+        assertEquals("Parrying 142ms late against invisible Angel must succeed within +165ms grace", parriesBefore + 1, engine.getSnapshot().stats.perfectParries)
+        assertTrue("Successful late parry must prevent damage", engine.getSnapshot().player.hp >= hpBefore)
     }
 
     @Test

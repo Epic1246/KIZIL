@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
+import com.example.game.engine.CombatEngine
 import com.example.game.model.*
 import com.example.ui.theme.SunsetGold
 import kotlin.math.PI
@@ -68,7 +69,13 @@ internal object AngelRenderer {
             return angel.opacity.coerceIn(0f, 1f)
         }
         if (angel.invisible) {
-            // Strictly 100% invisible when attacking!
+            // Brief ghostly shimmer right as each invisible combo attack begins, fading swiftly back to invisible!
+            if (boss.action == BossAction.SWORD_COMBO && angel.shimmerTimer > 0f) {
+                val dur = CombatEngine.ANGEL_COMBO_START_SHIMMER_SEC.coerceAtLeast(0.01f)
+                val p = (1f - angel.shimmerTimer / dur).coerceIn(0f, 1f)
+                return sin(p * PI.toFloat()).coerceIn(0f, 1f) * 0.34f
+            }
+            // Strictly 100% invisible when attacking otherwise (e.g., Phase 2 flight swoop)!
             val isNonAttacking = boss.action == BossAction.IDLE || boss.action == BossAction.APPROACH
             if (isNonAttacking && angel.distantFlickerTimer > 0f) {
                 val dur = angel.distantFlickerDuration.coerceAtLeast(0.01f)
@@ -199,7 +206,8 @@ internal object AngelRenderer {
         spriteBank: AnimeSpriteBank? = null
     ) {
         val alpha = effectiveOpacity(boss, angel)
-        if (alpha <= 0.01f) return
+        val isVanishSlowMo = boss.action == BossAction.ANGEL_VANISH_SLOWMO
+        if (alpha <= 0.01f && !isVanishSlowMo) return
 
         val hurtFlash = boss.hurtFlashTimer > 0f
         val isShimmerOnly = angel.invisible && boss.action != BossAction.STAGGERED && boss.action != BossAction.DEFEATED
@@ -210,13 +218,26 @@ internal object AngelRenderer {
         val bodyCenter = Offset((pPelvis.x + pNeck.x) * 0.5f, (pPelvis.y + pNeck.y) * 0.5f)
         val pulse = 0.78f + 0.22f * sin(worldTime * 5.8f)
 
-        // 1. Radiant Golden-White Celestial Halo Aura behind Seraf
+        // 1a. Extended Dramatic Slow-Mo Vanish Celestial Backdrop VFX (runs across full 0..1 vanish arc, even after opacity hits 0!)
+        if (isVanishSlowMo) {
+            drawAngelVanishBackdropVfx(boss, bodyCenter, tr, worldTime, scale)
+        }
+
+        if (alpha <= 0.01f) {
+            if (isVanishSlowMo) {
+                drawAngelVanishForegroundFlash(boss, bodyCenter, tr, scale)
+            }
+            return
+        }
+
+        // 1. Radiant Golden-White Celestial Halo Aura behind Seraf (kept ultra-faint during combo-start ghost shimmer)
+        val auraScaleAlpha = if (isShimmerOnly) 0.45f else 1f
         val auraR = tr.len(if (boss.action == BossAction.ANGEL_FLIGHT_SWOOP) 142f else 118f)
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    AngelGoldBright.copy(alpha = 0.34f * alpha * pulse),
-                    AngelGold.copy(alpha = 0.18f * alpha * pulse),
+                    AngelGoldBright.copy(alpha = 0.34f * alpha * pulse * auraScaleAlpha),
+                    AngelGold.copy(alpha = 0.18f * alpha * pulse * auraScaleAlpha),
                     Color.Transparent
                 ),
                 center = bodyCenter,
@@ -226,21 +247,8 @@ internal object AngelRenderer {
             center = bodyCenter
         )
 
-        // 1b. Slow-Mo Vanish expanding divine light ripples
-        if (boss.action == BossAction.ANGEL_VANISH_SLOWMO) {
-            val t = (boss.actionTimer / boss.actionDuration.coerceAtLeast(0.01f)).coerceIn(0f, 1f)
-            for (r in 0..2) {
-                val wave = ((t * 1.6f + r * 0.32f) % 1f)
-                drawCircle(
-                    color = AngelGoldBright.copy(alpha = (1f - wave) * 0.75f),
-                    radius = tr.len(34f + wave * 185f),
-                    center = bodyCenter,
-                    style = Stroke(width = tr.len(4.5f) * (1f - wave * 0.6f))
-                )
-            }
-        }
-
         // 2. Articulated Double Feathered Angel Wings (behind torso)
+        val useShimmerFilter = isShimmerOnly || (isVanishSlowMo && alpha < 0.78f)
         drawAngelWings(
             spriteBank = spriteBank,
             pNeck = pNeck,
@@ -252,7 +260,7 @@ internal object AngelRenderer {
             boss = boss,
             alpha = alpha,
             hurtFlash = hurtFlash,
-            isShimmer = isShimmerOnly
+            isShimmer = useShimmerFilter
         )
 
         // 3. Wing-swoop golden ghost trail while visibly dashing
@@ -283,7 +291,7 @@ internal object AngelRenderer {
         }
 
         // 4. Character Rig: Modular 2D Anime Sprites OR Procedural Cel Fallback
-        val tintOverride = if (isShimmerOnly) shimmerGoldFilter else null
+        val tintOverride = if (useShimmerFilter) shimmerGoldFilter else null
         if (spriteBank != null && spriteBank.hasAngelRig) {
             drawAnimeAngelRig(
                 spriteBank = spriteBank,
@@ -364,6 +372,171 @@ internal object AngelRenderer {
                 )
             }
         }
+
+        // 8. Foreground vanish flare / dissolving starburst when in slow-mo vanish
+        if (isVanishSlowMo) {
+            drawAngelVanishForegroundFlash(boss, bodyCenter, tr, scale)
+        }
+    }
+
+    /** Heavenly light column, rotating sacred 8-ray starburst, rising feather wisps & divine rings during ANGEL_VANISH_SLOWMO. */
+    private fun DrawScope.drawAngelVanishBackdropVfx(
+        boss: BossState,
+        bodyCenter: Offset,
+        tr: WorldTransform,
+        worldTime: Float,
+        scale: Float
+    ) {
+        val t = (boss.actionTimer / boss.actionDuration.coerceAtLeast(0.01f)).coerceIn(0f, 1f)
+        val env = sin(t * PI.toFloat()).coerceIn(0f, 1f)
+
+        // 1. Descending heavenly vertical column of sacred light
+        val colWidth = tr.len(
+            when {
+                t < 0.72f -> 95f + 85f * sin((t / 0.72f) * PI.toFloat() * 0.5f)
+                else -> 180f * (1f - ((t - 0.72f) / 0.28f).coerceIn(0f, 1f))
+            }
+        ).coerceAtLeast(2f)
+        drawRect(
+            brush = Brush.horizontalGradient(
+                colors = listOf(
+                    Color.Transparent,
+                    AngelGold.copy(alpha = 0.22f * env),
+                    Color.White.copy(alpha = 0.34f * env),
+                    AngelGold.copy(alpha = 0.22f * env),
+                    Color.Transparent
+                ),
+                startX = bodyCenter.x - colWidth,
+                endX = bodyCenter.x + colWidth
+            ),
+            topLeft = Offset(bodyCenter.x - colWidth, 0f),
+            size = Size(colWidth * 2f, size.height)
+        )
+
+        // 2. Rotating 8-ray sacred celestial starburst behind Seraf
+        if (t in 0.06f..0.88f) {
+            val rayEnv = sin(((t - 0.06f) / 0.82f) * PI.toFloat()).coerceIn(0f, 1f)
+            val baseRot = worldTime * 1.4f + t * 2.2f
+            val rayLen = tr.len((130f + 110f * rayEnv) * scale)
+            for (i in 0 until 8) {
+                val ang = baseRot + i * (PI.toFloat() / 4f)
+                val len = if (i % 2 == 0) rayLen else rayLen * 0.68f
+                val endPt = Offset(bodyCenter.x + cos(ang) * len, bodyCenter.y + sin(ang) * len)
+                drawLine(
+                    color = AngelGoldBright.copy(alpha = 0.42f * rayEnv),
+                    start = bodyCenter,
+                    end = endPt,
+                    strokeWidth = tr.len(if (i % 2 == 0) 6.5f else 3.8f),
+                    cap = StrokeCap.Round
+                )
+                drawLine(
+                    color = Color.White.copy(alpha = 0.52f * rayEnv),
+                    start = bodyCenter,
+                    end = Offset(bodyCenter.x + cos(ang) * len * 0.6f, bodyCenter.y + sin(ang) * len * 0.6f),
+                    strokeWidth = tr.len(2.2f),
+                    cap = StrokeCap.Round
+                )
+            }
+        }
+
+        // 3. Expanding concentric divine light ripples (4 overlapping waves)
+        for (r in 0..3) {
+            val wave = ((t * 2.1f + r * 0.25f) % 1f)
+            val ringAlpha = (1f - wave) * 0.80f * env
+            drawCircle(
+                color = AngelGoldBright.copy(alpha = ringAlpha),
+                radius = tr.len(28f + wave * 235f),
+                center = bodyCenter,
+                style = Stroke(width = tr.len(5.2f) * (1f - wave * 0.65f))
+            )
+            drawCircle(
+                color = Color.White.copy(alpha = ringAlpha * 0.7f),
+                radius = tr.len(24f + wave * 228f),
+                center = bodyCenter,
+                style = Stroke(width = 1.6f)
+            )
+        }
+
+        // 4. Rising translucent golden feather-light wisps spiraling skyward around Seraf
+        for (f in 0 until 10) {
+            val phase = ((t * 1.85f + f * 0.11f) % 1f)
+            val spiralAng = f * 1.3f + phase * 4.8f
+            val rx = tr.len((32f + phase * 95f) * scale)
+            val fx = bodyCenter.x + cos(spiralAng) * rx
+            val fy = bodyCenter.y + tr.len(70f * scale) - phase * tr.len(260f * scale)
+            val fAlpha = sin(phase * PI.toFloat()).coerceIn(0f, 1f) * 0.85f * env
+            val fLen = tr.len(16f * scale)
+            drawLine(
+                color = AngelGoldBright.copy(alpha = fAlpha),
+                start = Offset(fx - cos(spiralAng) * fLen * 0.5f, fy + fLen * 0.4f),
+                end = Offset(fx + cos(spiralAng) * fLen * 0.5f, fy - fLen * 0.4f),
+                strokeWidth = tr.len(4.4f * scale),
+                cap = StrokeCap.Round
+            )
+            drawCircle(
+                color = Color.White.copy(alpha = fAlpha),
+                radius = tr.len(2.4f * scale),
+                center = Offset(fx, fy)
+            )
+        }
+    }
+
+    /** Crisp anime vanishing-point cross-flare right as Seraf finishes dissolving into pure invisibility! */
+    private fun DrawScope.drawAngelVanishForegroundFlash(
+        boss: BossState,
+        bodyCenter: Offset,
+        tr: WorldTransform,
+        scale: Float
+    ) {
+        val t = (boss.actionTimer / boss.actionDuration.coerceAtLeast(0.01f)).coerceIn(0f, 1f)
+        if (t < 0.68f) return
+        val u = ((t - 0.68f) / 0.32f).coerceIn(0f, 1f)
+        val flashEnv = sin(u * PI.toFloat()).coerceIn(0f, 1f)
+        val coreR = tr.len((58f * (1f - u * 0.55f)) * scale)
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.92f * flashEnv),
+                    AngelGoldBright.copy(alpha = 0.68f * flashEnv),
+                    Color.Transparent
+                ),
+                center = bodyCenter,
+                radius = coreR * 1.9f
+            ),
+            radius = coreR * 1.9f,
+            center = bodyCenter
+        )
+        // Sharp anime horizontal & vertical cross-star collapse
+        val hLen = tr.len((240f * flashEnv + 45f) * scale)
+        val vLen = tr.len((195f * flashEnv + 35f) * scale)
+        drawLine(
+            color = AngelGoldBright.copy(alpha = 0.85f * flashEnv),
+            start = Offset(bodyCenter.x - hLen, bodyCenter.y),
+            end = Offset(bodyCenter.x + hLen, bodyCenter.y),
+            strokeWidth = tr.len(7.5f * flashEnv).coerceAtLeast(1.2f),
+            cap = StrokeCap.Round
+        )
+        drawLine(
+            color = Color.White.copy(alpha = 0.96f * flashEnv),
+            start = Offset(bodyCenter.x - hLen * 0.82f, bodyCenter.y),
+            end = Offset(bodyCenter.x + hLen * 0.82f, bodyCenter.y),
+            strokeWidth = tr.len(2.8f * flashEnv).coerceAtLeast(1f),
+            cap = StrokeCap.Round
+        )
+        drawLine(
+            color = AngelGoldBright.copy(alpha = 0.80f * flashEnv),
+            start = Offset(bodyCenter.x, bodyCenter.y - vLen),
+            end = Offset(bodyCenter.x, bodyCenter.y + vLen),
+            strokeWidth = tr.len(6.0f * flashEnv).coerceAtLeast(1.2f),
+            cap = StrokeCap.Round
+        )
+        drawLine(
+            color = Color.White.copy(alpha = 0.95f * flashEnv),
+            start = Offset(bodyCenter.x, bodyCenter.y - vLen * 0.80f),
+            end = Offset(bodyCenter.x, bodyCenter.y + vLen * 0.80f),
+            strokeWidth = tr.len(2.4f * flashEnv).coerceAtLeast(1f),
+            cap = StrokeCap.Round
+        )
     }
 
     private fun DrawScope.drawAngelWings(
@@ -389,12 +562,17 @@ internal object AngelRenderer {
         val flapAmp = when (boss.action) {
             BossAction.ANGEL_FLIGHT_SWOOP -> 22f
             BossAction.ANGEL_CLOUD_ASCENT -> 18f
+            BossAction.ANGEL_VANISH_SLOWMO -> 20f
             BossAction.STAGGERED -> 5f
             else -> 12f
         }
         val flap = sin(worldTime * flapSpeed) * flapAmp
+        val vanishT = if (boss.action == BossAction.ANGEL_VANISH_SLOWMO) {
+            (boss.actionTimer / boss.actionDuration.coerceAtLeast(0.01f)).coerceIn(0f, 1f)
+        } else 0f
         val spreadBoost = when (boss.action) {
             BossAction.ANGEL_FLIGHT_SWOOP, BossAction.ANGEL_CLOUD_ASCENT -> 1.18f
+            BossAction.ANGEL_VANISH_SLOWMO -> 1.12f + vanishT * 0.34f
             BossAction.STAGGERED -> 0.86f
             else -> 1.0f
         }

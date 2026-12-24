@@ -1189,23 +1189,24 @@ object StickmanRig {
             }
 
             BossAction.ANGEL_VANISH_SLOWMO -> {
-                // Ethereal serene floating pose with arms outspread as the Angel dissolves into golden light!
+                // Ethereal majestic levitation pose: rises gracefully, arches toward the heavens, arms sweeping wide as she dissolves!
                 val t = (boss.actionTimer / boss.actionDuration.coerceAtLeast(0.01f)).coerceIn(0f, 1f)
+                val rise = easeOutCubic((t / 0.45f).coerceIn(0f, 1f))
                 val vanishPose = idle.copy(
-                    hipHeight = 104f + t * 14f,
-                    torsoLeanDeg = -10f,
-                    headTiltDeg = -8f,
-                    frontShoulderDeg = 28f,
-                    frontElbowDeg = 14f,
-                    backShoulderDeg = 152f,
-                    backElbowDeg = 166f,
-                    frontHipDeg = -76f,
-                    frontKneeDeg = -106f,
-                    backHipDeg = -104f,
-                    backKneeDeg = -124f,
-                    swordAngleDeg = -18f
+                    hipHeight = 104f + rise * 22f,
+                    torsoLeanDeg = -6f - rise * 12f,
+                    headTiltDeg = -4f - rise * 14f,
+                    frontShoulderDeg = 22f + rise * 34f,
+                    frontElbowDeg = 12f + rise * 28f,
+                    backShoulderDeg = 158f - rise * 32f,
+                    backElbowDeg = 168f - rise * 24f,
+                    frontHipDeg = -74f - rise * 8f,
+                    frontKneeDeg = -104f - rise * 16f,
+                    backHipDeg = -102f - rise * 6f,
+                    backKneeDeg = -124f - rise * 14f,
+                    swordAngleDeg = -14f + rise * 26f
                 )
-                lerpPose(idle, vanishPose, easeOutCubic((t * 2f).coerceIn(0f, 1f)))
+                lerpPose(idle, vanishPose, easeOutCubic((t * 2.4f).coerceIn(0f, 1f)))
             }
 
             BossAction.ANGEL_CLOUD_ASCENT -> {
