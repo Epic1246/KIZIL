@@ -754,6 +754,17 @@ object StickmanRig {
                 if (isForward) heroDodgeForward.copy(hipHeight = 68f) else heroDodgeBack.copy(hipHeight = 72f)
             }
 
+            BossAction.MIND_KNOCKDOWN_STUN -> {
+                // Identical dramatic knockdown-and-quick-kip-up animation to our Hero's KNOCKDOWN_STUN!
+                val t = (boss.actionTimer / boss.actionDuration.coerceAtLeast(0.01f)).coerceIn(0f, 1f)
+                when {
+                    t < 0.24f -> lerpPose(heroHurt, heroKnockdownFall, easeOutCubic(t / 0.24f))
+                    t < 0.54f -> lerpPose(heroKnockdownFall, heroKnockdownGround, easeOutCubic((t - 0.24f) / 0.30f))
+                    t < 0.80f -> lerpPose(heroKnockdownGround, heroKnockdownRise, easeInOutCubic((t - 0.54f) / 0.26f))
+                    else -> lerpPose(heroKnockdownRise, idle, easeOutCubic((t - 0.80f) / 0.20f))
+                }
+            }
+
             BossAction.MIND_REPLAY_INTRO -> {
                 // Two fingers raised to masked temple as psychic replay erupts!
                 val t = (boss.actionTimer / boss.actionDuration.coerceAtLeast(0.01f)).coerceIn(0f, 1f)
@@ -1353,18 +1364,19 @@ object StickmanRig {
         val hit = pattern.hits.getOrNull(boss.currentHitIndex) ?: return idle
         val isYukina = bossType == BossType.WHITE_KUNOICHI
         val effectivePreset = if (isYukina) AttackSpeedPreset.FLUID else preset
+        val effectiveSpeed = if (isYukina) 1.00f else null
         val effectivePhase = if (isYukina) 1 else boss.phase
         val speedMul = if (effectivePhase >= 2) 0.90f else 1.0f
         val (windPose, strikePose) = swordStylePoses(hit.style, idle)
 
         return when (boss.hitSubPhase) {
             HitSubPhase.WINDUP -> {
-                val dur = effectivePreset.windupDuration(hit, effectivePhase)
+                val dur = effectivePreset.windupDuration(hit, effectivePhase, effectiveSpeed)
                 val t = easeOutCubic((boss.hitSubTimer / dur).coerceIn(0f, 1f))
                 lerpPose(idle, windPose, t)
             }
             HitSubPhase.ACTIVE -> {
-                val dur = effectivePreset.swingDuration(hit, effectivePhase)
+                val dur = effectivePreset.swingDuration(hit, effectivePhase, effectiveSpeed)
                 val norm = (boss.hitSubTimer / dur).coerceIn(0f, 1f)
                 val curved = effectivePreset.applyCurve(norm)
                 lerpPose(windPose, strikePose, curved)
@@ -1379,7 +1391,7 @@ object StickmanRig {
 
     /**
      * Computes agile kunoichi sword-strike poses for Boss 2's Phase 2 Twin Shadow Clone.
-     * Locked to Yukina's fixed 1.25x tempo (FLUID, phase=1) to match CombatEngine 1:1.
+     * Locked to Yukina's fixed 1.00x tempo to match CombatEngine 1:1.
      */
     fun computeTwinClonePose(
         clone: TwinCloneState,
@@ -1441,12 +1453,12 @@ object StickmanRig {
             val (windPose, strikePose) = swordStylePoses(clone.currentStyle, idle)
             when (clone.hitSubPhase) {
                 HitSubPhase.WINDUP -> {
-                    val dur = effectivePreset.windupDuration(hit, phase = 1)
+                    val dur = effectivePreset.windupDuration(hit, phase = 1, speedOverride = 1.00f)
                     val t = easeOutCubic((clone.hitSubTimer / dur).coerceIn(0f, 1f))
                     lerpPose(idle, windPose, t)
                 }
                 HitSubPhase.ACTIVE -> {
-                    val dur = effectivePreset.swingDuration(hit, phase = 1)
+                    val dur = effectivePreset.swingDuration(hit, phase = 1, speedOverride = 1.00f)
                     val norm = (clone.hitSubTimer / dur).coerceIn(0f, 1f)
                     val curved = effectivePreset.applyCurve(norm)
                     lerpPose(windPose, strikePose, curved)

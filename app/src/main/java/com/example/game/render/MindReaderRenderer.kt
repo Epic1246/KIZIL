@@ -175,7 +175,10 @@ internal object MindReaderRenderer {
         }
 
         // 6. Input-Reading Overload / Lag-Crack Visual Feedback around Yomi's mask
-        if (mind.readLagSec > 0.06f && boss.action != BossAction.MIND_INTRO_THINK) {
+        if (mind.readLagSec > 0.06f &&
+            boss.action != BossAction.MIND_INTRO_THINK &&
+            boss.action != BossAction.MIND_KNOCKDOWN_STUN
+        ) {
             val crackNorm = ((mind.readLagSec - 0.06f) / 0.14f).coerceIn(0f, 1f)
             val sparkCount = 3 + (crackNorm * 4).toInt()
             for (i in 0 until sparkCount) {
@@ -199,6 +202,26 @@ internal object MindReaderRenderer {
                     end = ePt,
                     strokeWidth = 1.6f,
                     cap = StrokeCap.Round
+                )
+            }
+        }
+
+        // 6b. Knockdown Stun orbiting gold-violet stars while slammed onto the stone floor!
+        if (boss.action == BossAction.MIND_KNOCKDOWN_STUN) {
+            val haloY = pHead.y - tr.len(26f)
+            for (i in 0 until 3) {
+                val angle = worldTime * 7.4f + i * (PI.toFloat() * 2f / 3f)
+                val sx = pHead.x + cos(angle) * tr.len(24f)
+                val sy = haloY + sin(angle) * tr.len(8f)
+                drawCircle(
+                    color = if (i % 2 == 0) SunsetGold else PsychicViolet,
+                    radius = tr.len(4.6f),
+                    center = Offset(sx, sy)
+                )
+                drawCircle(
+                    color = Color.White,
+                    radius = tr.len(2.1f),
+                    center = Offset(sx, sy)
                 )
             }
         }

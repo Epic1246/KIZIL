@@ -403,21 +403,22 @@ class CombatEngineTest {
             CombatEngine.unblockableWindupSec(1) in 0.70f..0.82f
         )
         assertTrue(
-            "Unblockable overhead execution should be active but secondary to sword attacks across bosses",
-            CrimsonRoninBoss.patterns.first { it.id == CrimsonRoninBoss.ID_UNBLOCKABLE_THRUST }.weightPhase1 in 1.0f..2.5f &&
-                WhiteShadowKunoichiBoss.patterns.first { it.id == WhiteShadowKunoichiBoss.ID_KUNOICHI_UNBLOCKABLE }.weightPhase1 in 1.2f..3.0f
+            "Unblockable overhead execution should be active secondary to sword attacks across bosses",
+            CrimsonRoninBoss.patterns.first { it.id == CrimsonRoninBoss.ID_UNBLOCKABLE_THRUST }.weightPhase1 in 1.8f..3.2f &&
+                WhiteShadowKunoichiBoss.patterns.first { it.id == WhiteShadowKunoichiBoss.ID_KUNOICHI_UNBLOCKABLE }.weightPhase1 in 3.0f..4.6f
         )
         assertTrue(
-            "Sky Leap Slam and Arcane Beam should remain active but secondary to sword combos",
-            CrimsonRoninBoss.patterns.first { it.id == CrimsonRoninBoss.ID_SKY_LEAP_SLAM }.weightPhase1 in 0.8f..2.2f &&
-                CrimsonRoninBoss.patterns.first { it.id == CrimsonRoninBoss.ID_ARCANE_BEAM }.weightPhase1 in 0.8f..2.2f
+            "Sky Leap Slam and Arcane Beam should remain active secondary to sword combos",
+            CrimsonRoninBoss.patterns.first { it.id == CrimsonRoninBoss.ID_SKY_LEAP_SLAM }.weightPhase1 in 1.5f..2.8f &&
+                CrimsonRoninBoss.patterns.first { it.id == CrimsonRoninBoss.ID_ARCANE_BEAM }.weightPhase1 in 1.5f..2.8f
         )
     }
 
     @Test
-    fun `boss 2 kunoichi matches hero 1_0 scale, uses overhead-only phase 2, vertical 3-4 overhead waves, and 10s stagger`() {
+    fun `boss 2 kunoichi matches hero 1_0 scale, runs at 1_00x speed, uses overhead-only phase 2, dense 5-6 overhead waves with wait, and 10s stagger`() {
         // Verify Yukina's body scale matches Hero (1.0f) & ninjato length is cleanly proportioned!
         assertEquals(1.0f, KunoichiRenderer.YUKINA_SCALE, 0.001f)
+        assertEquals(1.00f, CombatEngine.YUKINA_ATTACK_SPEED, 0.001f)
         assertTrue(
             "Yukina's ninjato sword length must be proportional to her 1.0x body (<= 94f, was ${KunoichiRenderer.YUKINA_SWORD_LEN})",
             KunoichiRenderer.YUKINA_SWORD_LEN in 76f..94f
@@ -441,16 +442,19 @@ class CombatEngineTest {
             "Yukina Phase 2 should include lively 2, 3, and 4-hit overhead combos",
             phase2Patterns.any { it.hits.size >= 4 } && phase2Patterns.any { it.hits.size == 3 }
         )
-        // Verify sword attacks are the primary majority (> 65% weight) vs heavy/specials across both Karan and Yukina!
+        // Verify sword attacks remain primary (~58-60%) while specials remain clearly active (~40-42%)!
         val karanP1Sword = CrimsonRoninBoss.patterns.filter { it.category == AttackCategory.PARRYABLE_SWORD }.sumOf { it.weightPhase1.toDouble() }
         val karanP1Special = CrimsonRoninBoss.patterns.filter { it.category != AttackCategory.PARRYABLE_SWORD }.sumOf { it.weightPhase1.toDouble() }
-        assertTrue("Boss 1 Phase 1 sword attacks must be primary (>65%)", karanP1Sword / (karanP1Sword + karanP1Special) > 0.65)
+        val karanP1Ratio = karanP1Sword / (karanP1Sword + karanP1Special)
+        assertTrue("Boss 1 Phase 1 sword attacks must be primary yet balanced (55%-65%, was $karanP1Ratio)", karanP1Ratio in 0.55..0.65)
         val karanP2Sword = CrimsonRoninBoss.patterns.filter { it.category == AttackCategory.PARRYABLE_SWORD }.sumOf { it.weightPhase2.toDouble() }
         val karanP2Special = CrimsonRoninBoss.patterns.filter { it.category != AttackCategory.PARRYABLE_SWORD }.sumOf { it.weightPhase2.toDouble() }
-        assertTrue("Boss 1 Phase 2 sword attacks must be primary (>65%)", karanP2Sword / (karanP2Sword + karanP2Special) > 0.65)
+        val karanP2Ratio = karanP2Sword / (karanP2Sword + karanP2Special)
+        assertTrue("Boss 1 Phase 2 sword attacks must be primary yet balanced (55%-65%, was $karanP2Ratio)", karanP2Ratio in 0.55..0.65)
         val yukinaP1Sword = WhiteShadowKunoichiBoss.patterns.filter { it.category == AttackCategory.PARRYABLE_SWORD }.sumOf { it.weightPhase1.toDouble() }
         val yukinaP1Special = WhiteShadowKunoichiBoss.patterns.filter { it.category != AttackCategory.PARRYABLE_SWORD }.sumOf { it.weightPhase1.toDouble() }
-        assertTrue("Boss 2 Phase 1 sword attacks must be primary (>65%)", yukinaP1Sword / (yukinaP1Sword + yukinaP1Special) > 0.65)
+        val yukinaP1Ratio = yukinaP1Sword / (yukinaP1Sword + yukinaP1Special)
+        assertTrue("Boss 2 Phase 1 sword attacks must be primary yet balanced (55%-65%, was $yukinaP1Ratio)", yukinaP1Ratio in 0.55..0.65)
         assertTrue(
             "Yukina Phase 2 shadow-split transition should be extended and dramatic (>= 2.0s)",
             CombatEngine.KUNOICHI_PHASE2_SPLIT_SEC >= 2.0f
@@ -462,12 +466,12 @@ class CombatEngineTest {
             WhiteShadowKunoichiBoss.phase3HpThresholdRatio <= 0.20f
         )
 
-        // Verify 100-slot storm formation has 48 overhead dive-kicks + 52 frequent side sprints + 0 crouch attacks!
+        // Verify 100-slot storm formation has 60 overhead dive-kicks (5-6 per wave) + 40 side sprints + 0 crouch attacks!
         assertEquals(100, CombatEngine.CLONE_STORM_SLOTS.size)
         assertEquals(100, CombatEngine.CLONE_STORM_LAUNCH_ORDER.toSet().size)
         assertEquals(100, CombatEngine.CLONE_STORM_APPEAR_ORDER.toSet().size)
-        assertEquals(48, CombatEngine.CLONE_STORM_SLOTS.count { it.kickType == FlyingKickType.OVERHEAD_DIVE })
-        assertEquals(52, CombatEngine.CLONE_STORM_SLOTS.count { it.kickType == FlyingKickType.SIDE_LOW_SWEEP })
+        assertEquals(60, CombatEngine.CLONE_STORM_SLOTS.count { it.kickType == FlyingKickType.OVERHEAD_DIVE })
+        assertEquals(40, CombatEngine.CLONE_STORM_SLOTS.count { it.kickType == FlyingKickType.SIDE_LOW_SWEEP })
         assertEquals(0, CombatEngine.CLONE_STORM_SLOTS.count { it.kickType == FlyingKickType.SIDE_HIGH_KICK })
 
         val engine = CombatEngine()
@@ -668,9 +672,9 @@ class CombatEngineTest {
         assertTrue("100-Body Storm must zoom out panoramically (<= 0.65x)", sawZoomOutStormCamera)
         assertTrue("100-Body Storm must start with few materialized clones (< 10, was $minIntroMaterialized)", minIntroMaterialized < 10)
         assertTrue("100-Body Storm bodies must multiply gradually 1-by-1 up to 100", sawGradualMultiplication)
-        assertTrue("100-Body Storm overhead drops must drop in waves of 3 or 4 (max=$maxConcurrentOverhead)", maxConcurrentOverhead in 3..4)
+        assertTrue("100-Body Storm overhead drops must drop in dense waves of 5 or 6 (max=$maxConcurrentOverhead)", maxConcurrentOverhead in 5..6)
         assertTrue("100-Body Storm side sprints must attack 1 at a time or rarely 2 synchronized L+R (max=$maxConcurrentSide)", maxConcurrentSide in 1..2)
-        assertTrue("100-Body Storm side sprints must stretch/coil briskly at the edge (>= 0.22s, was $minSideCoilTelegraph)", minSideCoilTelegraph >= 0.22f)
+        assertTrue("100-Body Storm side sprints must stretch/coil briskly at the edge (>= 0.28s, was $minSideCoilTelegraph)", minSideCoilTelegraph >= 0.28f)
         assertEquals(
             "100-Body Storm must ONLY use overhead dive kicks & ground side sprints (NO crouch high-kick)",
             setOf(FlyingKickType.OVERHEAD_DIVE, FlyingKickType.SIDE_LOW_SWEEP),
@@ -679,12 +683,12 @@ class CombatEngineTest {
         val overheadAvg = kickTotalDurations[FlyingKickType.OVERHEAD_DIVE]!!.average()
         val sideSprintAvg = kickTotalDurations[FlyingKickType.SIDE_LOW_SWEEP]!!.average()
         assertTrue(
-            "100-Body Storm overhead dive kicks (avg=${overheadAvg}s) must descend briskly & trackably (0.50s..0.78s)",
-            overheadAvg in 0.50..0.78
+            "100-Body Storm overhead dive kicks (avg=${overheadAvg}s) must wait longer before dropping so player can reposition (0.90s..1.35s)",
+            overheadAvg in 0.90..1.35
         )
         assertTrue(
-            "100-Body Storm ground sprints (avg=${sideSprintAvg}s) must include brisk edge coil + fast run (0.50s..0.70s)",
-            sideSprintAvg in 0.50..0.70
+            "100-Body Storm ground sprints (avg=${sideSprintAvg}s) must run at Yukina 1.00x pace (0.62s..0.92s)",
+            sideSprintAvg in 0.62..0.92
         )
         assertTrue("Boss 2 must stagger for 10 seconds after all 100 bodies finish", sawPostStorm10sStagger)
         assertTrue("Phase 2 must record multiple Real & Clone impacts", phase2ImpactEvents.size >= 4)
@@ -964,38 +968,82 @@ class CombatEngineTest {
         assertEquals(BossAction.MIND_MIRROR_DODGE_RIGHT, engine.getSnapshot().boss.action)
         advance(engine, 0.85f)
 
-        // Wait for lag to decay back to 0 -> isolated single attack MUST be blocked (0 damage)!
-        advance(engine, 1.2f)
-        val bossHpBeforeBlocked = engine.getSnapshot().boss.hp
-        engine.onAttackInput()
-        advance(engine, 0.30f)
+        // Wait for lag & jump gate to decay back to 0 -> ground-only spam WITHOUT jumping MUST keep 0ms lag!
+        advance(engine, 1.4f)
+        val bossHpBeforeGroundOnly = engine.getSnapshot().boss.hp
+        for (i in 0 until 4) {
+            engine.onCrouchSwipe()
+            advance(engine, 0.08f)
+            engine.onAttackInput()
+            advance(engine, 0.28f)
+        }
         assertEquals(
-            "Isolated single attack with 0ms lag must be blocked by Mind Reader (0 damage)",
-            bossHpBeforeBlocked,
+            "Without jumping first, Mind Reader ms lag must stay 0f",
+            0f,
+            engine.getSnapshot().mindReader.readLagSec,
+            0.0001f
+        )
+        assertEquals(
+            "Ground attacks without a prior jump must all be blocked (0 damage)",
+            bossHpBeforeGroundOnly,
             engine.getSnapshot().boss.hp
         )
 
-        // 4. Relentless continuous mix-ups & attacks build ms lag -> land 3 hits -> trigger Mirror Playback!
+        // 4. Relentless continuous mix-ups (INCLUDING jump first!) & attacks build ms lag -> 1 single hit deals bonus dmg,
+        //    knocks Mind Reader flat into MIND_KNOCKDOWN_STUN, then triggers Hero-speed Mirror Playback!
+        var sawKnockdownStun = false
+        var verifiedSingleHitBonusDamage = false
         var sawReplayIntro = false
         var sawReplayExecute = false
         var sawReplayAttackImpact = false
+        var verifiedReplayHeroSpeed = false
         var sawMindControlCutscene = false
         var sawMindControlStage2Agony = false
         var sawMindControlActive = false
+        var prevBossHp = engine.getSnapshot().boss.hp
+
+        assertEquals("Mind Reader must ALWAYS trigger on 1 hit from the start", 1, engine.getSnapshot().mindReader.hitsRequiredForReplay)
 
         var stepCounter = 0
         for (frame in 0 until 18000) {
             val snap = engine.getSnapshot()
+            if (snap.boss.hp < prevBossHp) {
+                val dealt = prevBossHp - snap.boss.hp
+                if (!verifiedSingleHitBonusDamage) {
+                    assertTrue(
+                        "Single breakthrough hit on Mind Reader must deal boosted damage (>= 55 HP, was $dealt)",
+                        dealt >= 55
+                    )
+                    verifiedSingleHitBonusDamage = true
+                }
+                prevBossHp = snap.boss.hp
+            }
             if (snap.screenMode == ScreenMode.VICTORY) break
             if (snap.screenMode == ScreenMode.DEFEAT) {
-                // Keep testing fresh if defeated
                 break
             }
 
             when (snap.boss.action) {
+                BossAction.MIND_KNOCKDOWN_STUN -> sawKnockdownStun = true
                 BossAction.MIND_REPLAY_INTRO -> sawReplayIntro = true
                 BossAction.MIND_REPLAY_EXECUTE -> {
                     sawReplayExecute = true
+                    val curMove = snap.mindReader.replayCurrentMove
+                    if (curMove != null && curMove.isAttack) {
+                        val expectedHeroDur = when (curMove) {
+                            com.example.game.model.MindMoveKind.ATTACK_1 -> CombatEngine.heroAttackBaseDuration(PlayerAction.ATTACK_1) / CombatEngine.HERO_ATTACK_SPEED
+                            com.example.game.model.MindMoveKind.ATTACK_2 -> CombatEngine.heroAttackBaseDuration(PlayerAction.ATTACK_2) / CombatEngine.HERO_ATTACK_SPEED
+                            com.example.game.model.MindMoveKind.ATTACK_3 -> CombatEngine.heroAttackBaseDuration(PlayerAction.ATTACK_3) / CombatEngine.HERO_ATTACK_SPEED
+                            else -> CombatEngine.heroAttackBaseDuration(PlayerAction.AIR_SLASH) / CombatEngine.HERO_ATTACK_SPEED
+                        }
+                        assertEquals(
+                            "Mind Reader replay attacks must match Hero's exact 2.50x attack speed",
+                            expectedHeroDur,
+                            snap.mindReader.replayStepDuration,
+                            0.005f
+                        )
+                        verifiedReplayHeroSpeed = true
+                    }
                     if (snap.pendingImpacts.isNotEmpty()) {
                         sawReplayAttackImpact = true
                         // Parry using the CURRENT control mapping (even when scrambled!)
@@ -1032,13 +1080,15 @@ class CombatEngineTest {
                             )
                         }
                     }
-                    // Apply continuous rapid mix-up pressure (jump/crouch/dodge + full attacks) to build ms lag & land hits!
+                    // Apply continuous rapid mix-up pressure (jump FIRST to unlock ms lag, then crouch/dodge + full attacks)!
                     val inMidSwing = snap.player.action == PlayerAction.ATTACK_1 ||
                         snap.player.action == PlayerAction.ATTACK_2 ||
                         snap.player.action == PlayerAction.ATTACK_3 ||
                         snap.player.action == PlayerAction.AIR_SLASH
                     if (!inMidSwing && frame % 6 == 0 && snap.player.action != PlayerAction.MIND_CONTROLLED) {
-                        val desiredAction = when (stepCounter % 6) {
+                        val desiredAction = if (!snap.mindReader.hasJumpedBeforeLag) {
+                            com.example.game.model.ControlAction.JUMP
+                        } else when (stepCounter % 6) {
                             0 -> com.example.game.model.ControlAction.CROUCH
                             1 -> com.example.game.model.ControlAction.ATTACK
                             2 -> com.example.game.model.ControlAction.DODGE_LEFT
@@ -1061,7 +1111,6 @@ class CombatEngineTest {
                             com.example.game.model.ControlInput.SWIPE_RIGHT -> engine.onDodgeSwipe(1f)
                         }
                     } else if (inMidSwing && frame % 10 == 0) {
-                        // Queue follow-up combo strikes rapidly so rapid attacks outpace Mind Reader's lagging block!
                         val atkInput = if (snap.mindReader.mindControlActive) {
                             snap.mindReader.controlMapping.entries.first { it.value == com.example.game.model.ControlAction.ATTACK }.key
                         } else {
@@ -1081,13 +1130,54 @@ class CombatEngineTest {
             engine.tick(1f / 60f)
         }
 
-        assertTrue("Mind Reader must trigger special Mirror Replay intro after 3 landed hits", sawReplayIntro)
+        assertTrue("Single breakthrough hit on Mind Reader must deal boosted bonus damage", verifiedSingleHitBonusDamage)
+        assertTrue("Every landed hit on Mind Reader must inflict MIND_KNOCKDOWN_STUN", sawKnockdownStun)
+        assertTrue("Mind Reader must trigger special Mirror Replay intro right after 1-hit knockdown", sawReplayIntro)
         assertTrue("Mind Reader must execute recorded player moves during Mirror Replay", sawReplayExecute)
+        assertTrue("Mind Reader Mirror Replay must match Hero's exact 2.50x attack speed", verifiedReplayHeroSpeed)
         assertTrue("Mind Reader Mirror Replay must produce parryable attacks", sawReplayAttackImpact)
         assertTrue("Mind Reader must trigger Mind Control cutscene at low HP", sawMindControlCutscene)
         assertTrue("Mind Control cutscene must transition into Stage 2 agony (dropped sword + head clutch)", sawMindControlStage2Agony)
         assertTrue("Mind Control must activate scrambled controls & 1-hit replay phase", sawMindControlActive)
         assertEquals("Mind Reader should be cleanly defeatable under scrambled controls", ScreenMode.VICTORY, engine.getSnapshot().screenMode)
+    }
+
+    @Test
+    fun `anti-spam block cooldown rejects empty spam taps but bypasses seamlessly when enemy attacks on time`() {
+        // 1. Against idle Mind Reader (no incoming enemy attack), spamming block during cooldown MUST be ignored!
+        val idleEngine = CombatEngine()
+        idleEngine.startBattleForBoss(BossType.MIND_READER)
+        idleEngine.onParryInput()
+        assertEquals(PlayerAction.PARRY_STANCE, idleEngine.getSnapshot().player.action)
+        assertTrue("First block tap must set parryCooldownTimer > 0", idleEngine.getSnapshot().player.parryCooldownTimer > 0.20f)
+        val windowAfterFirst = idleEngine.getSnapshot().player.parryWindowTimer
+        advance(idleEngine, 0.06f)
+        // Spam tap while still in PARRY_STANCE and no attack arriving -> must NOT refresh parryWindowTimer!
+        idleEngine.onParryInput()
+        assertTrue(
+            "Spamming block with no incoming attack must NOT refresh parryWindowTimer",
+            idleEngine.getSnapshot().player.parryWindowTimer < windowAfterFirst - 0.03f
+        )
+
+        // 2. Against Boss 1 sword combo: timely incoming strike MUST bypass parryCooldownTimer seamlessly!
+        val bossEngine = CombatEngine()
+        bossEngine.startBattleForBoss(BossType.CRIMSON_RONIN)
+        var verifiedBypassParry = false
+        for (frame in 0 until 2000) {
+            val snap = bossEngine.getSnapshot()
+            if (snap.pendingImpacts.isNotEmpty()) {
+                val beforeParries = snap.stats.perfectParries
+                bossEngine.onParryInput()
+                val after = bossEngine.getSnapshot()
+                assertTrue("Timely parry must succeed even when chained", after.stats.perfectParries > beforeParries)
+                if (after.player.parryCooldownTimer > 0f) {
+                    verifiedBypassParry = true
+                }
+                if (after.stats.perfectParries >= 2) break
+            }
+            bossEngine.tick(1f / 60f)
+        }
+        assertTrue("Timely parries against rapid enemy attacks must set cooldown yet bypass it cleanly on next timely strike", verifiedBypassParry)
     }
 }
 

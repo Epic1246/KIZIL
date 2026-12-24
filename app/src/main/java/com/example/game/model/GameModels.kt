@@ -39,14 +39,16 @@ enum class AttackSpeedPreset(
 
     val impactProgress: Float get() = 0.82f
 
-    fun windupDuration(hit: SwordHitSpec, phase: Int): Float {
+    fun windupDuration(hit: SwordHitSpec, phase: Int, speedOverride: Float? = null): Float {
         val phaseMul = if (phase >= 2) 0.90f else 1.0f
-        return (hit.windupSec * phaseMul * 0.36f / speedMultiplier).coerceAtLeast(0.075f)
+        val speed = speedOverride ?: speedMultiplier
+        return (hit.windupSec * phaseMul * 0.36f / speed).coerceAtLeast(0.075f)
     }
 
-    fun swingDuration(hit: SwordHitSpec, phase: Int): Float {
+    fun swingDuration(hit: SwordHitSpec, phase: Int, speedOverride: Float? = null): Float {
         val phaseMul = if (phase >= 2) 0.90f else 1.0f
-        return (hit.activeSec * phaseMul * 3.45f / speedMultiplier).coerceAtLeast(0.145f)
+        val speed = speedOverride ?: speedMultiplier
+        return (hit.activeSec * phaseMul * 3.45f / speed).coerceAtLeast(0.145f)
     }
 
     /** Keskin İvme (Whip Ease-In Cubic): glides visibly at start, snaps sharply at contact. */
@@ -108,6 +110,7 @@ enum class BossAction {
     MIND_MIRROR_CROUCH,
     MIND_MIRROR_DODGE_LEFT,
     MIND_MIRROR_DODGE_RIGHT,
+    MIND_KNOCKDOWN_STUN,
     MIND_REPLAY_INTRO,
     MIND_REPLAY_EXECUTE,
     MIND_CONTROL_INTRO,
@@ -320,6 +323,7 @@ data class PlayerState(
     val actionTimer: Float = 0f,
     val actionDuration: Float = 0.01f,
     val parryWindowTimer: Float = 0f,
+    val parryCooldownTimer: Float = 0f,
     val iFramesTimer: Float = 0f,
     val hurtFlashTimer: Float = 0f,
     val healFlashTimer: Float = 0f,
@@ -461,8 +465,10 @@ data class MindRecordedMove(
 
 data class MindReaderState(
     val readLagSec: Float = 0f,
+    val hasJumpedBeforeLag: Boolean = false,
     val hitsTakenSinceReplay: Int = 0,
-    val hitsRequiredForReplay: Int = 3,
+    val hitsRequiredForReplay: Int = 1,
+    val pendingMindControlAfterKnockdown: Boolean = false,
     val recordedMoves: List<MindRecordedMove> = emptyList(),
     val replayQueue: List<MindRecordedMove> = emptyList(),
     val replayIndex: Int = 0,

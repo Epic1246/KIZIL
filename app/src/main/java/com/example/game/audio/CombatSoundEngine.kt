@@ -142,7 +142,7 @@ class CombatSoundEngine(context: Context? = null) {
             CombatSoundEvent.DodgeWhoosh ->
                 SoundSpec(R.raw.sfx_dodge, 0.72f, jitter(1.00f, 0.06f), 1)
             CombatSoundEvent.JumpWhoosh ->
-                SoundSpec(R.raw.sfx_jump, 0.74f, jitter(1.00f, 0.06f), 1)
+                SoundSpec(R.raw.sfx_jump, 0.88f, jitter(1.00f, 0.06f), 2)
             CombatSoundEvent.Phase2Roar ->
                 SoundSpec(R.raw.sfx_phase2_roar, 1.00f, 1.00f, 5)
             CombatSoundEvent.ClonePoof ->

@@ -56,6 +56,9 @@ class CombatEngine(
         const val KNOCKDOWN_STUN_DURATION_SEC = 0.84f
         const val KNOCKDOWN_STUN_IFRAMES_SEC = 0.68f
 
+        const val PARRY_SPAM_COOLDOWN_SEC = 0.34f
+        const val YUKINA_ATTACK_SPEED = 1.00f
+
         // Hero attacks run at brisk 2.50x Keskin Ivme speed (0.264s / 0.248s / 0.296s) — half the duration of 1.25x!
         const val HERO_ATTACK_SPEED = 2.50f
         const val HERO_WINDUP_FRAC = 0.28f
@@ -95,9 +98,11 @@ class CombatEngine(
         const val SIDE_HIGH_KICK_Y = 122f
         const val SIDE_LOW_SWEEP_Y = 0f
 
-        // Boss 3: Zihin Okuyan (Mind Reader) input-reading, accumulating ms lag, mirror replay & mind control constants
+        // Boss 3: Zihin Okuyan (Mind Reader) input-reading, accumulating ms lag, 1-hit knockdown + mirror replay & mind control constants
         const val MIND_INTRO_THINK_SEC = 2.0f
-        const val MIND_BOSS_BLOCK_DUR_SEC = 0.15f
+        const val MIND_BOSS_BLOCK_DUR_SEC = 0.20f
+        const val MIND_KNOCKDOWN_STUN_SEC = 0.84f
+        const val MIND_BREAKTHROUGH_DAMAGE_MULT = 2.20f
         const val MIND_REPLAY_INTRO_SEC = 0.78f
         const val MIND_CONTROL_INTRO_SEC = 3.45f
         const val MIND_CONTROL_STAGE2_SEC = 1.45f
@@ -105,7 +110,7 @@ class CombatEngine(
         const val MIND_LAG_PER_MIXUP_SEC = 0.034f
         const val MIND_LAG_MAX_SEC = 0.260f
         const val MIND_LAG_DECAY_PER_SEC = 0.16f
-        const val MIND_BLOCK_PREP_SEC = 0.045f
+        const val MIND_BLOCK_PREP_SEC = 0.055f
 
         data class CloneStormSlot(
             val x: Float,
@@ -114,70 +119,67 @@ class CombatEngine(
             val kickType: FlyingKickType
         )
 
-        // 48 overhead dive-kick indices strictly grouped in waves of 3 and 4; remaining 52 are ground side sprints
+        // 60 overhead dive-kick indices strictly grouped in dense waves of 5 and 6; remaining 40 are ground side sprints
         private val OVERHEAD_ATTACK_INDICES = setOf(
-            1, 2, 3, 4,
-            7, 8, 9,
-            13, 14, 15, 16,
-            20, 21, 22,
-            26, 27, 28, 29,
-            33, 34, 35,
-            39, 40, 41, 42,
-            46, 47, 48,
-            52, 53, 54, 55,
-            59, 60, 61,
-            65, 66, 67, 68,
-            72, 73, 74,
-            78, 79, 80,
-            84, 85, 86
+            1, 2, 3, 4, 5,
+            10, 11, 12, 13, 14, 15,
+            19, 20, 21, 22, 23,
+            28, 29, 30, 31, 32, 33,
+            37, 38, 39, 40, 41,
+            46, 47, 48, 49, 50, 51,
+            55, 56, 57, 58, 59,
+            64, 65, 66, 67, 68, 69,
+            73, 74, 75, 76, 77,
+            82, 83, 84, 85, 86, 87,
+            91, 92, 93, 94, 95
         )
 
         /**
          * Wide zoomed-out panoramic 100-body amphitheater (zoom = 0.56f):
-         * - 48 overhead dive-kick bodies arranged along 3 sweeping Japanese crescent sky arcs (drop in waves of 2-3!)
-         * - 52 side-sprinting bodies lining the left & right flanks (26 left, 26 right — frequent, rarely synchronized L+R pair!)
+         * - 60 overhead dive-kick bodies arranged along 3 sweeping Japanese crescent sky arcs (drop vertically in waves of 5-6!)
+         * - 40 side-sprinting bodies lining the left & right flanks (20 left, 20 right — with knockdown stun!)
          */
         val CLONE_STORM_SLOTS: List<CloneStormSlot> = List(CLONE_STORM_TOTAL_KICKS) { slot ->
             when {
-                slot < 16 -> {
-                    val f = (slot / 15f) * 2f - 1f // -1..+1
-                    val wx = f * 520f
+                slot < 20 -> {
+                    val f = (slot / 19f) * 2f - 1f // -1..+1
+                    val wx = f * 545f
                     val arcLift = f * f * 42f
                     val wy = 248f + arcLift + (slot % 2) * 10f
                     CloneStormSlot(wx, wy, if (wx < 0f) 1f else -1f, FlyingKickType.OVERHEAD_DIVE)
                 }
-                slot < 32 -> {
-                    val idx = slot - 16
-                    val f = (idx / 15f) * 2f - 1f
-                    val wx = f * 565f
+                slot < 40 -> {
+                    val idx = slot - 20
+                    val f = (idx / 19f) * 2f - 1f
+                    val wx = f * 585f
                     val arcLift = f * f * 38f
                     val wy = 314f + arcLift + (idx % 2) * 10f
                     CloneStormSlot(wx, wy, if (wx < 0f) 1f else -1f, FlyingKickType.OVERHEAD_DIVE)
                 }
-                slot < 48 -> {
-                    val idx = slot - 32
-                    val f = (idx / 15f) * 2f - 1f
-                    val wx = f * 495f
+                slot < 60 -> {
+                    val idx = slot - 40
+                    val f = (idx / 19f) * 2f - 1f
+                    val wx = f * 515f
                     val arcLift = f * f * 30f
                     val wy = 376f + arcLift + (idx % 2) * 10f
                     CloneStormSlot(wx, wy, if (wx < 0f) 1f else -1f, FlyingKickType.OVERHEAD_DIVE)
                 }
-                slot < 74 -> {
-                    // 26 left-flank ground sprinters framing the zoomed-out left ridge
-                    val k = slot - 48
+                slot < 80 -> {
+                    // 20 left-flank ground sprinters framing the zoomed-out left ridge
+                    val k = slot - 60
                     val col = k % 4
                     val row = k / 4
                     val wx = -622f + col * 38f + (row % 2) * 14f
-                    val wy = 18f + row * 28f
+                    val wy = 18f + row * 30f
                     CloneStormSlot(wx, wy, 1f, FlyingKickType.SIDE_LOW_SWEEP)
                 }
                 else -> {
-                    // 26 right-flank ground sprinters framing the zoomed-out right ridge
-                    val k = slot - 74
+                    // 20 right-flank ground sprinters framing the zoomed-out right ridge
+                    val k = slot - 80
                     val col = k % 4
                     val row = k / 4
                     val wx = 622f - col * 38f - (row % 2) * 14f
-                    val wy = 18f + row * 28f
+                    val wy = 18f + row * 30f
                     CloneStormSlot(wx, wy, -1f, FlyingKickType.SIDE_LOW_SWEEP)
                 }
             }
@@ -201,9 +203,9 @@ class CombatEngine(
 
         /** Bijection mapping sequential attack index 0..99 -> unique slot index 0..99. */
         val CLONE_STORM_LAUNCH_ORDER: IntArray = IntArray(CLONE_STORM_TOTAL_KICKS).also { order ->
-            val overheadPool = (0 until 48).toMutableList().apply { shuffle(Random(2025100)) }
-            // Strictly alternate left & right ground sprinters across all 52 flank rushes
-            val sprintPool = List(52) { i -> if (i % 2 == 0) 48 + i / 2 else 74 + i / 2 }
+            val overheadPool = (0 until 60).toMutableList().apply { shuffle(Random(2025100)) }
+            // Strictly alternate left & right ground sprinters across all 40 flank rushes
+            val sprintPool = List(40) { i -> if (i % 2 == 0) 60 + i / 2 else 80 + i / 2 }
             var oIdx = 0
             var sIdx = 0
             for (attackIdx in 0 until CLONE_STORM_TOTAL_KICKS) {
@@ -404,8 +406,7 @@ class CombatEngine(
 
         val isRapidFrenzy = b.action == BossAction.FRENZY_99 && !b.frenzyIntroActive
 
-        // 1. Check LATE (-125ms) grace buffer first! Supports simultaneous/10ms-apart multi-attacker impacts
-        //    with automatic facing adjustment and zero cooldown between properly timed consecutive parries.
+        // 1. Check LATE (-120ms) grace buffer first! Timely parries against an arriving impact ALWAYS bypass spam cooldown.
         val pending = state.pendingImpacts
             .filter { (it.remainingSec + tapLatencyCompensationSec) >= 0f }
             .minByOrNull { it.remainingSec }
@@ -425,6 +426,13 @@ class CombatEngine(
             return
         }
 
+        // Anti-spam block cooldown: ignore repeated block presses during cooldown (or while already guarding)
+        // UNLESS an enemy strike is actively arriving within the valid timely early parry window!
+        val timelyEnemyIncoming = isTimelyIncomingEnemyAttack(tapLatencyCompensationSec)
+        if ((p.parryCooldownTimer > 0f || p.action == PlayerAction.PARRY_STANCE) && !timelyEnemyIncoming) {
+            return
+        }
+
         // Auto-face nearest imminent threat (Twin Clone or Boss) when raising guard!
         val autoFace = computeAutoParryFacing(p)
 
@@ -438,11 +446,104 @@ class CombatEngine(
                 actionTimer = 0f,
                 actionDuration = effectiveWindow,
                 parryWindowTimer = effectiveWindow,
+                parryCooldownTimer = PARRY_SPAM_COOLDOWN_SEC,
                 attackHitDealt = false,
                 queuedAttack = false,
                 vx = 0f
             )
         )
+    }
+
+    /**
+     * Returns true ONLY if an enemy melee attack (Boss combo, Frenzy 99, Twin Clone, or Mind Reader replay)
+     * is actively arriving within the valid timely parry window right now — allowing anti-spam block
+     * cooldown to be bypassed seamlessly for genuine fast consecutive enemy attacks!
+     */
+    private fun isTimelyIncomingEnemyAttack(tapLatencyCompensationSec: Float): Boolean {
+        val p = state.player
+        val b = state.boss
+        val earlyThreshold = PARRY_EARLY_WINDOW_SEC + 0.03f
+
+        // 0. Pending late-grace impact waiting right now
+        if (state.pendingImpacts.any { (it.remainingSec + tapLatencyCompensationSec) >= 0f }) {
+            return true
+        }
+
+        // 1. Boss 1 / Boss 2 normal SWORD_COMBO arriving within early parry window
+        if (b.action == BossAction.SWORD_COMBO && abs(b.x - p.x) <= BOSS_SWORD_REACH + 130f) {
+            val pattern = b.activePattern
+            val hit = pattern?.hits?.getOrNull(b.currentHitIndex)
+            if (hit != null && !b.hitEvaluated) {
+                val isYukina = state.bossType == BossType.WHITE_KUNOICHI
+                val preset = if (isYukina) AttackSpeedPreset.FLUID else state.attackSpeedPreset
+                val speedOv = if (isYukina) YUKINA_ATTACK_SPEED else null
+                val effPhase = if (isYukina) 1 else b.phase
+                val windupDur = preset.windupDuration(hit, effPhase, speedOv)
+                val activeDur = preset.swingDuration(hit, effPhase, speedOv)
+                val impactTimeInActive = activeDur * preset.impactProgress
+                val timeToImpact = when (b.hitSubPhase) {
+                    HitSubPhase.WINDUP -> (windupDur - b.hitSubTimer).coerceAtLeast(0f) + impactTimeInActive
+                    HitSubPhase.ACTIVE -> impactTimeInActive - b.hitSubTimer
+                    HitSubPhase.RECOVERY -> Float.MAX_VALUE
+                }
+                if (timeToImpact in -0.02f..earlyThreshold) return true
+            }
+        }
+
+        // 2. Boss 1 Phase 3 FRENZY_99 arriving within early parry window
+        if (b.action == BossAction.FRENZY_99 && !b.frenzyIntroActive) {
+            val strikeDur = b.frenzyCurrentStrikeDur
+            val impactTime = strikeDur * FRENZY_IMPACT_NORM
+            val timeToImpact = if (!b.hitEvaluated) {
+                impactTime - b.frenzyHitTimer
+            } else {
+                // Already evaluated current strike -> check when the NEXT rapid strike arrives!
+                (strikeDur - b.frenzyHitTimer).coerceAtLeast(0f) + frenzyStrikeDuration(b.frenzyHitIndex + 1) * FRENZY_IMPACT_NORM
+            }
+            if (timeToImpact in -0.02f..earlyThreshold) return true
+        }
+
+        // 3. Boss 2 Phase 2 Twin Shadow Clone arriving within early parry window
+        val clone = state.twinClone
+        if (clone != null && clone.active && clone.attacking && !clone.hitEvaluated) {
+            val hit = clone.currentHit
+            if (hit != null) {
+                val preset = AttackSpeedPreset.FLUID
+                val windupDur = preset.windupDuration(hit, phase = 1, speedOverride = YUKINA_ATTACK_SPEED)
+                val activeDur = preset.swingDuration(hit, phase = 1, speedOverride = YUKINA_ATTACK_SPEED)
+                val impactTimeInActive = activeDur * preset.impactProgress
+                val timeToImpact = if (clone.pendingStartDelay > 0f) {
+                    clone.pendingStartDelay + windupDur + impactTimeInActive
+                } else {
+                    when (clone.hitSubPhase) {
+                        HitSubPhase.WINDUP -> (windupDur - clone.hitSubTimer).coerceAtLeast(0f) + impactTimeInActive
+                        HitSubPhase.ACTIVE -> impactTimeInActive - clone.hitSubTimer
+                        HitSubPhase.RECOVERY -> Float.MAX_VALUE
+                    }
+                }
+                if (timeToImpact in -0.02f..earlyThreshold) return true
+            }
+        }
+
+        // 4. Boss 3 Mind Reader Mirror Replay attack arriving within early parry window (runs at Hero 2.50x speed!)
+        if (state.bossType == BossType.MIND_READER && b.action == BossAction.MIND_REPLAY_EXECUTE) {
+            val m = state.mindReader
+            val curMove = m.replayCurrentMove
+            if (curMove != null && curMove.isAttack && !m.replayHitEvaluated) {
+                val impactNorm = mindReplayImpactNorm(curMove)
+                val timeToImpact = m.replayStepDuration * impactNorm - m.replayStepTimer
+                if (timeToImpact in -0.02f..earlyThreshold) return true
+            } else {
+                val nextMove = m.replayQueue.getOrNull(m.replayIndex + 1)?.kind
+                if (nextMove != null && nextMove.isAttack) {
+                    val remCurrent = (m.replayStepDuration - m.replayStepTimer).coerceAtLeast(0f)
+                    val timeToNextImpact = remCurrent + mindReplayStepDuration(nextMove) * mindReplayImpactNorm(nextMove)
+                    if (timeToNextImpact in -0.02f..earlyThreshold) return true
+                }
+            }
+        }
+
+        return false
     }
 
     private fun computeAutoParryFacing(p: PlayerState): Float {
@@ -785,6 +886,7 @@ class CombatEngine(
                     actionTimer = 0f,
                     actionDuration = 0.09f,
                     parryWindowTimer = 0f,
+                    parryCooldownTimer = PARRY_SPAM_COOLDOWN_SEC,
                     attackHitDealt = false,
                     queuedAttack = false,
                     vx = 0f,
@@ -814,7 +916,7 @@ class CombatEngine(
             return
         }
 
-        // Twin Shadow Clone Parry (Boss 2 Phase 2): auto-faces clone, ZERO cooldown for rapid follow-up taps!
+        // Twin Shadow Clone Parry (Boss 2 Phase 2): auto-faces clone, timely follow-up bypasses spam cooldown!
         if (pending.fromClone) {
             val clone = state.twinClone
             val cloneRecoilDur = 0.12f
@@ -827,6 +929,7 @@ class CombatEngine(
                     actionTimer = 0f,
                     actionDuration = 0.09f,
                     parryWindowTimer = 0f,
+                    parryCooldownTimer = PARRY_SPAM_COOLDOWN_SEC,
                     attackHitDealt = false,
                     queuedAttack = false,
                     vx = 0f,
@@ -863,6 +966,7 @@ class CombatEngine(
                 actionTimer = 0f,
                 actionDuration = if (isFullComboParry) 0.09f else 0.14f,
                 parryWindowTimer = 0f,
+                parryCooldownTimer = PARRY_SPAM_COOLDOWN_SEC,
                 attackHitDealt = false,
                 queuedAttack = false,
                 vx = 0f,
@@ -1136,6 +1240,7 @@ class CombatEngine(
         var nextVx = p.vx
         var nextVy = p.vy
         var nextParryWindow = max(0f, p.parryWindowTimer - dt)
+        val nextParryCooldown = max(0f, p.parryCooldownTimer - dt)
         var attackHitDealt = p.attackHitDealt
         var queuedAttack = p.queuedAttack
 
@@ -1235,6 +1340,7 @@ class CombatEngine(
                         b.action != BossAction.FRENZY_99 &&
                         b.action != BossAction.CLONE_STORM_100 &&
                         b.action != BossAction.MIND_INTRO_THINK &&
+                        b.action != BossAction.MIND_KNOCKDOWN_STUN &&
                         b.action != BossAction.MIND_REPLAY_INTRO &&
                         b.action != BossAction.MIND_REPLAY_EXECUTE &&
                         b.action != BossAction.MIND_CONTROL_INTRO
@@ -1268,53 +1374,51 @@ class CombatEngine(
                             PlayerAction.AIR_SLASH -> 30
                         }
                         val isStaggerPunish = b.action == BossAction.STAGGERED
-                        val dmg = if (isStaggerPunish) (baseDmg * 1.35f).toInt() else baseDmg
+                        val isMindBreakthrough = bossReachable && state.bossType == BossType.MIND_READER
+                        val dmg = when {
+                            isMindBreakthrough -> (baseDmg * MIND_BREAKTHROUGH_DAMAGE_MULT).toInt()
+                            isStaggerPunish -> (baseDmg * 1.35f).toInt()
+                            else -> baseDmg
+                        }
                         if (cloneReachable) {
                             state = state.copy(twinClone = clone.copy(hurtFlashTimer = 0.16f))
                         }
-                        applyDamageToBoss(dmg, heavy = nextAction == PlayerAction.ATTACK_3 || isStaggerPunish)
+                        val isHeavyImpact = nextAction == PlayerAction.ATTACK_3 || isStaggerPunish || isMindBreakthrough
+                        applyDamageToBoss(dmg, heavy = isHeavyImpact)
                         emitSound(CombatSoundEvent.PlayerHit)
                         val hitX = (nextX + targetX) * 0.5f + p.facing * 18f
                         val hitY = nextY + 114f
-                        spawnHitSparks(hitX, hitY, SunsetGold, if (isStaggerPunish) 14 else 9)
+                        spawnHitSparks(hitX, hitY, SunsetGold, if (isHeavyImpact) 18 else 9)
                         spawnBloodBurst(
                             x = targetX - p.facing * 8f,
                             y = targetY + 116f,
                             dirX = p.facing,
-                            count = if (nextAction == PlayerAction.ATTACK_3 || isStaggerPunish) 20 else 12,
-                            heavy = nextAction == PlayerAction.ATTACK_3 || isStaggerPunish
+                            count = if (isHeavyImpact) 24 else 12,
+                            heavy = isHeavyImpact
                         )
-                        if (isStaggerPunish) {
-                            spawnCallout("-$dmg", targetX, 194f, SunsetGold, 1.12f)
+                        if (isStaggerPunish || isMindBreakthrough) {
+                            spawnCallout(
+                                if (isMindBreakthrough) "YERE SERİLDİ! -$dmg" else "-$dmg",
+                                targetX,
+                                198f,
+                                SunsetGold,
+                                if (isMindBreakthrough) 1.24f else 1.12f
+                            )
                         }
-                        hitstopTimer = if (nextAction == PlayerAction.ATTACK_3 || isStaggerPunish) 0.032f else 0.018f
+                        hitstopTimer = if (isMindBreakthrough) 0.052f else if (isHeavyImpact) 0.032f else 0.018f
 
-                        // If this strike triggered Mind Control cutscene, keep PlayerAction.MIND_CONTROLLED intact!
+                        // If this strike triggered Mind Control cutscene directly, keep PlayerAction.MIND_CONTROLLED intact!
                         if (state.player.action == PlayerAction.MIND_CONTROLLED) {
                             return
                         }
 
-                        // Mind Reader: track landed hits -> trigger Mirror Playback at 3 hits (Phase 1) or 1 hit (Mind Control)!
-                        if (state.bossType == BossType.MIND_READER &&
+                        // Mind Reader: ALWAYS triggers knockdown stun on EVERY single landed hit (never requires 3 hits),
+                        // then immediately launches Mirror Replay (or Mind Control when <= 22% HP) upon rising!
+                        if (isMindBreakthrough &&
                             state.screenMode == ScreenMode.PLAYING &&
-                            state.boss.action != BossAction.MIND_CONTROL_INTRO &&
                             state.boss.action != BossAction.DEFEATED
                         ) {
-                            val m = state.mindReader
-                            val nextHits = m.hitsTakenSinceReplay + 1
-                            val relaxedLag = max(0f, m.readLagSec - 0.032f)
-                            state = state.copy(
-                                mindReader = m.copy(
-                                    hitsTakenSinceReplay = nextHits,
-                                    readLagSec = relaxedLag,
-                                    pendingBlockTimer = -1f
-                                )
-                            )
-                            if (nextHits >= m.hitsRequiredForReplay) {
-                                startMindReplayIntro()
-                            } else {
-                                spawnCallout("AÇIK YAKALANDI! ($nextHits/${m.hitsRequiredForReplay})", targetX, 204f, SunsetGold, 1.05f)
-                            }
+                            startMindKnockdownStun(knockbackDir = p.facing)
                         }
                     }
                 }
@@ -1383,6 +1487,7 @@ class CombatEngine(
                 action = nextAction,
                 actionTimer = nextTimer,
                 parryWindowTimer = nextParryWindow,
+                parryCooldownTimer = nextParryCooldown,
                 iFramesTimer = nextIFrames,
                 hurtFlashTimer = nextHurtFlash,
                 healFlashTimer = nextHealFlash,
@@ -1767,6 +1872,7 @@ class CombatEngine(
             BossAction.MIND_MIRROR_CROUCH,
             BossAction.MIND_MIRROR_DODGE_LEFT,
             BossAction.MIND_MIRROR_DODGE_RIGHT,
+            BossAction.MIND_KNOCKDOWN_STUN,
             BossAction.MIND_REPLAY_INTRO,
             BossAction.MIND_REPLAY_EXECUTE,
             BossAction.MIND_CONTROL_INTRO -> Unit
@@ -1799,14 +1905,16 @@ class CombatEngine(
         // Record EVERY player move (jumps, crouches, dodges, attacks in exact order!) for Mirror Playback!
         val recorded = (m.recordedMoves + MindRecordedMove(move, dtSinceLast.coerceIn(0.06f, 0.55f))).takeLast(12)
 
-        // Input-reading is instant at first (0ms), but rapid consecutive inputs accumulate tiny ms delays
-        // so continuous attacking + jumping + crouching + dodging eventually creates a tiny opening!
-        val lagDelta = if (dtSinceLast < 0.85f) {
+        // At least 1 JUMP is REQUIRED first before ms input-read lag can begin accumulating!
+        val nextHasJumped = m.hasJumpedBeforeLag || move == MindMoveKind.JUMP
+        val lagDelta = if (!nextHasJumped) {
+            0f
+        } else if (dtSinceLast < 0.85f) {
             if (move.isAttack) MIND_LAG_PER_ATTACK_SEC else MIND_LAG_PER_MIXUP_SEC
         } else {
             0.006f
         }
-        val nextLag = (m.readLagSec + lagDelta).coerceAtMost(MIND_LAG_MAX_SEC)
+        val nextLag = if (!nextHasJumped) 0f else (m.readLagSec + lagDelta).coerceAtMost(MIND_LAG_MAX_SEC)
 
         var nextPendingBlock = m.pendingBlockTimer
         var nextPendingMirror = m.pendingMirrorMove
@@ -1829,12 +1937,39 @@ class CombatEngine(
             boss = nextBoss,
             mindReader = m.copy(
                 readLagSec = nextLag,
+                hasJumpedBeforeLag = nextHasJumped,
                 recordedMoves = recorded,
                 pendingBlockTimer = nextPendingBlock,
                 pendingMirrorMove = nextPendingMirror,
                 pendingMirrorTimer = nextPendingMirrorTimer,
                 lastPlayerInputWorldTime = state.worldTime
             )
+        )
+    }
+
+    private fun startMindKnockdownStun(knockbackDir: Float) {
+        val b = state.boss
+        val m = state.mindReader
+        spawnDustBurst(b.x, 6f, 16)
+        state = state.copy(
+            pendingImpacts = emptyList(),
+            boss = b.copy(
+                action = BossAction.MIND_KNOCKDOWN_STUN,
+                actionTimer = 0f,
+                actionDuration = MIND_KNOCKDOWN_STUN_SEC,
+                vx = knockbackDir * 310f,
+                vy = 240f,
+                hurtFlashTimer = 0.28f,
+                telegraphGlintAlpha = 0f,
+                dangerWarningAlpha = 0f
+            ),
+            mindReader = m.copy(
+                hitsTakenSinceReplay = 1,
+                pendingBlockTimer = -1f,
+                pendingMirrorMove = null,
+                pendingMirrorTimer = -1f
+            ),
+            camera = state.camera.copy(shakeIntensity = max(state.camera.shakeIntensity, 18f))
         )
     }
 
@@ -1959,14 +2094,21 @@ class CombatEngine(
         return inputs.indices.associate { idx -> inputs[idx] to shuffled[idx] }
     }
 
+    /** Exact same attack & movement speeds as the Hero (2.50x Keskin Ivme)! */
     private fun mindReplayStepDuration(kind: MindMoveKind): Float = when (kind) {
-        MindMoveKind.ATTACK_1 -> 0.44f
-        MindMoveKind.ATTACK_2 -> 0.42f
-        MindMoveKind.ATTACK_3 -> 0.48f
-        MindMoveKind.AIR_SLASH -> 0.38f
+        MindMoveKind.ATTACK_1 -> (heroAttackBaseDuration(PlayerAction.ATTACK_1) / HERO_ATTACK_SPEED).coerceAtLeast(0.14f)
+        MindMoveKind.ATTACK_2 -> (heroAttackBaseDuration(PlayerAction.ATTACK_2) / HERO_ATTACK_SPEED).coerceAtLeast(0.14f)
+        MindMoveKind.ATTACK_3 -> (heroAttackBaseDuration(PlayerAction.ATTACK_3) / HERO_ATTACK_SPEED).coerceAtLeast(0.14f)
+        MindMoveKind.AIR_SLASH -> (heroAttackBaseDuration(PlayerAction.AIR_SLASH) / HERO_ATTACK_SPEED).coerceAtLeast(0.14f)
         MindMoveKind.JUMP -> 0.36f
         MindMoveKind.CROUCH -> 0.30f
-        MindMoveKind.DODGE_LEFT, MindMoveKind.DODGE_RIGHT -> 0.24f
+        MindMoveKind.DODGE_LEFT, MindMoveKind.DODGE_RIGHT -> DODGE_DURATION_SEC
+    }
+
+    private fun mindReplayImpactNorm(kind: MindMoveKind): Float = when (kind) {
+        MindMoveKind.ATTACK_3 -> 0.82f
+        MindMoveKind.AIR_SLASH -> 0.76f
+        else -> HERO_IMPACT_NORM
     }
 
     private fun launchMindReplayMove(move: MindMoveKind, index: Int) {
@@ -1987,12 +2129,12 @@ class CombatEngine(
                 spawnDustBurst(b.x, 2f, 5)
             }
             MindMoveKind.DODGE_LEFT -> {
-                nextVx = -DODGE_SPEED * 0.78f
+                nextVx = -DODGE_SPEED
                 emitSound(CombatSoundEvent.DodgeWhoosh)
                 spawnDustBurst(b.x, 4f, 6)
             }
             MindMoveKind.DODGE_RIGHT -> {
-                nextVx = DODGE_SPEED * 0.78f
+                nextVx = DODGE_SPEED
                 emitSound(CombatSoundEvent.DodgeWhoosh)
                 spawnDustBurst(b.x, 4f, 6)
             }
@@ -2084,6 +2226,7 @@ class CombatEngine(
                 } else {
                     m.readLagSec
                 }
+                val stillHasJumped = if (idleGap > 1.20f && decayedLag <= 0f) false else m.hasJumpedBeforeLag
 
                 var nextAction = b.action
                 var nextTimer = b.actionTimer + dt
@@ -2199,11 +2342,52 @@ class CombatEngine(
                     ),
                     mindReader = m.copy(
                         readLagSec = decayedLag,
+                        hasJumpedBeforeLag = stillHasJumped,
                         pendingBlockTimer = pendingBlock,
                         pendingMirrorMove = pendingMirror,
                         pendingMirrorTimer = pendingMirrorT
                     )
                 )
+            }
+
+            BossAction.MIND_KNOCKDOWN_STUN -> {
+                val timer = b.actionTimer + dt
+                if (b.y > 0f && nextY <= 0f) {
+                    spawnDustBurst(nextX, 5f, 14)
+                }
+                if (timer >= b.actionDuration) {
+                    state = state.copy(
+                        boss = b.copy(
+                            x = nextX,
+                            y = 0f,
+                            vx = 0f,
+                            vy = 0f,
+                            facing = dirToPlayer,
+                            hurtFlashTimer = nextHurtFlash
+                        )
+                    )
+                    if (state.mindReader.pendingMindControlAfterKnockdown && !state.mindReader.mindControlTriggered) {
+                        state = state.copy(
+                            mindReader = state.mindReader.copy(pendingMindControlAfterKnockdown = false)
+                        )
+                        startMindControlIntro()
+                    } else {
+                        startMindReplayIntro()
+                    }
+                } else {
+                    state = state.copy(
+                        boss = b.copy(
+                            x = nextX,
+                            y = nextY,
+                            vx = nextVx,
+                            vy = nextVy,
+                            actionTimer = timer,
+                            hurtFlashTimer = nextHurtFlash,
+                            telegraphGlintAlpha = 0f,
+                            dangerWarningAlpha = 0f
+                        )
+                    )
+                }
             }
 
             BossAction.MIND_REPLAY_INTRO -> {
@@ -2255,7 +2439,7 @@ class CombatEngine(
                 if (move.isAttack) {
                     // Glide cleanly into sword-duel reach so replayed attacks always engage the Hero!
                     nextX = magnetBossToIdealDistance(nextX, p.x, dt, rate = 8.5f)
-                    val impactNorm = 0.78f
+                    val impactNorm = mindReplayImpactNorm(move)
                     glintAlpha = if (norm <= impactNorm) {
                         (0.38f + 0.62f * (norm / impactNorm)).coerceIn(0f, 1f)
                     } else {
@@ -2323,6 +2507,7 @@ class CombatEngine(
                                 replayCurrentMove = null,
                                 replayHitEvaluated = false,
                                 readLagSec = 0f,
+                                hasJumpedBeforeLag = false,
                                 pendingBlockTimer = -1f,
                                 pendingMirrorMove = null,
                                 pendingMirrorTimer = -1f
@@ -2394,7 +2579,8 @@ class CombatEngine(
                             hitsTakenSinceReplay = 0,
                             hitsRequiredForReplay = 1,
                             recordedMoves = emptyList(),
-                            readLagSec = 0f
+                            readLagSec = 0f,
+                            hasJumpedBeforeLag = false
                         )
                     )
                 } else {
@@ -2640,8 +2826,8 @@ class CombatEngine(
         val exchangeIdx = phase2ExchangeCount++
 
         val baseBeatHit = SwordHitSpec(baseWindup, baseActive, 10, style, 36f)
-        val beatCycleSec = preset.windupDuration(baseBeatHit, phase = 1) +
-            preset.swingDuration(baseBeatHit, phase = 1)
+        val beatCycleSec = preset.windupDuration(baseBeatHit, phase = 1, speedOverride = YUKINA_ATTACK_SPEED) +
+            preset.swingDuration(baseBeatHit, phase = 1, speedOverride = YUKINA_ATTACK_SPEED)
 
         val isRareAsync = (exchangeIdx % 5) == 4
         val startDelay: Float
@@ -2769,10 +2955,10 @@ class CombatEngine(
         }
 
         val hit = clone0.currentHit ?: SwordHitSpec(0.46f, 0.13f, 10, clone0.currentStyle, 36f)
-        // Yukina & Twin Clone stay strictly locked to fixed 1.25x (FLUID, phase=1) across the entire match!
+        // Yukina & Twin Clone stay strictly locked to fixed 1.00x across the entire match!
         val preset = AttackSpeedPreset.FLUID
-        val windupDur = preset.windupDuration(hit, phase = 1)
-        val activeDur = preset.swingDuration(hit, phase = 1)
+        val windupDur = preset.windupDuration(hit, phase = 1, speedOverride = YUKINA_ATTACK_SPEED)
+        val activeDur = preset.swingDuration(hit, phase = 1, speedOverride = YUKINA_ATTACK_SPEED)
         val subTimer = clone0.hitSubTimer + dt
 
         when (clone0.hitSubPhase) {
@@ -3096,8 +3282,8 @@ class CombatEngine(
                         p.x - (-ZOOM_ARENA_HALF_WIDTH + 24f)
                     ).coerceAtMost(420f).coerceAtLeast(310f)
                     val progress = spawned.toFloat() / CLONE_STORM_TOTAL_KICKS.toFloat()
-                    val syncTelegraph = (0.31f - progress * 0.06f).coerceAtLeast(0.24f)
-                    val syncDive = (0.35f - progress * 0.06f).coerceAtLeast(0.28f)
+                    val syncTelegraph = (0.39f - progress * 0.08f).coerceAtLeast(0.30f)
+                    val syncDive = (0.44f - progress * 0.08f).coerceAtLeast(0.35f)
                     val leftRunner = spawnFlyingKickClone(
                         attackIndex = spawned,
                         playerX = p.x,
@@ -3122,45 +3308,67 @@ class CombatEngine(
                     activeClones.add(firstClone)
                     spawned++
 
-                    // Overhead diving kicks drop STRAIGHT VERTICALLY in crisp waves of 3 or 4 simultaneously!
+                    // Overhead diving kicks drop STRAIGHT VERTICALLY in dense waves of 5 or 6 simultaneously,
+                    // with a clear guaranteed safe gap & long telegraph wait so the player can reposition cleanly!
                     if (firstSlot.kickType == FlyingKickType.OVERHEAD_DIVE) {
                         var consecOverhead = 0
-                        while (consecOverhead < 3 &&
+                        while (consecOverhead < 5 &&
                             spawned + consecOverhead < state.cloneStormTotal &&
                             CLONE_STORM_SLOTS[CLONE_STORM_LAUNCH_ORDER[spawned + consecOverhead]].kickType == FlyingKickType.OVERHEAD_DIVE
                         ) {
                             consecOverhead++
                         }
-                        val extraCount = consecOverhead // launches full 3-body or 4-body cluster together!
+                        val extraCount = consecOverhead // launches full 5-body or 6-body vertical wave together!
                         if (extraCount >= 1) {
                             val safeDir = when {
-                                firstClone.targetX > 200f -> -1f
-                                firstClone.targetX < -200f -> 1f
+                                firstClone.targetX > 220f -> -1f
+                                firstClone.targetX < -220f -> 1f
                                 else -> if (rng.nextBoolean()) 1f else -1f
                             }
-                            val minX = -ZOOM_ARENA_HALF_WIDTH + 64f
-                            val maxX = ZOOM_ARENA_HALF_WIDTH - 64f
-                            // Leave a clear ~185u safe dodge lane on safeDir next to firstClone, place other 2-3 columns around it!
+                            val minX = -ZOOM_ARENA_HALF_WIDTH + 58f
+                            val maxX = ZOOM_ARENA_HALF_WIDTH - 58f
+                            // Carve a clear ~220u safe dodge gap directly adjacent on safeDir so the player can dash in!
+                            val safeCenterX = (firstClone.targetX + safeDir * 175f)
+                                .coerceIn(minX + 110f, maxX - 110f)
                             val candidateOffsets = listOf(
-                                -safeDir * 190f,
-                                safeDir * 340f,
-                                -safeDir * 380f
+                                -safeDir * 155f,
+                                safeDir * 345f,
+                                -safeDir * 310f,
+                                safeDir * 495f,
+                                -safeDir * 465f,
+                                safeDir * 645f,
+                                -safeDir * 620f
                             )
                             val usedXs = mutableListOf(firstClone.targetX)
                             for (k in 0 until extraCount) {
-                                var tx = (firstClone.targetX + candidateOffsets[k]).coerceIn(minX, maxX)
-                                if (usedXs.any { abs(it - tx) < 115f }) {
-                                    // Fallback to opposite side outside the safe corridor
-                                    val alt = (firstClone.targetX + safeDir * (350f + k * 145f)).coerceIn(minX, maxX)
-                                    val alt2 = (firstClone.targetX - safeDir * (200f + k * 150f)).coerceIn(minX, maxX)
-                                    tx = if (usedXs.none { abs(it - alt) < 115f }) alt else alt2
+                                var chosen: Float? = null
+                                for (off in candidateOffsets) {
+                                    val cand = (firstClone.targetX + off).coerceIn(minX, maxX)
+                                    val clearsSafeGap = abs(cand - safeCenterX) >= 118f
+                                    val clearsUsed = usedXs.none { abs(it - cand) < 96f }
+                                    if (clearsSafeGap && clearsUsed) {
+                                        chosen = cand
+                                        break
+                                    }
                                 }
+                                if (chosen == null) {
+                                    // Scan full arena width outside the safe gap for an uncluttered landing column
+                                    var scanX = minX
+                                    while (scanX <= maxX) {
+                                        if (abs(scanX - safeCenterX) >= 115f && usedXs.none { abs(it - scanX) < 88f }) {
+                                            chosen = scanX
+                                            break
+                                        }
+                                        scanX += 48f
+                                    }
+                                }
+                                val tx = chosen ?: (minX + ((k + 1) * 180f) % (maxX - minX))
                                 usedXs.add(tx)
                                 val extraClone = spawnFlyingKickClone(
                                     attackIndex = spawned,
                                     playerX = p.x,
                                     overrideTargetX = tx,
-                                    extraTelegraphSec = 0.03f * (k + 1)
+                                    extraTelegraphSec = 0.02f * (k + 1)
                                 )
                                 activeClones.add(extraClone)
                                 spawned++
@@ -3390,12 +3598,13 @@ class CombatEngine(
                 startX = overrideStartX ?: targetX
                 startY = slot.y.coerceIn(320f, 405f)
                 targetY = 0f
-                telegraphDur = overrideTelegraphSec ?: (((0.21f - progress * 0.04f).coerceAtLeast(0.17f)) + extraTelegraphSec)
-                diveDur = overrideDiveSec ?: (0.44f - progress * 0.07f).coerceAtLeast(0.36f)
+                // Generous wait before plunging (0.64s -> 0.50s) so player can clearly read red floor marks & reposition!
+                telegraphDur = overrideTelegraphSec ?: (((0.64f - progress * 0.14f).coerceAtLeast(0.50f)) + extraTelegraphSec)
+                diveDur = overrideDiveSec ?: (0.54f - progress * 0.09f).coerceAtLeast(0.44f)
             }
 
             FlyingKickType.SIDE_LOW_SWEEP, FlyingKickType.SIDE_HIGH_KICK -> {
-                // Brisk edge stretch/coil wind-up (0.31s -> 0.24s) + explosive full-body sprint (0.35s -> 0.28s)!
+                // Edge stretch/coil wind-up (0.39s -> 0.30s) + full-body sprint (0.44s -> 0.35s) at Yukina 1.00x pace!
                 val rawFromLeft = slot.x < 0f
                 val fromLeft = when {
                     playerX < -360f -> false
@@ -3415,8 +3624,8 @@ class CombatEngine(
                 targetX = overrideTargetX ?: if (fromLeft) (playerX + 460f).coerceAtMost(ZOOM_ARENA_HALF_WIDTH + 110f)
                 else (playerX - 460f).coerceAtLeast(-ZOOM_ARENA_HALF_WIDTH - 110f)
                 targetY = 0f
-                telegraphDur = overrideTelegraphSec ?: (0.31f - progress * 0.06f).coerceAtLeast(0.24f)
-                diveDur = overrideDiveSec ?: (0.35f - progress * 0.06f).coerceAtLeast(0.28f)
+                telegraphDur = overrideTelegraphSec ?: (0.39f - progress * 0.09f).coerceAtLeast(0.30f)
+                diveDur = overrideDiveSec ?: (0.44f - progress * 0.09f).coerceAtLeast(0.35f)
             }
         }
 
@@ -3460,13 +3669,13 @@ class CombatEngine(
         val weighted = eligible.map { pat ->
             var w = if (phase >= 2) pat.weightPhase2 else pat.weightPhase1
             if (pat.id == lastSpecialId && pat.category != AttackCategory.PARRYABLE_SWORD) {
-                w *= if (pat.category == AttackCategory.UNBLOCKABLE) 0.42f else 0.48f
+                w *= if (pat.category == AttackCategory.UNBLOCKABLE) 0.55f else 0.58f
             }
             if (dist > 225f && pat.category == AttackCategory.CROUCH_BEAM) {
-                w *= 1.20f
+                w *= 1.30f
             }
             if (dist > 210f && pat.category == AttackCategory.JUMP_SHOCKWAVE) {
-                w *= 1.20f
+                w *= 1.30f
             }
             pat to w
         }.filter { it.second > 0f }
@@ -3645,9 +3854,10 @@ class CombatEngine(
             finishBossPattern(0.32f)
             return
         }
-        // Yukina stays locked at a constant 1.25x (FLUID, phase=1) across ALL phases!
+        // Yukina stays locked at a constant 1.00x across ALL phases!
         val isYukina = state.bossType == BossType.WHITE_KUNOICHI
         val preset = if (isYukina) AttackSpeedPreset.FLUID else state.attackSpeedPreset
+        val effectiveSpeed = if (isYukina) YUKINA_ATTACK_SPEED else null
         val effectivePhase = if (isYukina) 1 else b.phase
         val speedMul = if (effectivePhase >= 2) 0.90f else 1.0f
         val hit = pattern.hits.getOrNull(b.currentHitIndex) ?: run {
@@ -3655,8 +3865,8 @@ class CombatEngine(
             return
         }
 
-        val windupDur = preset.windupDuration(hit, effectivePhase)
-        val activeDur = preset.swingDuration(hit, effectivePhase)
+        val windupDur = preset.windupDuration(hit, effectivePhase, effectiveSpeed)
+        val activeDur = preset.swingDuration(hit, effectivePhase, effectiveSpeed)
         val subTimer = b.hitSubTimer + dt
         val dir = if (p.x >= b.x) 1f else -1f
 
@@ -4348,16 +4558,18 @@ class CombatEngine(
             return
         }
 
-        // Boss 3: Mind Reader — Trigger Mind Control final phase when HP drops very low (<= 22%)!
+        // Boss 3: Mind Reader — Queue Mind Control final phase right after this hit's knockdown stun finishes!
         if (state.bossType == BossType.MIND_READER && !state.mindReader.mindControlTriggered && nextHp <= phase2Threshold) {
-            nextHp = max(120, nextHp)
+            nextHp = max(130, nextHp)
             state = state.copy(
                 boss = b.copy(
                     hp = nextHp,
-                    hurtFlashTimer = 0.24f
+                    hurtFlashTimer = 0.28f
+                ),
+                mindReader = state.mindReader.copy(
+                    pendingMindControlAfterKnockdown = true
                 )
             )
-            startMindControlIntro()
             return
         }
 
