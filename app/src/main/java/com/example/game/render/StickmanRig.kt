@@ -302,7 +302,11 @@ object StickmanRig {
         swordAngleDeg = -170f
     )
 
-    fun computePlayerPose(player: PlayerState, worldTime: Float): StickPose {
+    fun computePlayerPose(
+        player: PlayerState,
+        worldTime: Float,
+        mindControlStage: Int = 0
+    ): StickPose {
         val breathe = sin(worldTime * 3.8f)
         val idle = heroIdleBase.copy(
             hipHeight = heroIdleBase.hipHeight + breathe * 2.5f,
@@ -543,6 +547,44 @@ object StickmanRig {
                     else -> lerpPose(heroKnockdownRise, idle, easeOutCubic((t - 0.80f) / 0.20f))
                 }
             }
+            PlayerAction.MIND_CONTROLLED -> {
+                if (mindControlStage <= 1) {
+                    // Stage 1: Unnatural violent psychic trembling & head spasms before dropping weapon!
+                    val tremorA = sin(worldTime * 92f)
+                    val tremorB = cos(worldTime * 118f)
+                    idle.copy(
+                        hipOffsetX = tremorA * 5.5f,
+                        hipHeight = 76f + tremorB * 3.5f,
+                        torsoLeanDeg = 6f + tremorA * 11f,
+                        headTiltDeg = tremorB * 22f,
+                        frontShoulderDeg = -32f + tremorA * 18f,
+                        frontElbowDeg = 22f + tremorB * 24f,
+                        backShoulderDeg = -85f - tremorA * 20f,
+                        backElbowDeg = -20f + tremorB * 22f,
+                        swordAngleDeg = 42f + tremorA * 26f,
+                        swordHeldByTwoHands = false
+                    )
+                } else {
+                    // Stage 2: Trembling stops -> katana dropped, hunched clutching head with BOTH hands in agony!
+                    StickPose(
+                        hipOffsetX = -4f,
+                        hipHeight = 64f,
+                        torsoLeanDeg = 30f,
+                        headTiltDeg = -18f,
+                        frontShoulderDeg = 68f,
+                        frontElbowDeg = 138f,
+                        backShoulderDeg = 76f,
+                        backElbowDeg = 128f,
+                        frontHipDeg = -44f,
+                        frontKneeDeg = -112f,
+                        backHipDeg = -128f,
+                        backKneeDeg = -146f,
+                        swordAngleDeg = -90f,
+                        swordHeldByTwoHands = false,
+                        swordPlantedInGround = true
+                    )
+                }
+            }
             PlayerAction.DEAD -> lerpPose(heroHurt, heroDead, easeOutCubic((player.actionTimer / 0.55f).coerceIn(0f, 1f)))
         }
     }
@@ -612,14 +654,33 @@ object StickmanRig {
         swordPlantedInGround = true
     )
 
+    private val mindReaderIdleBase = StickPose(
+        hipHeight = 86f,
+        torsoLeanDeg = 6f,
+        frontShoulderDeg = -58f,
+        frontElbowDeg = -14f,
+        backShoulderDeg = -112f,
+        backElbowDeg = -64f,
+        frontHipDeg = -66f,
+        frontKneeDeg = -96f,
+        backHipDeg = -118f,
+        backKneeDeg = -126f,
+        swordAngleDeg = -34f
+    )
+
     fun computeBossPose(
         boss: BossState,
         worldTime: Float,
         preset: AttackSpeedPreset = AttackSpeedPreset.FLUID,
-        bossType: BossType = BossType.CRIMSON_RONIN
+        bossType: BossType = BossType.CRIMSON_RONIN,
+        mind: MindReaderState = MindReaderState()
     ): StickPose {
         val breathe = sin(worldTime * (if (boss.phase >= 2) 4.8f else 3.1f))
-        val template = if (bossType == BossType.WHITE_KUNOICHI) kunoichiIdleBase else bossIdleBase
+        val template = when (bossType) {
+            BossType.WHITE_KUNOICHI -> kunoichiIdleBase
+            BossType.MIND_READER -> mindReaderIdleBase
+            BossType.CRIMSON_RONIN -> bossIdleBase
+        }
         val idle = template.copy(
             hipHeight = template.hipHeight + breathe * 2.6f,
             torsoLeanDeg = template.torsoLeanDeg + breathe * 2.2f,
@@ -647,6 +708,89 @@ object StickmanRig {
 
         val basePose = when (boss.action) {
             BossAction.IDLE -> idle
+
+            BossAction.MIND_INTRO_THINK -> {
+                // Ominous contemplative thinking animation: head tilted slightly, back hand resting on masked chin!
+                val sway = sin(worldTime * 2.4f)
+                val t = (boss.actionTimer / boss.actionDuration.coerceAtLeast(0.01f)).coerceIn(0f, 1f)
+                val thinkPose = mindReaderIdleBase.copy(
+                    hipHeight = 88f + sway * 1.6f,
+                    torsoLeanDeg = -4f + sway * 1.5f,
+                    headTiltDeg = -11f + sway * 4.5f,
+                    frontShoulderDeg = -68f,
+                    frontElbowDeg = -42f,
+                    backShoulderDeg = 32f,
+                    backElbowDeg = 124f,
+                    swordAngleDeg = -64f
+                )
+                when {
+                    t < 0.18f -> lerpPose(idle, thinkPose, easeOutCubic(t / 0.18f))
+                    t > 0.84f -> lerpPose(thinkPose, idle, easeInOutCubic((t - 0.84f) / 0.16f))
+                    else -> thinkPose
+                }
+            }
+
+            BossAction.MIND_READ_STANCE -> idle
+
+            BossAction.MIND_BOSS_BLOCK -> {
+                // Identical crisp parry/block guard stance to the Hero!
+                val t = (boss.actionTimer / boss.actionDuration.coerceAtLeast(0.01f)).coerceIn(0f, 1f)
+                val guardPose = heroParryGuard.copy(hipHeight = 82f)
+                if (t < 0.25f) lerpPose(idle, guardPose, easeOutCubic(t / 0.25f))
+                else lerpPose(guardPose, idle, easeInOutCubic(((t - 0.65f) / 0.35f).coerceIn(0f, 1f)))
+            }
+
+            BossAction.MIND_MIRROR_JUMP -> if (boss.vy > 0f) heroJumpRise.copy(hipHeight = 88f) else heroJumpFall.copy(hipHeight = 88f)
+
+            BossAction.MIND_MIRROR_CROUCH -> heroCrouch.copy(hipHeight = 46f)
+
+            BossAction.MIND_MIRROR_DODGE_LEFT -> {
+                val isForward = boss.facing < 0f
+                if (isForward) heroDodgeForward.copy(hipHeight = 68f) else heroDodgeBack.copy(hipHeight = 72f)
+            }
+
+            BossAction.MIND_MIRROR_DODGE_RIGHT -> {
+                val isForward = boss.facing > 0f
+                if (isForward) heroDodgeForward.copy(hipHeight = 68f) else heroDodgeBack.copy(hipHeight = 72f)
+            }
+
+            BossAction.MIND_REPLAY_INTRO -> {
+                // Two fingers raised to masked temple as psychic replay erupts!
+                val t = (boss.actionTimer / boss.actionDuration.coerceAtLeast(0.01f)).coerceIn(0f, 1f)
+                val echoPose = mindReaderIdleBase.copy(
+                    hipOffsetX = -8f,
+                    hipHeight = 90f,
+                    torsoLeanDeg = -14f,
+                    headTiltDeg = 10f,
+                    frontShoulderDeg = -54f,
+                    frontElbowDeg = -18f,
+                    backShoulderDeg = 46f,
+                    backElbowDeg = 132f,
+                    swordAngleDeg = -36f
+                )
+                lerpPose(idle, echoPose, easeOutCubic((t * 2.2f).coerceIn(0f, 1f)))
+            }
+
+            BossAction.MIND_REPLAY_EXECUTE -> computeMindReplayPose(boss, mind, idle, worldTime)
+
+            BossAction.MIND_CONTROL_INTRO -> {
+                // Both arms extended ominously toward Hero projecting psychic domination!
+                val pulse = sin(worldTime * 22f) * 3.5f
+                val t = (boss.actionTimer / boss.actionDuration.coerceAtLeast(0.01f)).coerceIn(0f, 1f)
+                val domPose = mindReaderIdleBase.copy(
+                    hipOffsetX = -6f,
+                    hipHeight = 90f,
+                    torsoLeanDeg = -10f,
+                    headTiltDeg = 6f,
+                    frontShoulderDeg = 14f + pulse,
+                    frontElbowDeg = 10f,
+                    backShoulderDeg = 22f - pulse,
+                    backElbowDeg = 16f,
+                    swordAngleDeg = -88f,
+                    swordPlantedInGround = true
+                )
+                lerpPose(idle, domPose, easeOutCubic((t * 3.0f).coerceIn(0f, 1f)))
+            }
 
             BossAction.APPROACH, BossAction.RETREAT -> {
                 val stride = sin(worldTime * (if (boss.phase >= 2) 9.5f else 7.2f))
@@ -933,6 +1077,36 @@ object StickmanRig {
         }
 
         return basePose
+    }
+
+    private fun computeMindReplayPose(
+        boss: BossState,
+        mind: MindReaderState,
+        idle: StickPose,
+        worldTime: Float
+    ): StickPose {
+        val move = mind.replayCurrentMove ?: return idle
+        val mappedAction = when (move) {
+            MindMoveKind.ATTACK_1 -> PlayerAction.ATTACK_1
+            MindMoveKind.ATTACK_2 -> PlayerAction.ATTACK_2
+            MindMoveKind.ATTACK_3 -> PlayerAction.ATTACK_3
+            MindMoveKind.AIR_SLASH -> PlayerAction.AIR_SLASH
+            MindMoveKind.JUMP -> PlayerAction.JUMP
+            MindMoveKind.CROUCH -> PlayerAction.CROUCH
+            MindMoveKind.DODGE_LEFT -> PlayerAction.DODGE_LEFT
+            MindMoveKind.DODGE_RIGHT -> PlayerAction.DODGE_RIGHT
+        }
+        val synthetic = PlayerState(
+            x = boss.x,
+            y = boss.y,
+            vx = boss.vx,
+            vy = boss.vy,
+            facing = boss.facing,
+            action = mappedAction,
+            actionTimer = mind.replayStepTimer,
+            actionDuration = mind.replayStepDuration.coerceAtLeast(0.05f)
+        )
+        return computePlayerPose(synthetic, worldTime)
     }
 
     private fun computeBossFrenzyPose(
@@ -1458,11 +1632,13 @@ object StickmanRig {
         val fArm2 = dir(pose.frontElbowDeg)
         val frontHand = Vec2(frontElbow.x + fArm2.x * lowerArmLen, frontElbow.y + fArm2.y * lowerArmLen)
 
+        val sDir = dir(pose.swordAngleDeg)
+
         val bArm1 = dir(pose.backShoulderDeg)
         val backElbow = Vec2(neck.x + bArm1.x * upperArmLen, neck.y + bArm1.y * upperArmLen)
         val bArm2 = dir(pose.backElbowDeg)
-        val backHand = if (pose.swordHeldByTwoHands) {
-            Vec2(frontHand.x - facing * 4f * scale, frontHand.y - 3f * scale)
+        val backHand = if (pose.swordHeldByTwoHands && !pose.swordPlantedInGround) {
+            Vec2(frontHand.x - sDir.x * 12f * scale, frontHand.y - sDir.y * 12f * scale)
         } else {
             Vec2(backElbow.x + bArm2.x * lowerArmLen, backElbow.y + bArm2.y * lowerArmLen)
         }
@@ -1485,7 +1661,6 @@ object StickmanRig {
             swordHilt = Vec2(plantX, rootY + swordLength * 0.92f)
         } else {
             swordHilt = frontHand
-            val sDir = dir(pose.swordAngleDeg)
             swordTip = Vec2(swordHilt.x + sDir.x * swordLength, swordHilt.y + sDir.y * swordLength)
         }
 

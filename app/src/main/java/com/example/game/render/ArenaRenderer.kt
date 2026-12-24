@@ -166,10 +166,11 @@ object ArenaRenderer {
             }
         }
 
-        // 7b. Active Boss Rig (Boss 1: Kızıl Ronin Karan / Boss 2: Beyaz Gölge Yukina)
+        // 7b. Active Boss Rig (Boss 1: Karan / Boss 2: Yukina / Boss 3: Zihin Okuyan Yomi)
         // Anime "On Twos" (16 FPS) pose quantization strictly during sword & execution strikes
         val bossAttackQuantized = snapshot.boss.action == BossAction.SWORD_COMBO ||
-            snapshot.boss.action == BossAction.UNBLOCKABLE_THRUST
+            snapshot.boss.action == BossAction.UNBLOCKABLE_THRUST ||
+            (snapshot.boss.action == BossAction.MIND_REPLAY_EXECUTE && snapshot.mindReader.replayCurrentMove?.isAttack == true)
         val bossRenderState = if (bossAttackQuantized) {
             snapshot.boss.copy(
                 actionTimer = quantizeOnTwos(snapshot.boss.actionTimer),
@@ -183,38 +184,63 @@ object ArenaRenderer {
             boss = bossRenderState,
             worldTime = bossPoseWorldTime,
             preset = snapshot.attackSpeedPreset,
-            bossType = snapshot.bossType
+            bossType = snapshot.bossType,
+            mind = snapshot.mindReader
         )
-        if (snapshot.bossType == BossType.WHITE_KUNOICHI) {
-            val kunoichiJoints = StickmanRig.buildSkeleton(
-                rootX = snapshot.boss.x,
-                rootY = snapshot.boss.y,
-                facing = snapshot.boss.facing,
-                scale = KunoichiRenderer.YUKINA_SCALE,
-                pose = bossPose,
-                swordLength = KunoichiRenderer.YUKINA_SWORD_LEN
-            )
-            with(KunoichiRenderer) {
-                drawKunoichiBoss(
-                    boss = snapshot.boss,
-                    joints = kunoichiJoints,
-                    tr = tr,
-                    worldTime = snapshot.worldTime,
-                    spriteBank = spriteBank,
-                    phase2SplitT = phase2SplitT
+        when (snapshot.bossType) {
+            BossType.WHITE_KUNOICHI -> {
+                val kunoichiJoints = StickmanRig.buildSkeleton(
+                    rootX = snapshot.boss.x,
+                    rootY = snapshot.boss.y,
+                    facing = snapshot.boss.facing,
+                    scale = KunoichiRenderer.YUKINA_SCALE,
+                    pose = bossPose,
+                    swordLength = KunoichiRenderer.YUKINA_SWORD_LEN
                 )
+                with(KunoichiRenderer) {
+                    drawKunoichiBoss(
+                        boss = snapshot.boss,
+                        joints = kunoichiJoints,
+                        tr = tr,
+                        worldTime = snapshot.worldTime,
+                        spriteBank = spriteBank,
+                        phase2SplitT = phase2SplitT
+                    )
+                }
             }
-        } else {
-            val bossJoints = StickmanRig.buildSkeleton(
-                rootX = snapshot.boss.x,
-                rootY = snapshot.boss.y,
-                facing = snapshot.boss.facing,
-                scale = 1.18f,
-                pose = bossPose,
-                swordLength = 152f
-            )
-            with(CharacterRenderer) {
-                drawBossCharacter(snapshot.boss, bossJoints, tr, snapshot.worldTime, spriteBank)
+            BossType.MIND_READER -> {
+                val mindJoints = StickmanRig.buildSkeleton(
+                    rootX = snapshot.boss.x,
+                    rootY = snapshot.boss.y,
+                    facing = snapshot.boss.facing,
+                    scale = MindReaderRenderer.MIND_READER_SCALE,
+                    pose = bossPose,
+                    swordLength = MindReaderRenderer.MIND_SWORD_LEN
+                )
+                with(MindReaderRenderer) {
+                    drawMindReaderBoss(
+                        boss = snapshot.boss,
+                        mind = snapshot.mindReader,
+                        player = snapshot.player,
+                        joints = mindJoints,
+                        tr = tr,
+                        worldTime = snapshot.worldTime,
+                        spriteBank = spriteBank
+                    )
+                }
+            }
+            BossType.CRIMSON_RONIN -> {
+                val bossJoints = StickmanRig.buildSkeleton(
+                    rootX = snapshot.boss.x,
+                    rootY = snapshot.boss.y,
+                    facing = snapshot.boss.facing,
+                    scale = 1.18f,
+                    pose = bossPose,
+                    swordLength = 152f
+                )
+                with(CharacterRenderer) {
+                    drawBossCharacter(snapshot.boss, bossJoints, tr, snapshot.worldTime, spriteBank)
+                }
             }
         }
 
@@ -229,7 +255,11 @@ object ArenaRenderer {
             snapshot.player
         }
         val heroPoseWorldTime = if (heroAttackQuantized) quantizeOnTwos(snapshot.worldTime) else snapshot.worldTime
-        val heroPose = StickmanRig.computePlayerPose(playerRenderState, heroPoseWorldTime)
+        val heroPose = StickmanRig.computePlayerPose(
+            player = playerRenderState,
+            worldTime = heroPoseWorldTime,
+            mindControlStage = snapshot.mindReader.mindControlStage
+        )
         val heroJoints = StickmanRig.buildSkeleton(
             rootX = snapshot.player.x,
             rootY = snapshot.player.y,
@@ -239,7 +269,14 @@ object ArenaRenderer {
             swordLength = 114f
         )
         with(CharacterRenderer) {
-            drawHeroCharacter(snapshot.player, heroJoints, tr, snapshot.worldTime, spriteBank)
+            drawHeroCharacter(
+                player = snapshot.player,
+                joints = heroJoints,
+                tr = tr,
+                worldTime = snapshot.worldTime,
+                spriteBank = spriteBank,
+                mindReader = snapshot.mindReader
+            )
         }
 
         // 9. Ground Shockwaves (Sky-Leap Slam)
@@ -474,7 +511,10 @@ object ArenaRenderer {
         // Contact shadows beneath Player, Boss & Phase 2 Twin Clone
         drawContactShadow(tr.toScreen(snapshot.player.x, 0f), tr.len(42f), snapshot.player.y)
         if (snapshot.boss.y < 380f) {
-            val bossShadowRadius = if (snapshot.bossType == BossType.WHITE_KUNOICHI) 36f else 54f
+            val bossShadowRadius = when (snapshot.bossType) {
+                BossType.WHITE_KUNOICHI -> 42f
+                else -> 54f
+            }
             drawContactShadow(tr.toScreen(snapshot.boss.x, 0f), tr.len(bossShadowRadius), snapshot.boss.y)
         }
         snapshot.twinClone?.let { clone ->
@@ -1002,12 +1042,8 @@ object ArenaRenderer {
     }
 
     private fun DrawScope.drawScreenOverlays(snapshot: CombatSnapshot, tr: WorldTransform) {
-        // 2-Frame (~0.032s) High-Contrast Black-and-White Anime Impact Frame (Sakuga Hitstop Flash)
-        val freshParryFlash = snapshot.parryFlashes.firstOrNull {
-            it.scale >= 1.05f && (it.maxLife - it.life) in 0f..0.022f
-        }
+        // 2-Frame (~0.032s) High-Contrast Black-and-White Anime Impact Frame (strictly for heavy damage / finishers, NEVER on block!)
         val impactFrameElapsed: Float? = when {
-            freshParryFlash != null -> (freshParryFlash.maxLife - freshParryFlash.life) / 0.45f
             snapshot.playerDamageVignette in 0.77f..0.85f -> (0.85f - snapshot.playerDamageVignette) / 2.4f
             snapshot.playerDamageVignette >= 0.92f -> (1.0f - snapshot.playerDamageVignette) / 2.4f
             snapshot.boss.hurtFlashTimer >= 0.185f &&
@@ -1018,14 +1054,8 @@ object ArenaRenderer {
             drawAnimeImpactFrame(
                 elapsedSec = impactFrameElapsed,
                 worldTime = snapshot.worldTime,
-                impactCenter = freshParryFlash?.let { tr.toScreen(it.x, it.y) }
-                    ?: Offset(size.width * 0.5f, size.height * 0.48f)
+                impactCenter = Offset(size.width * 0.5f, size.height * 0.48f)
             )
-        }
-
-        // Subtle crisp metallic parry gleam wash (keeps localized parry flash prominent)
-        if (snapshot.parryFlashAlpha > 0.01f) {
-            drawRect(color = Color(0xFFFFF8E6).copy(alpha = snapshot.parryFlashAlpha * 0.13f))
         }
 
         // Player hurt crimson edge vignette
@@ -1037,6 +1067,30 @@ object ArenaRenderer {
                     radius = hypot(size.width, size.height) * 0.52f
                 )
             )
+        }
+
+        // Boss 3 Mind Reader — eerie violet-crimson psychic vignette during Mind Control & Mirror Replay
+        if (snapshot.bossType == BossType.MIND_READER) {
+            val mind = snapshot.mindReader
+            val psychicAlpha = when {
+                snapshot.boss.action == BossAction.MIND_CONTROL_INTRO -> 0.42f + 0.14f * sin(snapshot.worldTime * 12f)
+                mind.mindControlActive -> 0.24f + 0.08f * sin(snapshot.worldTime * 6f)
+                snapshot.boss.action == BossAction.MIND_REPLAY_INTRO -> 0.30f
+                else -> 0f
+            }
+            if (psychicAlpha > 0.01f) {
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            Color(0xFF420A5C).copy(alpha = psychicAlpha * 0.72f),
+                            Color(0xFF1A0326).copy(alpha = psychicAlpha)
+                        ),
+                        center = Offset(size.width * 0.5f, size.height * 0.5f),
+                        radius = hypot(size.width, size.height) * 0.54f
+                    )
+                )
+            }
         }
 
         // Subtle tap-zone feedback pulse along left/right edges

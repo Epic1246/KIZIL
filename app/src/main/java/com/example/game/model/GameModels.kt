@@ -80,12 +80,14 @@ enum class PlayerAction {
     SLOWMO_COUNTER,
     HURT,
     KNOCKDOWN_STUN,
+    MIND_CONTROLLED,
     DEAD
 }
 
 enum class BossType {
     CRIMSON_RONIN,
-    WHITE_KUNOICHI
+    WHITE_KUNOICHI,
+    MIND_READER
 }
 
 enum class BossAction {
@@ -99,6 +101,16 @@ enum class BossAction {
     PHASE_TRANSITION,
     FRENZY_99,
     CLONE_STORM_100,
+    MIND_INTRO_THINK,
+    MIND_READ_STANCE,
+    MIND_BOSS_BLOCK,
+    MIND_MIRROR_JUMP,
+    MIND_MIRROR_CROUCH,
+    MIND_MIRROR_DODGE_LEFT,
+    MIND_MIRROR_DODGE_RIGHT,
+    MIND_REPLAY_INTRO,
+    MIND_REPLAY_EXECUTE,
+    MIND_CONTROL_INTRO,
     STAGGERED,
     DEFEATED
 }
@@ -401,6 +413,74 @@ data class CameraState(
     val shakeOffsetY: Float = 0f
 )
 
+enum class ControlInput {
+    TAP_LEFT,
+    TAP_RIGHT,
+    SWIPE_UP,
+    SWIPE_DOWN,
+    SWIPE_LEFT,
+    SWIPE_RIGHT
+}
+
+enum class ControlAction {
+    PARRY,
+    ATTACK,
+    JUMP,
+    CROUCH,
+    DODGE_LEFT,
+    DODGE_RIGHT
+}
+
+fun defaultControlMapping(): Map<ControlInput, ControlAction> = mapOf(
+    ControlInput.TAP_LEFT to ControlAction.PARRY,
+    ControlInput.TAP_RIGHT to ControlAction.ATTACK,
+    ControlInput.SWIPE_UP to ControlAction.JUMP,
+    ControlInput.SWIPE_DOWN to ControlAction.CROUCH,
+    ControlInput.SWIPE_LEFT to ControlAction.DODGE_LEFT,
+    ControlInput.SWIPE_RIGHT to ControlAction.DODGE_RIGHT
+)
+
+enum class MindMoveKind {
+    ATTACK_1,
+    ATTACK_2,
+    ATTACK_3,
+    AIR_SLASH,
+    JUMP,
+    CROUCH,
+    DODGE_LEFT,
+    DODGE_RIGHT;
+
+    val isAttack: Boolean
+        get() = this == ATTACK_1 || this == ATTACK_2 || this == ATTACK_3 || this == AIR_SLASH
+}
+
+data class MindRecordedMove(
+    val kind: MindMoveKind,
+    val delayBeforeSec: Float
+)
+
+data class MindReaderState(
+    val readLagSec: Float = 0f,
+    val hitsTakenSinceReplay: Int = 0,
+    val hitsRequiredForReplay: Int = 3,
+    val recordedMoves: List<MindRecordedMove> = emptyList(),
+    val replayQueue: List<MindRecordedMove> = emptyList(),
+    val replayIndex: Int = 0,
+    val replayStepTimer: Float = 0f,
+    val replayStepDuration: Float = 0.28f,
+    val replayCurrentMove: MindMoveKind? = null,
+    val replayHitEvaluated: Boolean = false,
+    val pendingBlockTimer: Float = -1f,
+    val pendingMirrorMove: MindMoveKind? = null,
+    val pendingMirrorTimer: Float = -1f,
+    val mindControlTriggered: Boolean = false,
+    val mindControlActive: Boolean = false,
+    val mindControlStage: Int = 0, // 0=none, 1=trembling, 2=dropped sword + agony, 3=active scrambled controls
+    val controlMapping: Map<ControlInput, ControlAction> = defaultControlMapping(),
+    val scrambleGeneration: Int = 0,
+    val lastPlayerInputWorldTime: Float = -10f
+)
+
 data class CombatSnapshot(
     val screenMode: ScreenMode = ScreenMode.TITLE,
     val bossType: BossType = BossType.CRIMSON_RONIN,
@@ -421,6 +501,7 @@ data class CombatSnapshot(
     val cloneStormSpawnedCount: Int = 0,
     val cloneStormCompletedCount: Int = 0,
     val cloneStormTotal: Int = 100,
+    val mindReader: MindReaderState = MindReaderState(),
     val shockwaves: List<Shockwave> = emptyList(),
     val beam: ArcaneBeamState = ArcaneBeamState(),
     val particles: List<Particle> = emptyList(),

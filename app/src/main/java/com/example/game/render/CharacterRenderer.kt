@@ -48,19 +48,79 @@ internal object CharacterRenderer {
         joints: SkeletonJoints,
         tr: WorldTransform,
         worldTime: Float,
-        spriteBank: AnimeSpriteBank? = null
+        spriteBank: AnimeSpriteBank? = null,
+        mindReader: MindReaderState = MindReaderState()
     ) {
+        val isMindControlled = player.action == PlayerAction.MIND_CONTROLLED
+        val isMindAgonyStage = isMindControlled && mindReader.mindControlStage == 2
+        val isMindTremorStage = isMindControlled && mindReader.mindControlStage == 1
+
+        // Stage 2 of Mind Control: Hero stops trembling, drops katana, and clutches head with BOTH hands in agony!
+        if (isMindAgonyStage && spriteBank?.heroMindAgony != null) {
+            val agonyBmp = spriteBank.heroMindAgony
+            val anchor = tr.toScreen(player.x, player.y)
+            // Eerie crimson-violet psychic agony halo behind Hero
+            val pulse = 0.78f + 0.22f * sin(worldTime * 16f)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color(0xFFE02B8A).copy(alpha = 0.34f * pulse),
+                        Color(0xFF9C42FF).copy(alpha = 0.22f * pulse),
+                        Color.Transparent
+                    ),
+                    center = Offset(anchor.x, anchor.y - tr.len(105f)),
+                    radius = tr.len(122f)
+                ),
+                radius = tr.len(122f),
+                center = Offset(anchor.x, anchor.y - tr.len(105f))
+            )
+            with(AnimeBoneDrawer) {
+                drawKeyframeSprite(
+                    bitmap = agonyBmp,
+                    anchorScreen = anchor,
+                    facing = player.facing,
+                    heightPx = tr.len(194f),
+                    verticalLiftPx = -tr.len(12f),
+                    hurtFlash = false
+                )
+            }
+            return
+        }
+
         val isHurt = player.hurtFlashTimer > 0f
         val baseInk = if (isHurt) Color(0xFFB81228) else Color(0xFF10131D)
         val fabricPrimary = if (isHurt) Color(0xFFD62238) else Color(0xFF181E2E)
         val fabricDark = if (isHurt) Color(0xFF8C0A1C) else Color(0xFF0E111B)
         val fabricSheen = if (isHurt) Color(0xFFFF7A8A) else Color(0xFF2D3852)
         val rimColor = when {
+            isMindControlled || mindReader.mindControlActive -> Color(0xFFD966FF)
             player.healFlashTimer > 0.05f -> Color(0xFF5CF2A0)
             player.action == PlayerAction.PARRY_STANCE || player.action == PlayerAction.PARRY_SUCCESS -> Color(0xFFF6F9FF)
             player.action == PlayerAction.SLOWMO_COUNTER -> SunsetPaleGold
             player.iFramesTimer > 0f -> Color(0xFF7EE0FF)
             else -> Color(0xFFFFF2C6).copy(alpha = 0.88f)
+        }
+
+        // Stage 1 of Mind Control: eerie chromatic glitching double-image jitter while Hero trembles violently!
+        if (isMindTremorStage) {
+            for (g in listOf(-1f, 1f)) {
+                val jx = sin(worldTime * 88f + g * 1.4f) * 14f * g
+                val jy = cos(worldTime * 112f + g) * 6f
+                val gJoints = StickmanRig.buildSkeleton(
+                    rootX = player.x + jx,
+                    rootY = (player.y + jy).coerceAtLeast(0f),
+                    facing = player.facing,
+                    scale = 1.0f,
+                    pose = StickmanRig.computePlayerPose(player, worldTime, mindReader.mindControlStage),
+                    swordLength = 114f
+                )
+                drawGhostSilhouette(
+                    joints = gJoints,
+                    tr = tr,
+                    color = (if (g < 0f) Color(0xFFB54CFF) else Color(0xFFFF2A6D)).copy(alpha = 0.36f),
+                    scale = 1.0f
+                )
+            }
         }
 
         // Dodge / Slow-Mo / Stylish ATTACK_3 Lunge afterimage ghosts (NOT shown during knockdown stun!)
@@ -80,7 +140,7 @@ internal object CharacterRenderer {
                     rootY = player.y,
                     facing = player.facing,
                     scale = 1.0f,
-                    pose = StickmanRig.computePlayerPose(player, worldTime),
+                    pose = StickmanRig.computePlayerPose(player, worldTime, mindReader.mindControlStage),
                     swordLength = 114f
                 )
                 drawGhostSilhouette(
@@ -165,7 +225,7 @@ internal object CharacterRenderer {
         // Hybrid Hand-Drawn 2D Anime Sprite Rig — consistent uniform scale across all strikes (no fire VFX / no size jumps)
         if (spriteBank != null && spriteBank.hasHeroRig) {
             val heroHeadBmp = when {
-                isHurt || player.action == PlayerAction.HURT || player.action == PlayerAction.KNOCKDOWN_STUN || player.action == PlayerAction.DEAD ->
+                isHurt || isMindControlled || player.action == PlayerAction.HURT || player.action == PlayerAction.KNOCKDOWN_STUN || player.action == PlayerAction.DEAD ->
                     spriteBank.heroHeadHurt ?: spriteBank.heroHeadIdle
                 player.action == PlayerAction.PARRY_STANCE || player.action == PlayerAction.PARRY_SUCCESS ->
                     spriteBank.heroHeadParry ?: spriteBank.heroHeadIdle
@@ -201,19 +261,19 @@ internal object CharacterRenderer {
                     drawBoneSprite(it, pBKnee, pBFoot, facing, thicknessScale = 1.04f, overlapRatio = 0.16f, hurtFlash = isHurt, colorFilterOverride = backLimbDepthFilter)
                 }
                 val pShoulder = Offset(
-                    pNeck.x + (pPelvis.x - pNeck.x) * 0.14f,
-                    pNeck.y + (pPelvis.y - pNeck.y) * 0.14f
+                    pNeck.x + (pPelvis.x - pNeck.x) * 0.16f - facing * tr.len(4f),
+                    pNeck.y + (pPelvis.y - pNeck.y) * 0.16f
                 )
                 // 2. Back Arm (anchored at anatomical shoulder socket)
                 spriteBank.heroUpperArm?.let {
-                    drawBoneSprite(it, pShoulder, pBElbow, facing, thicknessScale = 1.06f, overlapRatio = 0.17f, hurtFlash = isHurt, colorFilterOverride = backLimbDepthFilter)
+                    drawBoneSprite(it, pShoulder, pBElbow, facing, thicknessScale = 0.92f, overlapRatio = 0.16f, hurtFlash = isHurt, colorFilterOverride = backLimbDepthFilter)
                 }
                 spriteBank.heroForearm?.let {
-                    drawBoneSprite(it, pBElbow, pBHand, facing, thicknessScale = 1.02f, overlapRatio = 0.15f, hurtFlash = isHurt, colorFilterOverride = backLimbDepthFilter)
+                    drawBoneSprite(it, pBElbow, pBHand, facing, thicknessScale = 0.80f, overlapRatio = 0.10f, hurtFlash = isHurt, colorFilterOverride = backLimbDepthFilter)
                 }
                 // 3. Torso (kimono + haori + crimson obi)
                 spriteBank.heroTorso?.let {
-                    drawBoneSprite(it, pNeck, pPelvis, facing, thicknessScale = 1.08f, overlapRatio = 0.16f, hurtFlash = isHurt)
+                    drawBoneSprite(it, pNeck, pPelvis, facing, thicknessScale = 1.06f, overlapRatio = 0.16f, hurtFlash = isHurt)
                 }
                 // 4. Front Leg
                 spriteBank.heroThigh?.let {
@@ -236,24 +296,24 @@ internal object CharacterRenderer {
                 }
                 // 6. Front Sword Arm (anchored cleanly at anatomical shoulder socket)
                 spriteBank.heroUpperArm?.let {
-                    drawBoneSprite(it, pShoulder, pFElbow, facing, thicknessScale = 1.08f, overlapRatio = 0.17f, hurtFlash = isHurt)
+                    drawBoneSprite(it, pShoulder, pFElbow, facing, thicknessScale = 0.94f, overlapRatio = 0.16f, hurtFlash = isHurt)
                 }
-                // 7. Tempered Steel Katana
+                // 7. Tempered Steel Katana (tsuba cleanly ahead of front fist, both hands on wrapped hilt)
                 spriteBank.heroKatana?.let {
                     drawBoneSprite(
                         bitmap = it,
                         a = pSwordHilt,
                         b = pSwordTip,
                         facing = facing,
-                        thicknessScale = 1.25f,
-                        overlapRatio = 0.12f,
+                        thicknessScale = 1.12f,
+                        overlapRatio = 0.10f,
                         horizontalBoneAxis = true,
-                        handlePivotFrac = 0.25f,
+                        handlePivotFrac = 0.22f,
                         hurtFlash = isHurt
                     )
                 }
                 spriteBank.heroForearm?.let {
-                    drawBoneSprite(it, pFElbow, pFHand, facing, thicknessScale = 1.04f, overlapRatio = 0.16f, hurtFlash = isHurt)
+                    drawBoneSprite(it, pFElbow, pFHand, facing, thicknessScale = 0.82f, overlapRatio = 0.10f, hurtFlash = isHurt)
                 }
             }
         } else {
@@ -358,6 +418,26 @@ internal object CharacterRenderer {
                 radius = tr.len(44f),
                 center = mid
             )
+        }
+
+        // Persistent psychic interference static around Hero's head during Mind Control tremor & scrambled combat
+        if (mindReader.mindControlActive || isMindTremorStage) {
+            val sparkCount = if (isMindTremorStage) 6 else 4
+            val baseR = tr.len(if (isMindTremorStage) 26f else 22f)
+            for (i in 0 until sparkCount) {
+                val ang = worldTime * 7.5f + i * (PI.toFloat() * 2f / sparkCount)
+                val sx = pHead.x + cos(ang) * baseR
+                val sy = pHead.y - tr.len(4f) + sin(ang) * (baseR * 0.72f)
+                val ex = sx + cos(ang + 0.4f) * tr.len(10f)
+                val ey = sy + sin(ang - 0.5f) * tr.len(9f)
+                drawLine(
+                    color = (if (i % 2 == 0) Color(0xFFB54CFF) else Color(0xFFE02B8A)).copy(alpha = 0.78f),
+                    start = Offset(sx, sy),
+                    end = Offset(ex, ey),
+                    strokeWidth = 2.4f,
+                    cap = StrokeCap.Round
+                )
+            }
         }
 
         // Brief knockdown-stun impact shock ring & orbiting gold stun sparks while downed on the stone terrace

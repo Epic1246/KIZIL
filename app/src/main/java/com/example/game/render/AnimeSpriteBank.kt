@@ -27,6 +27,7 @@ data class AnimeSpriteBank(
     val heroSaya: ImageBitmap?,
     val heroKfIaijutsu: ImageBitmap?,
     val heroKfWhirlwind: ImageBitmap?,
+    val heroMindAgony: ImageBitmap?,
 
     // Boss 1 (Kızıl Ronin Karan)
     val roninHeadP1: ImageBitmap?,
@@ -53,6 +54,15 @@ data class AnimeSpriteBank(
     val yukinaDiveKick: ImageBitmap?,
     val yukinaSideRun: ImageBitmap?,
 
+    // Boss 3 (Zihin Okuyan Yomi)
+    val mindHeadIdle: ImageBitmap?,
+    val mindTorso: ImageBitmap?,
+    val mindUpperArm: ImageBitmap?,
+    val mindForearm: ImageBitmap?,
+    val mindThigh: ImageBitmap?,
+    val mindShin: ImageBitmap?,
+    val mindBlade: ImageBitmap?,
+
     // Multi-Layer Parallax Anime Backgrounds
     val bgSky: ImageBitmap?,
     val bgMountains: ImageBitmap?,
@@ -69,6 +79,10 @@ data class AnimeSpriteBank(
     val hasYukinaRig: Boolean
         get() = yukinaHeadIdle != null && yukinaTorso != null && yukinaUpperArm != null &&
             yukinaForearm != null && yukinaThigh != null && yukinaShin != null && yukinaNinjato != null
+
+    val hasMindReaderRig: Boolean
+        get() = mindHeadIdle != null && mindTorso != null && mindUpperArm != null &&
+            mindForearm != null && mindThigh != null && mindShin != null && mindBlade != null
 
     val hasParallaxBackdrop: Boolean
         get() = bgSky != null && bgMountains != null && bgToriiMid != null
@@ -97,6 +111,7 @@ data class AnimeSpriteBank(
                 heroSaya = decode(R.drawable.anime_hero_saya),
                 heroKfIaijutsu = decode(R.drawable.anime_hero_kf_iaijutsu),
                 heroKfWhirlwind = decode(R.drawable.anime_hero_kf_whirlwind),
+                heroMindAgony = decode(R.drawable.anime_hero_mind_agony),
 
                 // Boss 1 Ronin
                 roninHeadP1 = decode(R.drawable.anime_ronin_head_p1),
@@ -122,6 +137,15 @@ data class AnimeSpriteBank(
                 yukinaKfKujiin = decode(R.drawable.anime_yukina_kf_kujiin),
                 yukinaDiveKick = decode(R.drawable.anime_yukina_dive_kick),
                 yukinaSideRun = decode(R.drawable.anime_yukina_side_run),
+
+                // Boss 3 Mind Reader
+                mindHeadIdle = decode(R.drawable.anime_mind_head_idle),
+                mindTorso = decode(R.drawable.anime_mind_torso),
+                mindUpperArm = decode(R.drawable.anime_mind_upper_arm),
+                mindForearm = decode(R.drawable.anime_mind_forearm),
+                mindThigh = decode(R.drawable.anime_mind_thigh),
+                mindShin = decode(R.drawable.anime_mind_shin),
+                mindBlade = decode(R.drawable.anime_mind_blade),
 
                 // Parallax Backgrounds
                 bgSky = decode(R.drawable.anime_bg_sky),

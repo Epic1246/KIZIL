@@ -30,10 +30,10 @@ import kotlin.math.sin
  */
 internal object KunoichiRenderer {
 
-    /** Sleek feminine combat scale — slightly smaller than the Hero (1.0f), uniform across all Yukina phases! */
-    const val YUKINA_SCALE = 0.94f
-    /** Compact, sleek kunoichi ninjato length proportional to her 0.94f frame (Hero katana = 114f, Ronin nodachi = 152f). */
-    const val YUKINA_SWORD_LEN = 78f
+    /** Full combat scale matching the Hero (1.0f), uniform across all Yukina phases! */
+    const val YUKINA_SCALE = 1.0f
+    /** Sleek kunoichi ninjato length proportional to her 1.0f frame (Hero katana = 114f, Ronin nodachi = 152f). */
+    const val YUKINA_SWORD_LEN = 88f
 
     private val WhiteSilkBright = Color(0xFFFAFBFD)
     private val WhiteSilkMid = Color(0xFFE6EBF3)
@@ -1143,13 +1143,13 @@ internal object KunoichiRenderer {
             val liftPx: Float
 
             if (isOverhead) {
-                // Full-body flying diving kick: slight anticipation coil in telegraph -> crisp plunging kick!
+                // Full-body straight-down vertical diving kick (dik yukarıdan aşağıya, not diagonal!)
                 val coil = if (!isDiving) sin(telegraphProgress * PI.toFloat()) else 0f
                 scaleXLocal = 1.0f - coil * 0.08f
                 scaleYLocal = 1.0f - coil * 0.08f
-                // Subtle dynamic tilt aligned with dive direction so heel leads cleanly downward
-                tiltDeg = if (isDiving) 4f else -8f * coil
-                liftPx = if (isDiving) tr.len(68f) else tr.len(74f)
+                // Rotate sprite clockwise so body & kicking leg point straight vertically downward
+                tiltDeg = if (isDiving) 28f else 12f - 8f * coil
+                liftPx = if (isDiving) tr.len(72f) else tr.len(76f)
             } else if (!isDiving && clone.phase == FlyingKickPhase.TELEGRAPH) {
                 // Edge stretch / wind-up coil before bursting into a full-speed sprint!
                 val stretch = sin(telegraphProgress * PI.toFloat())
@@ -1288,44 +1288,46 @@ internal object KunoichiRenderer {
         with(AnimeBoneDrawer) {
             // 1. Back Leg
             spriteBank.yukinaThigh?.let {
-                drawBoneSprite(it, pPelvis, pBKnee, facing, thicknessScale = 0.98f, overlapRatio = 0.16f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = backLimbDepthFilter)
+                drawBoneSprite(it, pPelvis, pBKnee, facing, thicknessScale = 0.94f, overlapRatio = 0.15f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = backLimbDepthFilter)
             }
             spriteBank.yukinaShin?.let {
-                drawBoneSprite(it, pBKnee, pBFoot, facing, thicknessScale = 0.98f, overlapRatio = 0.16f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = backLimbDepthFilter)
+                drawBoneSprite(it, pBKnee, pBFoot, facing, thicknessScale = 0.94f, overlapRatio = 0.15f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = backLimbDepthFilter)
             }
-            // 2. Back Arm (anchored at anatomical shoulder socket)
+            // 2. Back Arm (slender feminine proportions anchored at anatomical shoulder socket)
             spriteBank.yukinaUpperArm?.let {
-                drawBoneSprite(it, pShoulder, pBElbow, facing, thicknessScale = 0.96f, overlapRatio = 0.17f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = backLimbDepthFilter)
+                drawBoneSprite(it, pShoulder, pBElbow, facing, thicknessScale = 0.60f, overlapRatio = 0.10f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = backLimbDepthFilter)
             }
             spriteBank.yukinaForearm?.let {
-                drawBoneSprite(it, pBElbow, pBHand, facing, thicknessScale = 0.96f, overlapRatio = 0.16f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = backLimbDepthFilter)
+                drawBoneSprite(it, pBElbow, pBHand, facing, thicknessScale = 0.56f, overlapRatio = 0.07f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = backLimbDepthFilter)
             }
-            // 3. Pearl-White Tunic + Vivid Crimson Obi Torso (slender feminine proportions)
+            // 3. Pearl-White Tunic + Vivid Crimson Obi Torso (matching Hero height with sleek feminine silhouette)
             spriteBank.yukinaTorso?.let {
-                drawBoneSprite(it, pNeck, pPelvis, facing, thicknessScale = 1.04f, overlapRatio = 0.18f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = frontFilter)
+                drawBoneSprite(it, pNeck, pPelvis, facing, thicknessScale = 0.96f, overlapRatio = 0.16f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = frontFilter)
             }
             // 4. Front Leg
             spriteBank.yukinaThigh?.let {
-                drawBoneSprite(it, pPelvis, pFKnee, facing, thicknessScale = 1.00f, overlapRatio = 0.17f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = frontFilter)
+                drawBoneSprite(it, pPelvis, pFKnee, facing, thicknessScale = 0.96f, overlapRatio = 0.16f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = frontFilter)
             }
             spriteBank.yukinaShin?.let {
-                drawBoneSprite(it, pFKnee, pFFoot, facing, thicknessScale = 1.00f, overlapRatio = 0.16f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = frontFilter)
+                drawBoneSprite(it, pFKnee, pFFoot, facing, thicknessScale = 0.96f, overlapRatio = 0.15f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = frontFilter)
             }
-            // 5. Masked Kunoichi Head + Sweeping Obsidian High Ponytail (sized proportionally to Yukina's scale!)
+            // 5. Masked Kunoichi Head + Sweeping Obsidian High Ponytail
+            // Note: ponytail occupies ~46% of bitmap height, so heightPx = 68f matches Hero's 42f face size 1:1!
             headBmp?.let {
                 drawHeadSprite(
                     bitmap = it,
                     neckPos = pNeck,
                     headPos = pHead,
                     facing = facing,
-                    heightPx = tr.len(40f * scale),
+                    heightPx = tr.len(68f * scale),
                     alpha = alpha,
                     hurtFlash = hurtFlash,
                     colorFilterOverride = frontFilter,
-                    offsetYLocalPx = -tr.len(4f * scale)
+                    offsetXLocalPx = -tr.len(2.5f * scale),
+                    offsetYLocalPx = -tr.len(1.5f * scale)
                 )
             }
-            // 6. Compact Sleek Silver-White Ninjato Blade (proportioned cleanly to Yukina's frame!)
+            // 6. Sleek Silver-White Ninjato Blade (proportioned cleanly to Yukina's 1.0f frame!)
             if (drawWeapon) {
                 spriteBank.yukinaNinjato?.let {
                     drawBoneSprite(
@@ -1333,7 +1335,7 @@ internal object KunoichiRenderer {
                         a = pSwordHilt,
                         b = pSwordTip,
                         facing = facing,
-                        thicknessScale = 0.82f,
+                        thicknessScale = 0.80f,
                         overlapRatio = 0.08f,
                         horizontalBoneAxis = true,
                         handlePivotFrac = 0.28f,
@@ -1343,12 +1345,12 @@ internal object KunoichiRenderer {
                     )
                 }
             }
-            // 7. Front Sword Arm (anchored cleanly at anatomical shoulder socket)
+            // 7. Front Sword Arm (slender feminine proportions anchored cleanly at shoulder socket)
             spriteBank.yukinaUpperArm?.let {
-                drawBoneSprite(it, pShoulder, pFElbow, facing, thicknessScale = 0.98f, overlapRatio = 0.17f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = frontFilter)
+                drawBoneSprite(it, pShoulder, pFElbow, facing, thicknessScale = 0.62f, overlapRatio = 0.10f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = frontFilter)
             }
             spriteBank.yukinaForearm?.let {
-                drawBoneSprite(it, pFElbow, pFHand, facing, thicknessScale = 0.98f, overlapRatio = 0.16f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = frontFilter)
+                drawBoneSprite(it, pFElbow, pFHand, facing, thicknessScale = 0.58f, overlapRatio = 0.07f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = frontFilter)
             }
         }
     }

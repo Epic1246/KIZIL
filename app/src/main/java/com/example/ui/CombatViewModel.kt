@@ -58,6 +58,9 @@ data class CombatHudState(
     val showComboBadge: Boolean,
     val showStaggerBadge: Boolean,
     val hasCallouts: Boolean,
+    val mindControlActive: Boolean,
+    val mindHitsTaken: Int,
+    val mindHitsRequired: Int,
     val resultStats: CombatStats?
 ) {
     val controlHintAlpha: Float get() = controlHintStep / 20f
@@ -66,12 +69,13 @@ data class CombatHudState(
         fun from(s: CombatSnapshot): CombatHudState {
             val b = s.boss
             val p = s.player
+            val m = s.mindReader
             val isPlaying = s.screenMode == ScreenMode.PLAYING
             val isResult = s.screenMode == ScreenMode.VICTORY || s.screenMode == ScreenMode.DEFEAT
             val urgency = when {
                 b.frenzyIntroActive -> 0
-                b.frenzyCurrentStrikeDur < 0.16f -> 3
-                b.frenzyCurrentStrikeDur < 0.28f -> 2
+                b.frenzyCurrentStrikeDur < 0.145f -> 3
+                b.frenzyCurrentStrikeDur < 0.26f -> 2
                 else -> 1
             }
             return CombatHudState(
@@ -107,6 +111,9 @@ data class CombatHudState(
                 showComboBadge = isPlaying && b.action == BossAction.SWORD_COMBO && b.activePattern != null,
                 showStaggerBadge = isPlaying && b.action == BossAction.STAGGERED,
                 hasCallouts = s.screenMode != ScreenMode.TITLE && s.callouts.isNotEmpty(),
+                mindControlActive = isPlaying && s.bossType == BossType.MIND_READER && m.mindControlActive,
+                mindHitsTaken = m.hitsTakenSinceReplay,
+                mindHitsRequired = m.hitsRequiredForReplay,
                 resultStats = if (isResult) s.stats else null
             )
         }

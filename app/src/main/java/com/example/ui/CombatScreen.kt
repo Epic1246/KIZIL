@@ -177,7 +177,7 @@ fun CombatScreen(
             PhaseTransitionBanner(
                 title = hud.phaseBannerTitle.ifBlank { stringResource(R.string.boss_1_phase2_banner) },
                 subtitle = hud.phaseBannerSubtitle.ifBlank { "KILIÇLAR HIZLANDI — DÖRTLÜ FIRTINA AÇILDI" },
-                isWhiteKunoichi = hud.bossType == BossType.WHITE_KUNOICHI
+                bossType = hud.bossType
             )
         }
 
@@ -216,12 +216,17 @@ fun CombatScreen(
             enter = fadeIn(),
             exit = fadeOut()
         ) {
+            val nextBossType = when (hud.bossType) {
+                BossType.CRIMSON_RONIN -> BossType.WHITE_KUNOICHI
+                BossType.WHITE_KUNOICHI -> BossType.MIND_READER
+                BossType.MIND_READER -> null
+            }
             DuelResultOverlay(
                 bossType = hud.bossType,
                 stats = hud.resultStats ?: CombatStats(),
                 isVictory = hud.screenMode == ScreenMode.VICTORY,
                 onRematch = { viewModel.startBattle() },
-                onNextBoss = { viewModel.startBattleForBoss(BossType.WHITE_KUNOICHI) },
+                onNextBoss = { nextBossType?.let { viewModel.startBattleForBoss(it) } },
                 onMainMenu = { viewModel.returnToTitle() }
             )
         }
@@ -261,7 +266,11 @@ private fun BossOverheadComboBadge(
             }
             .offset {
                 val s = snapshotState.value
-                val headOffsetY = if (s.bossType == BossType.WHITE_KUNOICHI) 210f else 230f
+                val headOffsetY = when (s.bossType) {
+                    BossType.WHITE_KUNOICHI -> 222f
+                    BossType.MIND_READER -> 226f
+                    BossType.CRIMSON_RONIN -> 230f
+                }
                 val cam = s.camera
                 val baseScale = (hPx / 320f) * cam.zoom
                 val groundY = hPx * 0.82f + (cam.y - 102f) * baseScale * 0.45f
@@ -564,13 +573,18 @@ private fun CombatHudOverlay(
                     Text(
                         text = "${hud.bossTitle} — ${hud.bossName}",
                         style = MaterialTheme.typography.titleMedium,
-                        color = if (hud.bossType == BossType.WHITE_KUNOICHI) Color(0xFFF6F9FF) else SunsetPaleGold
+                        color = when (hud.bossType) {
+                            BossType.WHITE_KUNOICHI -> Color(0xFFF6F9FF)
+                            BossType.MIND_READER -> Color(0xFFE7C6FF)
+                            BossType.CRIMSON_RONIN -> SunsetPaleGold
+                        }
                     )
                 }
 
                 Spacer(modifier = Modifier.height(5.dp))
 
                 val isKunoichi = hud.bossType == BossType.WHITE_KUNOICHI
+                val isMindReader = hud.bossType == BossType.MIND_READER
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -580,6 +594,8 @@ private fun CombatHudOverlay(
                         .border(
                             1.dp,
                             when {
+                                isMindReader && hud.bossPhase >= 2 -> Color(0xFFE02B8A)
+                                isMindReader -> Color(0xFFB54CFF)
                                 isKunoichi && hud.bossPhase >= 3 -> Color(0xFFFFD8E2)
                                 isKunoichi -> Color(0xFFE6334D)
                                 hud.bossPhase >= 2 -> BossPhase2Flame
@@ -597,6 +613,8 @@ private fun CombatHudOverlay(
                             .background(
                                 Brush.horizontalGradient(
                                     when {
+                                        isMindReader && hud.bossPhase >= 2 -> listOf(Color(0xFFF5D4FF), Color(0xFFE02B8A), Color(0xFF4C085E))
+                                        isMindReader -> listOf(Color(0xFFD6A8FF), Color(0xFF8C30E8), Color(0xFF280B42))
                                         isKunoichi && hud.bossPhase >= 3 -> listOf(Color(0xFFFFFFFF), Color(0xFFFF4D6B), Color(0xFF8C041A))
                                         isKunoichi -> listOf(Color(0xFFF3F7FF), Color(0xFFE52242), Color(0xFF8F061D))
                                         hud.bossPhase >= 2 -> listOf(SunsetGold, BossPhase2Flame, SunsetCrimson)
@@ -626,13 +644,17 @@ private fun CombatHudOverlay(
                             Spacer(modifier = Modifier.weight(p3.coerceAtLeast(0.01f)))
                         }
                     } else {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.Center)
-                                .width(2.dp)
-                                .fillMaxHeight()
-                                .background(SunsetPaleGold.copy(alpha = 0.85f))
-                        )
+                        val p2 = hud.bossPhase2ThresholdRatio.coerceIn(0.10f, 0.85f)
+                        Row(modifier = Modifier.fillMaxSize()) {
+                            Spacer(modifier = Modifier.weight((1f - p2).coerceAtLeast(0.01f)))
+                            Box(
+                                modifier = Modifier
+                                    .width(2.dp)
+                                    .fillMaxHeight()
+                                    .background(if (isMindReader) Color(0xFFE7C6FF) else SunsetPaleGold.copy(alpha = 0.85f))
+                            )
+                            Spacer(modifier = Modifier.weight(p2.coerceAtLeast(0.01f)))
+                        }
                     }
                 }
 
@@ -648,10 +670,29 @@ private fun CombatHudOverlay(
                             .padding(horizontal = 7.dp, vertical = 2.dp)
                     )
                 }
+
+                if (isMindReader && hud.screenMode == ScreenMode.PLAYING) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    val badgeText = if (hud.mindControlActive) {
+                        "ZİHİN KONTROLÜ — 1 VURUŞ = YANKI"
+                    } else {
+                        "ZİHİN YANKISI: ${hud.mindHitsTaken}/${hud.mindHitsRequired}"
+                    }
+                    Text(
+                        text = badgeText,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, letterSpacing = 0.9.sp, fontWeight = FontWeight.Bold),
+                        color = if (hud.mindControlActive) Color(0xFFFFC2E2) else Color(0xFFE7C6FF),
+                        modifier = Modifier
+                            .testTag("mind_reader_status_badge")
+                            .background(Color(0xFF1A0726).copy(alpha = 0.85f), RoundedCornerShape(4.dp))
+                            .border(1.dp, (if (hud.mindControlActive) Color(0xFFE02B8A) else Color(0xFFB54CFF)).copy(alpha = 0.80f), RoundedCornerShape(4.dp))
+                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                    )
+                }
             }
         }
 
-        // TERRIFYING 99-HIT FRENZY TYPOGRAPHY OVERLAY — positioned higher up on BOTH left & right sides!
+        // TERRIFYING 99-HIT FRENZY TYPOGRAPHY OVERLAY — compact and strictly in the top-left / top-right corner!
         if (hud.bossAction == BossAction.FRENZY_99 && hud.screenMode == ScreenMode.PLAYING) {
             val bossOnRight = hud.frenzyBossOnRight
             Frenzy99TerrorOverlay(
@@ -661,9 +702,9 @@ private fun CombatHudOverlay(
                 modifier = Modifier
                     .align(if (bossOnRight) Alignment.TopEnd else Alignment.TopStart)
                     .padding(
-                        start = if (bossOnRight) 0.dp else 4.dp,
-                        end = if (bossOnRight) 4.dp else 0.dp,
-                        top = 52.dp
+                        start = if (bossOnRight) 0.dp else 6.dp,
+                        end = if (bossOnRight) 6.dp else 0.dp,
+                        top = 40.dp
                     )
             )
         }
@@ -678,8 +719,23 @@ private fun CombatHudOverlay(
             )
         }
 
-        // BOTTOM FADING SPLIT-ZONE & SWIPE HINTS
-        if (hud.controlHintAlpha > 0.02f) {
+        // BOTTOM HINTS: During Mind Control, obfuscate hints so the player must discover the scrambled controls!
+        if (hud.mindControlActive) {
+            Text(
+                text = stringResource(R.string.mind_control_active_badge),
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 1.6.sp
+                ),
+                color = Color(0xFFFFD4EE),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .testTag("mind_control_scrambled_hint")
+                    .background(Color(0xFF280638).copy(alpha = 0.82f), RoundedCornerShape(8.dp))
+                    .border(1.dp, Color(0xFFE02B8A).copy(alpha = 0.85f), RoundedCornerShape(8.dp))
+                    .padding(horizontal = 14.dp, vertical = 5.dp)
+            )
+        } else if (hud.controlHintAlpha > 0.02f) {
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -739,7 +795,7 @@ private fun ControlChip(
 private fun PhaseTransitionBanner(
     title: String,
     subtitle: String,
-    isWhiteKunoichi: Boolean
+    bossType: BossType
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -754,13 +810,21 @@ private fun PhaseTransitionBanner(
         Text(
             text = title,
             style = MaterialTheme.typography.headlineSmall.copy(letterSpacing = 4.sp),
-            color = if (isWhiteKunoichi) Color(0xFFFFF2F5) else BossPhase2Flame
+            color = when (bossType) {
+                BossType.WHITE_KUNOICHI -> Color(0xFFFFF2F5)
+                BossType.MIND_READER -> Color(0xFFE7C6FF)
+                BossType.CRIMSON_RONIN -> BossPhase2Flame
+            }
         )
         Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = subtitle,
             style = MaterialTheme.typography.labelSmall,
-            color = if (isWhiteKunoichi) Color(0xFFFF6680) else SunsetPaleGold
+            color = when (bossType) {
+                BossType.WHITE_KUNOICHI -> Color(0xFFFF6680)
+                BossType.MIND_READER -> Color(0xFFE02B8A)
+                BossType.CRIMSON_RONIN -> SunsetPaleGold
+            }
         )
     }
 }
@@ -889,87 +953,84 @@ private fun Frenzy99TerrorOverlay(
             .testTag("frenzy_99_terror_overlay")
             .graphicsLayer {
                 val t = snapshotState.value.worldTime
-                translationX = sin(t * 96f) * shakeAmp
-                translationY = cos(t * 124f) * shakeAmp * 0.62f
+                translationX = sin(t * 96f) * (shakeAmp * 0.55f)
+                translationY = cos(t * 124f) * (shakeAmp * 0.35f)
             }
             .background(Brush.horizontalGradient(panelColors), panelShape)
             .padding(
-                start = if (isRightSide) 26.dp else 12.dp,
-                end = if (isRightSide) 12.dp else 26.dp,
-                top = 10.dp,
-                bottom = 10.dp
+                start = if (isRightSide) 16.dp else 10.dp,
+                end = if (isRightSide) 10.dp else 16.dp,
+                top = 5.dp,
+                bottom = 5.dp
             ),
         horizontalAlignment = if (isRightSide) Alignment.End else Alignment.Start
     ) {
         Text(
             text = stringResource(R.string.frenzy_99_title),
-            style = MaterialTheme.typography.labelLarge.copy(
+            style = MaterialTheme.typography.labelSmall.copy(
                 fontFamily = CinzelFontFamily,
-                fontSize = 18.sp,
-                letterSpacing = 5.5.sp,
+                fontSize = 11.sp,
+                letterSpacing = 3.2.sp,
                 fontWeight = FontWeight.Black,
                 shadow = Shadow(
                     color = Color(0xFF8C0012),
                     offset = Offset(0f, 0f),
-                    blurRadius = 12f
+                    blurRadius = 8f
                 )
             ),
             color = UnblockableRed
         )
 
-        // MONSTROUS layered horror chromatic-aberration numerals dynamically anchored to Boss's side!
+        // Compact top-corner horror chromatic-aberration numerals — never obscures fingers or arena center!
         Row(
             verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Box(contentAlignment = if (isRightSide) Alignment.CenterEnd else Alignment.CenterStart) {
-                // Deep dark crimson horror echo layer (animated strictly in graphicsLayer!)
                 Text(
                     text = primaryNum,
-                    style = MaterialTheme.typography.displayLarge.copy(
+                    style = MaterialTheme.typography.displaySmall.copy(
                         fontFamily = CinzelFontFamily,
-                        fontSize = 124.sp,
-                        lineHeight = 112.sp,
+                        fontSize = 48.sp,
+                        lineHeight = 46.sp,
                         fontWeight = FontWeight.Black,
-                        letterSpacing = 2.sp
+                        letterSpacing = 1.sp
                     ),
                     color = Color(0xFF8C0014).copy(alpha = 0.65f),
                     modifier = Modifier.graphicsLayer {
                         val t = snapshotState.value.worldTime
-                        translationX = -(sin(t * 72f) * (5.0f + progress * 6.5f))
-                        translationY = -3f
+                        translationX = -(sin(t * 72f) * (2.5f + progress * 3.5f))
+                        translationY = -1.5f
                     }
                 )
-                // Bright blood-scarlet chromatic aberration ghost
                 Text(
                     text = primaryNum,
-                    style = MaterialTheme.typography.displayLarge.copy(
+                    style = MaterialTheme.typography.displaySmall.copy(
                         fontFamily = CinzelFontFamily,
-                        fontSize = 124.sp,
-                        lineHeight = 112.sp,
+                        fontSize = 48.sp,
+                        lineHeight = 46.sp,
                         fontWeight = FontWeight.Black,
-                        letterSpacing = 2.sp
+                        letterSpacing = 1.sp
                     ),
                     color = UnblockableRed.copy(alpha = 0.72f),
                     modifier = Modifier.graphicsLayer {
                         val t = snapshotState.value.worldTime
-                        translationX = sin(t * 72f) * (5.0f + progress * 6.5f)
-                        translationY = 4f
+                        translationX = sin(t * 72f) * (2.5f + progress * 3.5f)
+                        translationY = 2f
                     }
                 )
-                // Searing incandescent bone-white core numeral
                 Text(
                     text = primaryNum,
-                    style = MaterialTheme.typography.displayLarge.copy(
+                    style = MaterialTheme.typography.displaySmall.copy(
                         fontFamily = CinzelFontFamily,
-                        fontSize = 124.sp,
-                        lineHeight = 112.sp,
+                        fontSize = 48.sp,
+                        lineHeight = 46.sp,
                         fontWeight = FontWeight.Black,
-                        letterSpacing = 2.sp,
+                        letterSpacing = 1.sp,
                         shadow = Shadow(
                             color = Color(0xFFFF0024),
                             offset = Offset(0f, 0f),
-                            blurRadius = 28f
+                            blurRadius = 16f
                         )
                     ),
                     color = Color(0xFFFFEDF0)
@@ -977,32 +1038,31 @@ private fun Frenzy99TerrorOverlay(
             }
             Text(
                 text = secondaryTag,
-                style = MaterialTheme.typography.headlineSmall.copy(
+                style = MaterialTheme.typography.titleMedium.copy(
                     fontFamily = CinzelFontFamily,
-                    fontSize = if (hud.frenzyIntroActive) 28.sp else 36.sp,
+                    fontSize = if (hud.frenzyIntroActive) 15.sp else 18.sp,
                     fontWeight = FontWeight.Black,
-                    letterSpacing = 2.5.sp,
+                    letterSpacing = 1.5.sp,
                     shadow = Shadow(
                         color = Color(0xFFB3001B),
                         offset = Offset(0f, 0f),
-                        blurRadius = 14f
+                        blurRadius = 10f
                     )
                 ),
                 color = Color(0xFFFFB8C2),
-                modifier = Modifier.padding(bottom = 16.dp)
+                modifier = Modifier.padding(bottom = 5.dp)
             )
         }
 
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(2.dp))
 
-        // Side-aligned Tempo Acceleration Bar
         Box(
             modifier = Modifier
-                .width(220.dp)
-                .height(8.dp)
-                .clip(RoundedCornerShape(4.dp))
+                .width(142.dp)
+                .height(5.dp)
+                .clip(RoundedCornerShape(3.dp))
                 .background(Color.Black.copy(alpha = 0.85f))
-                .border(1.dp, UnblockableRed.copy(alpha = 0.85f), RoundedCornerShape(4.dp))
+                .border(1.dp, UnblockableRed.copy(alpha = 0.85f), RoundedCornerShape(3.dp))
         ) {
             Box(
                 modifier = Modifier
@@ -1016,13 +1076,13 @@ private fun Frenzy99TerrorOverlay(
             )
         }
 
-        Spacer(modifier = Modifier.height(5.dp))
+        Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = urgencyText,
-            style = MaterialTheme.typography.labelLarge.copy(
+            style = MaterialTheme.typography.labelSmall.copy(
                 fontFamily = CinzelFontFamily,
-                fontSize = 15.sp,
-                letterSpacing = 2.8.sp,
+                fontSize = 10.5.sp,
+                letterSpacing = 1.8.sp,
                 fontWeight = FontWeight.Black
             ),
             color = if (hud.frenzyUrgencyTier >= 3) ParryFlashGold else Color(0xFFFFB5C0)
@@ -1099,8 +1159,16 @@ private fun TitleScreenOverlay(
     onStartBattle: () -> Unit,
     onToggleSound: () -> Unit
 ) {
-    val isYukina = selectedBoss == BossType.WHITE_KUNOICHI
-    val themeGlow = if (isYukina) Color(0xFFFF4D6B) else SunsetCrimson
+    val themeGlow = when (selectedBoss) {
+        BossType.WHITE_KUNOICHI -> Color(0xFFFF4D6B)
+        BossType.MIND_READER -> Color(0xFFB54CFF)
+        BossType.CRIMSON_RONIN -> SunsetCrimson
+    }
+    val lineAccent = when (selectedBoss) {
+        BossType.WHITE_KUNOICHI -> Color(0xFFFF6E87)
+        BossType.MIND_READER -> Color(0xFFE02B8A)
+        BossType.CRIMSON_RONIN -> SunsetGold
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         // Subtle sunlit luminous backdrop & breathing bloom — rendered STRICTLY in Draw phase (0 recompositions!)
@@ -1193,15 +1261,15 @@ private fun TitleScreenOverlay(
                 Spacer(modifier = Modifier.height(8.dp))
 
                 MinimalLuminousHairline(
-                    accent = if (isYukina) Color(0xFFFF6E87) else SunsetGold,
-                    modifier = Modifier.width(240.dp)
+                    accent = lineAccent,
+                    modifier = Modifier.width(260.dp)
                 )
 
                 Spacer(modifier = Modifier.height(14.dp))
 
                 // Minimalist borderless Boss Selector — pure aesthetic text on light
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(26.dp),
+                    horizontalArrangement = Arrangement.spacedBy(20.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     BossSelectorTextItem(
@@ -1226,6 +1294,20 @@ private fun TitleScreenOverlay(
                         onClick = { onSelectBoss(BossType.WHITE_KUNOICHI) },
                         modifier = Modifier.testTag("select_boss_2")
                     )
+                    Box(
+                        modifier = Modifier
+                            .width(1.dp)
+                            .height(24.dp)
+                            .background(Color.White.copy(alpha = 0.24f))
+                    )
+                    BossSelectorTextItem(
+                        subtitle = "BOSS III",
+                        name = "ZİHİN OKUYAN",
+                        selected = selectedBoss == BossType.MIND_READER,
+                        glowColor = Color(0xFFB54CFF),
+                        onClick = { onSelectBoss(BossType.MIND_READER) },
+                        modifier = Modifier.testTag("select_boss_3")
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(18.dp))
@@ -1235,7 +1317,7 @@ private fun TitleScreenOverlay(
                     text = stringResource(R.string.btn_start_battle),
                     onClick = onStartBattle,
                     color = Color(0xFFFFFAF0),
-                    glowColor = if (isYukina) Color(0xFFFF4D6B) else SunsetGold,
+                    glowColor = themeGlow,
                     primary = true,
                     modifier = Modifier.testTag("start_battle_button")
                 )
@@ -1399,7 +1481,7 @@ private fun DuelResultOverlay(
     val accent = if (isVictory) SunsetGold else UnblockableRed
     val seconds = stats.elapsedSec.toInt()
     val formattedTime = "%02d:%02d".format(seconds / 60, seconds % 60)
-    val showNextBoss = isVictory && bossType == BossType.CRIMSON_RONIN
+    val showNextBoss = isVictory && (bossType == BossType.CRIMSON_RONIN || bossType == BossType.WHITE_KUNOICHI)
 
     Box(
         modifier = Modifier
@@ -1440,6 +1522,7 @@ private fun DuelResultOverlay(
             Text(
                 text = when {
                     !isVictory -> stringResource(R.string.defeat_subtitle)
+                    bossType == BossType.MIND_READER -> stringResource(R.string.victory_boss3_subtitle)
                     bossType == BossType.WHITE_KUNOICHI -> stringResource(R.string.victory_boss2_subtitle)
                     else -> stringResource(R.string.victory_subtitle)
                 },
@@ -1467,11 +1550,17 @@ private fun DuelResultOverlay(
             Spacer(modifier = Modifier.height(18.dp))
 
             if (showNextBoss) {
+                val nextLabelRes = if (bossType == BossType.CRIMSON_RONIN) {
+                    R.string.btn_next_boss_yukina
+                } else {
+                    R.string.btn_next_boss_mind_reader
+                }
+                val nextGlow = if (bossType == BossType.CRIMSON_RONIN) Color(0xFFFF3854) else Color(0xFFB54CFF)
                 MinimalMenuTextAction(
-                    text = stringResource(R.string.btn_next_boss_yukina),
+                    text = stringResource(nextLabelRes),
                     onClick = onNextBoss,
                     color = Color(0xFFFFF4F6),
-                    glowColor = Color(0xFFFF3854),
+                    glowColor = nextGlow,
                     primary = true,
                     modifier = Modifier.testTag("next_boss_button")
                 )

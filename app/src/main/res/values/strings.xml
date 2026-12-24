@@ -42,4 +42,9 @@
     <string name="clone_storm_title">YÜZ GÖLGE — BEDEN FIRTINASI</string>
     <string name="clone_storm_hint">←/→ KAÇIN  •  ↑ ZIPLA</string>
     <string name="twin_clone_active_badge">İKİZ GÖLGE — SAĞ &amp; SOL OTOMATİK BLOK</string>
+    <string name="boss_3_title">ZİHİN OKUYAN</string>
+    <string name="boss_3_name">YOMİ</string>
+    <string name="btn_next_boss_mind_reader">SONRAKİ BOSS: ZİHİN OKUYAN</string>
+    <string name="victory_boss3_subtitle">Zihin Okuyan Yomi\'nin zihin kontrolü kırıldı. İraden kılıcın kadar keskin.</string>
+    <string name="mind_control_active_badge">ZİHİN KONTROLÜ — TÜM KONTROLLER RASTGELE DEĞİŞTİ!</string>
 </resources>

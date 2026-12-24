@@ -20,11 +20,12 @@ interface BossDefinition {
 }
 
 object BossCatalog {
-    val all: List<BossDefinition> = listOf(CrimsonRoninBoss, WhiteShadowKunoichiBoss)
+    val all: List<BossDefinition> = listOf(CrimsonRoninBoss, WhiteShadowKunoichiBoss, MindReaderBoss)
 
     fun byType(type: BossType): BossDefinition = when (type) {
         BossType.CRIMSON_RONIN -> CrimsonRoninBoss
         BossType.WHITE_KUNOICHI -> WhiteShadowKunoichiBoss
+        BossType.MIND_READER -> MindReaderBoss
     }
 }
 
@@ -230,8 +231,8 @@ object CrimsonRoninBoss : BossDefinition {
             category = AttackCategory.UNBLOCKABLE,
             recoverySec = 0.48f,
             minPhase = 1,
-            weightPhase1 = 4.20f,
-            weightPhase2 = 4.85f
+            weightPhase1 = 6.20f,
+            weightPhase2 = 6.80f
         ),
         BossPattern(
             id = ID_SKY_LEAP_SLAM,
@@ -239,8 +240,8 @@ object CrimsonRoninBoss : BossDefinition {
             category = AttackCategory.JUMP_SHOCKWAVE,
             recoverySec = 0.30f,
             minPhase = 1,
-            weightPhase1 = 4.45f,
-            weightPhase2 = 5.10f
+            weightPhase1 = 6.00f,
+            weightPhase2 = 6.60f
         ),
         BossPattern(
             id = ID_ARCANE_BEAM,
@@ -248,8 +249,8 @@ object CrimsonRoninBoss : BossDefinition {
             category = AttackCategory.CROUCH_BEAM,
             recoverySec = 0.30f,
             minPhase = 1,
-            weightPhase1 = 4.45f,
-            weightPhase2 = 5.10f
+            weightPhase1 = 6.00f,
+            weightPhase2 = 6.60f
         )
     )
 }
@@ -274,6 +275,7 @@ object WhiteShadowKunoichiBoss : BossDefinition {
     const val ID_CRIMSON_SASH_TRIPLE = "kunoichi_sash_triple"
     const val ID_LOTUS_QUAD_DANCE = "kunoichi_lotus_quad"
     const val ID_SHADOW_THRUST_PAIR = "kunoichi_shadow_thrust"
+    const val ID_PHASE2_THRUST_DOUBLE = "kunoichi_p2_thrust_double"
     const val ID_PHASE2_OVERHEAD_TRIPLE = "kunoichi_p2_overhead_triple"
     const val ID_PHASE2_OVERHEAD_QUAD = "kunoichi_p2_overhead_quad"
     const val ID_KUNOICHI_UNBLOCKABLE = "kunoichi_crimson_lotus_cleave"
@@ -305,7 +307,7 @@ object WhiteShadowKunoichiBoss : BossDefinition {
             recoverySec = 0.36f,
             minPhase = 1,
             weightPhase1 = 2.6f,
-            weightPhase2 = 3.2f
+            weightPhase2 = 0f
         ),
         BossPattern(
             id = ID_SHADOW_THRUST_PAIR,
@@ -404,29 +406,54 @@ object WhiteShadowKunoichiBoss : BossDefinition {
             weightPhase2 = 0f
         ),
         BossPattern(
-            id = ID_PHASE2_OVERHEAD_TRIPLE,
-            displayName = "Üçlü Gök İnişi",
+            id = ID_PHASE2_THRUST_DOUBLE,
+            displayName = "Çift Gölge Saplaması",
             category = AttackCategory.PARRYABLE_SWORD,
             hits = listOf(
                 SwordHitSpec(
                     windupSec = 0.50f,
                     activeSec = 0.135f,
                     damage = 10,
-                    style = SwordSwingStyle.OVERHEAD_CHOP,
+                    style = SwordSwingStyle.QUICK_THRUST,
+                    lungeDistance = 36f
+                ),
+                SwordHitSpec(
+                    windupSec = 0.50f,
+                    activeSec = 0.135f,
+                    damage = 10,
+                    style = SwordSwingStyle.QUICK_THRUST,
+                    lungeDistance = 36f
+                )
+            ),
+            recoverySec = 0.36f,
+            minPhase = 2,
+            weightPhase1 = 0f,
+            weightPhase2 = 3.2f
+        ),
+        BossPattern(
+            id = ID_PHASE2_OVERHEAD_TRIPLE,
+            displayName = "Üçlü Gölge Saplaması",
+            category = AttackCategory.PARRYABLE_SWORD,
+            hits = listOf(
+                SwordHitSpec(
+                    windupSec = 0.50f,
+                    activeSec = 0.135f,
+                    damage = 10,
+                    style = SwordSwingStyle.QUICK_THRUST,
                     lungeDistance = 34f
                 ),
                 SwordHitSpec(
                     windupSec = 0.50f,
                     activeSec = 0.135f,
                     damage = 10,
-                    style = SwordSwingStyle.DIAGONAL_DOWN,
+                    style = SwordSwingStyle.QUICK_THRUST,
                     lungeDistance = 34f
                 ),
                 SwordHitSpec(
                     windupSec = 0.50f,
                     activeSec = 0.135f,
                     damage = 10,
-                    style = SwordSwingStyle.HIGH_ARC_CLEAVE,
+                    style = SwordSwingStyle.QUICK_THRUST,
                     lungeDistance = 38f
                 )
             ),
@@ -437,35 +464,35 @@ object WhiteShadowKunoichiBoss : BossDefinition {
         ),
         BossPattern(
             id = ID_PHASE2_OVERHEAD_QUAD,
-            displayName = "Dörtlü Hilal Çöküşü",
+            displayName = "Dörtlü Gölge Saplaması",
             category = AttackCategory.PARRYABLE_SWORD,
             hits = listOf(
                 SwordHitSpec(
                     windupSec = 0.50f,
                     activeSec = 0.135f,
                     damage = 10,
-                    style = SwordSwingStyle.HIGH_ARC_CLEAVE,
+                    style = SwordSwingStyle.QUICK_THRUST,
                     lungeDistance = 32f
                 ),
                 SwordHitSpec(
                     windupSec = 0.50f,
                     activeSec = 0.135f,
                     damage = 10,
-                    style = SwordSwingStyle.OVERHEAD_CHOP,
+                    style = SwordSwingStyle.QUICK_THRUST,
                     lungeDistance = 34f
                 ),
                 SwordHitSpec(
                     windupSec = 0.50f,
                     activeSec = 0.135f,
                     damage = 10,
-                    style = SwordSwingStyle.DIAGONAL_DOWN,
+                    style = SwordSwingStyle.QUICK_THRUST,
                     lungeDistance = 34f
                 ),
                 SwordHitSpec(
                     windupSec = 0.50f,
                     activeSec = 0.135f,
                     damage = 10,
-                    style = SwordSwingStyle.HEAVY_FINISHER,
+                    style = SwordSwingStyle.QUICK_THRUST,
                     lungeDistance = 42f
                 )
             ),
@@ -480,7 +507,7 @@ object WhiteShadowKunoichiBoss : BossDefinition {
             category = AttackCategory.UNBLOCKABLE,
             recoverySec = 0.38f,
             minPhase = 1,
-            weightPhase1 = 3.60f,
+            weightPhase1 = 5.80f,
             weightPhase2 = 0f
         ),
         BossPattern(
@@ -489,8 +516,31 @@ object WhiteShadowKunoichiBoss : BossDefinition {
             category = AttackCategory.JUMP_SHOCKWAVE,
             recoverySec = 0.26f,
             minPhase = 1,
-            weightPhase1 = 3.20f,
+            weightPhase1 = 5.40f,
             weightPhase2 = 0f
         )
     )
+}
+
+/**
+ * Boss 3: Zihin Okuyan — Yomi (Black-Clad Masked Psychic Swordsman)
+ * - Intro: Eerie contemplative thinking animation observing the Hero.
+ * - Phase 1 (100% -> 22% HP): Reads & mirrors every player input (dodge, jump, crouch, blocks slashes, waits if idle).
+ *   Rapid consecutive player actions accumulate subtle ms input-read lag so relentless mix-ups break through!
+ *   Every 3 landed hits trigger a psychic replay animation where Yomi executes the EXACT sequence of moves
+ *   the player just performed (jumps, crouches, dodges, attack order) which the player must parry!
+ * - Phase 2 (<= 22% HP — Mind Control): Hero loses control, trembles, drops katana and clutches head in agony.
+ *   All 6 controls randomly scramble uniquely every fight, and Yomi triggers Mirror Playback after EVERY 1 HIT!
+ */
+object MindReaderBoss : BossDefinition {
+    override val id: String = "boss_3_mind_reader"
+    override val bossType: BossType = BossType.MIND_READER
+    override val title: String = "ZİHİN OKUYAN"
+    override val name: String = "YOMİ"
+    override val maxHp: Int = 600
+    override val totalPhases: Int = 2
+    override val phase2HpThresholdRatio: Float = 0.22f
+    override val phase3HpThresholdRatio: Float? = null
+    override val openingPatternId: String = "mind_reader_reactive"
+    override val patterns: List<BossPattern> = emptyList()
 }
