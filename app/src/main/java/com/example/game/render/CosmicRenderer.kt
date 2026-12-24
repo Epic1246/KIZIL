@@ -29,8 +29,8 @@ import kotlin.math.sin
 internal object CosmicRenderer {
 
     const val COSMIC_BASE_SCALE = 1.18f
-    /** COLOSSAL galactic crescent greatsword — unmistakably huge & iconic! */
-    const val COSMIC_SWORD_LEN = 268f
+    /** COLOSSAL galactic greatsword — still unmistakably huge, refined slightly sleeker than 268f! */
+    const val COSMIC_SWORD_LEN = 228f
 
     private val CosmicObsidian = Color(0xFF0E1636)
     private val CosmicDeepBlue = Color(0xFF1F3275)
@@ -41,7 +41,7 @@ internal object CosmicRenderer {
 
     private val reusableCrownPath = Path()
 
-    /** Draws the Phase 3 giant stomp ground crush target zone + vertical cosmic descent column. */
+    /** Draws the Phase 3 giant stomp ground crush target zone + hand-slam shockwave impact telegraph. */
     fun DrawScope.drawCosmicGiantStompTelegraph(
         snapshot: CombatSnapshot,
         tr: WorldTransform
@@ -49,6 +49,45 @@ internal object CosmicRenderer {
         if (snapshot.bossType != BossType.COSMIC_ENTITY) return
         val b = snapshot.boss
         val c = snapshot.cosmic
+
+        // Phase 3 Giant Hand-Slam shockwave ground telegraph
+        if (b.action == BossAction.COSMIC_GIANT_HAND_SLAM) {
+            val pulse = 0.72f + 0.28f * sin(snapshot.worldTime * 38f)
+            val slamPt = tr.toScreen(c.giantHandSlamTargetX, 0f)
+            val isImpact = c.giantHandSlamStage >= 1
+            val warnColor = if (isImpact) SunsetGold else UnblockableRed
+            val rx = tr.len(if (isImpact) 195f else 138f)
+            val ry = tr.len(if (isImpact) 34f else 24f)
+            drawOval(
+                color = warnColor.copy(alpha = 0.34f * pulse),
+                topLeft = Offset(slamPt.x - rx, slamPt.y - ry),
+                size = Size(rx * 2f, ry * 2f)
+            )
+            drawOval(
+                color = warnColor.copy(alpha = 0.94f * pulse),
+                topLeft = Offset(slamPt.x - rx, slamPt.y - ry),
+                size = Size(rx * 2f, ry * 2f),
+                style = Stroke(width = tr.len(6.0f))
+            )
+            // Twin horizontal shockwave warning arrows pulsing outward Left & Right
+            val arrowDist = tr.len(165f + sin(snapshot.worldTime * 22f) * 24f)
+            drawLine(
+                color = CosmicCyan.copy(alpha = 0.85f * pulse),
+                start = Offset(slamPt.x - rx * 0.6f, slamPt.y - tr.len(16f)),
+                end = Offset(slamPt.x - arrowDist, slamPt.y - tr.len(16f)),
+                strokeWidth = tr.len(5.0f),
+                cap = StrokeCap.Round
+            )
+            drawLine(
+                color = CosmicCyan.copy(alpha = 0.85f * pulse),
+                start = Offset(slamPt.x + rx * 0.6f, slamPt.y - tr.len(16f)),
+                end = Offset(slamPt.x + arrowDist, slamPt.y - tr.len(16f)),
+                strokeWidth = tr.len(5.0f),
+                cap = StrokeCap.Round
+            )
+            return
+        }
+
         if (b.action != BossAction.COSMIC_GIANT_STOMP) return
         if (c.giantStompStage != SkyLeapStage.ASCEND &&
             c.giantStompStage != SkyLeapStage.APEX &&
@@ -57,11 +96,11 @@ internal object CosmicRenderer {
 
         val pulse = 0.72f + 0.28f * sin(snapshot.worldTime * 34f)
         val isLocked = c.giantStompStage == SkyLeapStage.SLAM ||
-            (c.giantStompStage == SkyLeapStage.APEX && b.actionTimer >= 0.16f)
+            (c.giantStompStage == SkyLeapStage.APEX && b.actionTimer >= 0.09f)
         val zoneColor = if (isLocked) UnblockableRed else CosmicCyan
         val halfW = tr.len(CombatEngine.COSMIC_GIANT_STOMP_HALF_WIDTH)
         val center = tr.toScreen(c.giantTargetX, 0f)
-        val topPt = tr.toScreen(c.giantTargetX, 620f)
+        val topPt = tr.toScreen(c.giantTargetX, 1100f)
 
         drawRect(
             brush = Brush.verticalGradient(
@@ -124,67 +163,59 @@ internal object CosmicRenderer {
             size = Size(size.width, size.height * 0.34f)
         )
 
-        // Render every active falling star with bright directional comet tail + crisp 4-point star flare!
+        // Render hundreds of smaller, slower glowing stars with ZERO per-star Brush allocations for rock-solid 60-120 FPS!
         for (st in c.starfallStars) {
             val head = tr.toScreen(st.x, st.y)
             val spd = hypot(st.vx, st.vy).coerceAtLeast(1f)
-            val tailWorldLen = if (st.colorKind == 1) 128f else 92f
+            val tailWorldLen = if (st.colorKind == 1) 76f else 52f
             val tail = tr.toScreen(
                 st.x - (st.vx / spd) * tailWorldLen,
                 st.y - (st.vy / spd) * tailWorldLen
             )
-            val r = tr.len(st.radius).coerceAtLeast(4.5f)
+            val r = tr.len(st.radius).coerceAtLeast(2.6f)
             val primary = when (st.colorKind) {
                 1 -> SunsetGold
                 2 -> CosmicViolet
                 else -> CosmicCyan
             }
-            val twinkle = 0.82f + 0.18f * sin(wt * 22f + st.id * 1.7f)
+            val twinkle = 0.80f + 0.20f * sin(wt * 18f + st.id * 1.7f)
 
-            // Outer plasma comet tail
+            // Crisp plasma comet tail + inner white filament (allocation-free)
             drawLine(
-                brush = Brush.linearGradient(
-                    colors = listOf(primary.copy(alpha = 0.82f), Color.Transparent),
-                    start = head,
-                    end = tail
-                ),
+                color = primary.copy(alpha = 0.44f),
                 start = head,
                 end = tail,
-                strokeWidth = r * 1.45f,
+                strokeWidth = r * 1.15f,
                 cap = StrokeCap.Round
             )
-            // White-hot inner tail filament
             drawLine(
-                brush = Brush.linearGradient(
-                    colors = listOf(Color.White.copy(alpha = 0.92f), Color.Transparent),
-                    start = head,
-                    end = Offset((head.x + tail.x) * 0.5f, (head.y + tail.y) * 0.5f)
-                ),
+                color = Color.White.copy(alpha = 0.62f),
                 start = head,
-                end = Offset((head.x + tail.x) * 0.5f, (head.y + tail.y) * 0.5f),
-                strokeWidth = r * 0.52f,
+                end = Offset((head.x + tail.x) * 0.55f, (head.y + tail.y) * 0.55f),
+                strokeWidth = (r * 0.42f).coerceAtLeast(1.1f),
                 cap = StrokeCap.Round
             )
-            // Soft outer halo + crisp star core
+            // Soft outer halo + crisp star core (visually shows the tight forgiving inner core!)
             drawCircle(
-                color = primary.copy(alpha = 0.38f * twinkle),
-                radius = r * 1.75f,
+                color = primary.copy(alpha = 0.26f * twinkle),
+                radius = r * 1.55f,
                 center = head
             )
             drawCircle(
-                color = primary.copy(alpha = 0.94f),
-                radius = r * 0.98f,
+                color = primary.copy(alpha = 0.92f),
+                radius = r * 0.88f,
                 center = head
             )
             drawCircle(
                 color = Color.White,
-                radius = r * 0.54f,
+                radius = r * 0.48f,
                 center = head
             )
-            // 4-point anime star flare spikes
-            val spike = r * 1.95f * twinkle
-            drawLine(Color.White.copy(alpha = 0.92f), Offset(head.x - spike, head.y), Offset(head.x + spike, head.y), strokeWidth = (r * 0.22f).coerceAtLeast(1.4f))
-            drawLine(Color.White.copy(alpha = 0.92f), Offset(head.x, head.y - spike), Offset(head.x, head.y + spike), strokeWidth = (r * 0.22f).coerceAtLeast(1.4f))
+            // 4-point star flare spikes
+            val spike = r * 1.65f * twinkle
+            val spikeW = (r * 0.22f).coerceAtLeast(1.0f)
+            drawLine(Color.White.copy(alpha = 0.85f), Offset(head.x - spike, head.y), Offset(head.x + spike, head.y), strokeWidth = spikeW)
+            drawLine(Color.White.copy(alpha = 0.85f), Offset(head.x, head.y - spike), Offset(head.x, head.y + spike), strokeWidth = spikeW)
         }
     }
 
@@ -319,6 +350,7 @@ internal object CosmicRenderer {
         }
 
         val showSword = boss.action != BossAction.COSMIC_GIANT_STOMP &&
+            boss.action != BossAction.COSMIC_GIANT_HAND_SLAM &&
             boss.action != BossAction.COSMIC_GIANT_BREATHER &&
             boss.action != BossAction.COSMIC_STARFALL_HELL
 
@@ -432,30 +464,30 @@ internal object CosmicRenderer {
         with(AnimeBoneDrawer) {
             // 1. Back Leg
             spriteBank.cosmicThigh?.let {
-                drawBoneSprite(it, pPelvis, pBKnee, facing, thicknessScale = 1.10f, overlapRatio = 0.16f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = backFilter)
+                drawBoneSprite(it, pPelvis, pBKnee, facing, thicknessScale = 0.92f, overlapRatio = 0.17f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = backFilter)
             }
             spriteBank.cosmicShin?.let {
-                drawBoneSprite(it, pBKnee, pBFoot, facing, thicknessScale = 1.04f, overlapRatio = 0.15f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = backFilter)
+                drawBoneSprite(it, pBKnee, pBFoot, facing, thicknessScale = 0.94f, overlapRatio = 0.16f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = backFilter)
             }
             // 2. Back Arm
             spriteBank.cosmicUpperArm?.let {
-                drawBoneSprite(it, pBackShoulder, pBElbow, facing, thicknessScale = 0.96f, overlapRatio = 0.16f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = backFilter)
+                drawBoneSprite(it, pBackShoulder, pBElbow, facing, thicknessScale = 0.78f, overlapRatio = 0.17f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = backFilter)
             }
             spriteBank.cosmicForearm?.let {
-                drawBoneSprite(it, pBElbow, pBHand, facing, thicknessScale = 0.96f, overlapRatio = 0.16f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = backFilter)
+                drawBoneSprite(it, pBElbow, pBHand, facing, thicknessScale = 0.84f, overlapRatio = 0.17f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = backFilter)
             }
-            // 3. Celestial Sovereign Armor Torso
+            // 3. Realistic Celestial Sovereign Obsidian-Gold Armor Torso
             spriteBank.cosmicTorso?.let {
-                drawBoneSprite(it, pNeck, pPelvis, facing, thicknessScale = 1.18f, overlapRatio = 0.18f, alpha = alpha, hurtFlash = hurtFlash)
+                drawBoneSprite(it, pNeck, pPelvis, facing, thicknessScale = 1.12f, overlapRatio = 0.18f, alpha = alpha, hurtFlash = hurtFlash)
             }
             // 4. Front Leg
             spriteBank.cosmicThigh?.let {
-                drawBoneSprite(it, pPelvis, pFKnee, facing, thicknessScale = 1.10f, overlapRatio = 0.16f, alpha = alpha, hurtFlash = hurtFlash)
+                drawBoneSprite(it, pPelvis, pFKnee, facing, thicknessScale = 0.92f, overlapRatio = 0.17f, alpha = alpha, hurtFlash = hurtFlash)
             }
             spriteBank.cosmicShin?.let {
-                drawBoneSprite(it, pFKnee, pFFoot, facing, thicknessScale = 1.04f, overlapRatio = 0.15f, alpha = alpha, hurtFlash = hurtFlash)
+                drawBoneSprite(it, pFKnee, pFFoot, facing, thicknessScale = 0.94f, overlapRatio = 0.16f, alpha = alpha, hurtFlash = hurtFlash)
             }
-            // 5. COLOSSAL Galactic Crescent Greatsword!
+            // 5. Realistic Colossal Galactic Greatsword (still huge at 228f, slightly sleeker than before!)
             if (showSword) {
                 spriteBank.cosmicBlade?.let {
                     drawBoneSprite(
@@ -463,34 +495,34 @@ internal object CosmicRenderer {
                         a = pSwordHilt,
                         b = pSwordTip,
                         facing = facing,
-                        thicknessScale = 1.48f,
+                        thicknessScale = 1.24f,
                         overlapRatio = 0.06f,
                         horizontalBoneAxis = true,
-                        handlePivotFrac = 0.21f,
+                        handlePivotFrac = 0.20f,
                         alpha = alpha,
                         hurtFlash = hurtFlash
                     )
                 }
             }
-            // 6. Celestial Sovereign Head with Floating Golden Crown & Constellation Eyes
+            // 6. Realistic Celestial Sovereign Head with Floating Antique Gold Astrolabe Crown & 3 Constellation Eyes
             spriteBank.cosmicHead?.let { headBmp ->
                 drawHeadSprite(
                     bitmap = headBmp,
                     neckPos = pNeck,
                     headPos = pHead,
                     facing = facing,
-                    heightPx = tr.len(54f * scale),
+                    heightPx = tr.len(62f * scale),
                     alpha = alpha,
                     hurtFlash = hurtFlash,
-                    offsetYLocalPx = -tr.len(6f * scale)
+                    offsetYLocalPx = -tr.len(10f * scale)
                 )
             }
             // 7. Front Arm
             spriteBank.cosmicUpperArm?.let {
-                drawBoneSprite(it, pFrontShoulder, pFElbow, facing, thicknessScale = 0.98f, overlapRatio = 0.16f, alpha = alpha, hurtFlash = hurtFlash)
+                drawBoneSprite(it, pFrontShoulder, pFElbow, facing, thicknessScale = 0.80f, overlapRatio = 0.17f, alpha = alpha, hurtFlash = hurtFlash)
             }
             spriteBank.cosmicForearm?.let {
-                drawBoneSprite(it, pFElbow, pFHand, facing, thicknessScale = 0.98f, overlapRatio = 0.16f, alpha = alpha, hurtFlash = hurtFlash)
+                drawBoneSprite(it, pFElbow, pFHand, facing, thicknessScale = 0.86f, overlapRatio = 0.17f, alpha = alpha, hurtFlash = hurtFlash)
             }
         }
     }

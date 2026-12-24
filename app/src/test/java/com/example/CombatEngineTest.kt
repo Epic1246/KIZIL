@@ -1721,7 +1721,7 @@ class CombatEngineTest {
             "Mind Reader replay dodge rate must be around 40% (got ${(dodgeRate * 100).toInt()}%, dodged=$dodgedCount, pierced=$piercedCount)",
             dodgeRate in 0.22f..0.58f
         )
-        assertEquals("Mind Reader sword replay damage must be reduced by 25% (12 -> 9)", 9, CombatEngine.MIND_REPLAY_SWORD_DAMAGE)
+        assertEquals("Mind Reader sword replay damage must be increased by 12% (9 -> 10)", 10, CombatEngine.MIND_REPLAY_SWORD_DAMAGE)
     }
 
     @Test
@@ -1763,15 +1763,16 @@ class CombatEngineTest {
         assertTrue("Cosmic Phase 1 must launch 10-hit sword combo", sawP1Combo)
         assertTrue("Phase 1 hit 1 total duration must be positive (got $p1Hit1Total)", p1Hit1Total > 0.30f)
 
-        // Transition to Phase 2 (<= 80% HP): very fast (0.75x duration) 10-hit combo!
+        // Transition to Phase 2 (<= 80% HP): slow-mo phase transition -> very fast (0.75x duration) 10-hit combo!
         val dmgMethod = CombatEngine::class.java.getDeclaredMethod("applyDamageToBoss", Int::class.javaPrimitiveType, Boolean::class.javaPrimitiveType).apply { isAccessible = true }
         dmgMethod.invoke(engine, 520, true)
         assertEquals(2, engine.getSnapshot().boss.phase)
+        assertTrue("Cosmic Phase 1->2 transition must enter slow motion", engine.getSnapshot().timeScale < 0.5f)
 
         var p2Hit1Windup = 0f
         var p2Hit1Active = 0f
         var sawP2Combo = false
-        for (f in 0 until 480) {
+        for (f in 0 until 600) {
             val s = engine.getSnapshot()
             if (s.boss.action == BossAction.SWORD_COMBO) {
                 sawP2Combo = true
@@ -1794,22 +1795,27 @@ class CombatEngineTest {
         val ratio = p2Hit1Total / p1Hit1Total
         assertTrue("Phase 2 hit duration must be ~0.75x of Phase 1 (ratio=$ratio, p1=$p1Hit1Total, p2=$p2Hit1Total)", ratio in 0.65f..0.82f)
 
-        // Transition to Phase 3 (<= 60% HP): Giant Grow -> Continuous Giant Stomps (ZERO shockwaves!) -> Rare Breather!
+        // Transition to Phase 3 (<= 60% HP): Slow-Mo Giant Grow -> Fast Colossal Stomps + Occasional Hand-Slam Shockwaves -> Shorter Breather!
         dmgMethod.invoke(engine, 520, true)
         assertEquals(3, engine.getSnapshot().boss.phase)
         assertEquals(BossAction.COSMIC_GIANT_GROW, engine.getSnapshot().boss.action)
+        assertTrue("Cosmic Phase 2->3 transition must enter slow motion", engine.getSnapshot().timeScale < 0.5f)
 
         var sawGiantScale = false
         var sawDeepZoom = false
         var sawGiantStomp = false
+        var sawHandSlamShockwave = false
         var sawRareBreather = false
+        val stateField = CombatEngine::class.java.getDeclaredField("state").apply { isAccessible = true }
         for (f in 0 until 1200) {
             val s = engine.getSnapshot()
+            if (s.player.hp < 50) {
+                stateField.set(engine, s.copy(player = s.player.copy(hp = 100)))
+            }
             if (s.cosmic.giantScale >= CombatEngine.COSMIC_GIANT_SCALE - 0.05f) sawGiantScale = true
             if (s.camera.zoom <= CombatEngine.COSMIC_GIANT_ZOOM + 0.06f) sawDeepZoom = true
             if (s.boss.action == BossAction.COSMIC_GIANT_STOMP) {
                 sawGiantStomp = true
-                assertTrue("Phase 3 giant stomp must NEVER spawn shockwaves", s.shockwaves.isEmpty())
                 // Dodge away from locked stomp target so Hero stays alive
                 if (s.cosmic.giantStompStage == com.example.game.model.SkyLeapStage.APEX &&
                     abs(s.player.x - s.cosmic.giantTargetX) < CombatEngine.COSMIC_GIANT_STOMP_HALF_WIDTH + 30f
@@ -1817,16 +1823,21 @@ class CombatEngineTest {
                     engine.onDodgeSwipe(if (s.player.x >= 0f) -1f else 1f)
                 }
             }
+            if (s.boss.action == BossAction.COSMIC_GIANT_HAND_SLAM && s.shockwaves.isNotEmpty()) {
+                sawHandSlamShockwave = true
+            }
             if (s.boss.action == BossAction.COSMIC_GIANT_BREATHER) {
+                assertEquals("Phase 3 breather must be shorter (1.65s)", CombatEngine.COSMIC_GIANT_BREATHER_SEC, s.boss.actionDuration, 0.01f)
                 sawRareBreather = true
                 break
             }
             engine.tick(1f / 60f)
         }
-        assertTrue("Phase 3 must scale Astralis up to colossal giant size", sawGiantScale)
-        assertTrue("Phase 3 must zoom camera far out (<= 0.50)", sawDeepZoom)
-        assertTrue("Phase 3 must execute giant stomp leaps", sawGiantStomp)
-        assertTrue("Phase 3 must rarely pause in COSMIC_GIANT_BREATHER after 4-5 stomps", sawRareBreather)
+        assertTrue("Phase 3 must scale Astralis up to colossal 5.4x giant size", sawGiantScale)
+        assertTrue("Phase 3 must zoom camera ultra-far out (<= 0.31)", sawDeepZoom)
+        assertTrue("Phase 3 must execute fast giant stomp leaps", sawGiantStomp)
+        assertTrue("Phase 3 must occasionally pause for hand-slam shockwaves", sawHandSlamShockwave)
+        assertTrue("Phase 3 must pause in shorter COSMIC_GIANT_BREATHER after 4-5 stomps", sawRareBreather)
     }
 
     @Test
@@ -1837,43 +1848,49 @@ class CombatEngineTest {
         engine.startBattleForBoss(BossType.COSMIC_ENTITY)
         dmgMethod.invoke(engine, 520, true) // Phase 2
         dmgMethod.invoke(engine, 520, true) // Phase 3
-        dmgMethod.invoke(engine, 520, true) // Phase 4 -> Ultra-Zoom Starfall Bullet Hell!
+        dmgMethod.invoke(engine, 520, true) // Phase 4 -> Slow-Mo Ultra-Zoom Starfall Bullet Hell!
 
         val startSnap = engine.getSnapshot()
         assertEquals(4, startSnap.boss.phase)
         assertEquals(BossAction.COSMIC_STARFALL_HELL, startSnap.boss.action)
+        assertTrue("Phase 4 must enter in slow motion", startSnap.timeScale < 0.5f)
         assertTrue("Phase 4 must activate Starfall Bullet Hell", startSnap.cosmic.starfallActive)
         assertEquals(CombatEngine.COSMIC_STARFALL_DURATION_SEC, startSnap.cosmic.starfallDuration, 0.01f)
 
         // 1. Verify 4-way cardinal sky dodging works (Up, Down, Left, Right)
         val y0 = startSnap.player.y
         engine.onJumpSwipe()
-        advance(engine, 0.14f)
+        advance(engine, 0.25f)
         val afterUp = engine.getSnapshot().player.y
         assertTrue("Swipe UP in Starfall Bullet Hell must lift Hero upward (before=$y0, after=$afterUp)", afterUp > y0 + 25f)
 
         val x0 = engine.getSnapshot().player.x
         engine.onDodgeSwipe(1f)
-        advance(engine, 0.14f)
+        advance(engine, 0.25f)
         val afterRight = engine.getSnapshot().player.x
         assertTrue("Swipe RIGHT in Starfall Bullet Hell must dash Hero rightward (before=$x0, after=$afterRight)", afterRight > x0 + 25f)
 
-        // 2. Verify ultra-far zoom-out (0.30x) and dense star rain spawning
-        advance(engine, 2.5f)
+        // 2. Verify ultra-far zoom-out (0.18x) and massive dense slow small star rain spawning
+        advance(engine, 3.0f)
         val midSnap = engine.getSnapshot()
+        assertEquals("Slow motion must smoothly recover to 1.0x after Phase 4 intro", 1.0f, midSnap.timeScale, 0.02f)
         assertTrue(
-            "Phase 4 Starfall camera must zoom ultra-far out (<= 0.36, got ${midSnap.camera.zoom})",
+            "Phase 4 Starfall camera must zoom ultra-far out (<= 0.24, got ${midSnap.camera.zoom})",
             midSnap.camera.zoom <= CombatEngine.COSMIC_STARFALL_ZOOM + 0.06f
         )
         assertTrue(
-            "Starfall Bullet Hell must spawn dense waves of falling stars (got ${midSnap.cosmic.starfallStars.size})",
-            midSnap.cosmic.starfallStars.size >= 8
+            "Starfall Bullet Hell must spawn ultra-dense waves of smaller stars (got ${midSnap.cosmic.starfallStars.size})",
+            midSnap.cosmic.starfallStars.size >= 40
+        )
+        assertTrue(
+            "Starfall stars must be smaller (radius <= 14f)",
+            midSnap.cosmic.starfallStars.all { it.radius <= 14f }
         )
 
-        // 3. Survive the full 24s bullet hell (keep Hero healed during headless automated soak) -> advances cleanly into Phase 5!
+        // 3. Survive the full 24s bullet hell (keep Hero healed during headless automated soak) -> advances cleanly into Phase 5 in slow-mo!
         val stateField = CombatEngine::class.java.getDeclaredField("state").apply { isAccessible = true }
         var maxStarsObserved = midSnap.cosmic.starfallStars.size
-        for (f in 0 until 1600) {
+        for (f in 0 until 1800) {
             val s = engine.getSnapshot()
             if (s.cosmic.starfallStars.size > maxStarsObserved) maxStarsObserved = s.cosmic.starfallStars.size
             if (s.boss.phase >= 5) break
@@ -1884,9 +1901,10 @@ class CombatEngineTest {
             if (f % 40 == 0) engine.onDodgeSwipe(if ((f / 40) % 2 == 0) -1f else 1f)
             engine.tick(1f / 60f)
         }
-        assertTrue("Countless stars must rain down across escalating bullet hell waves (peak=$maxStarsObserved)", maxStarsObserved >= 14)
+        assertTrue("Countless stars must fill the zoomed-out cosmos (peak=$maxStarsObserved)", maxStarsObserved >= 120)
         val p5Snap = engine.getSnapshot()
         assertEquals("Surviving Phase 4 Starfall Bullet Hell must advance directly to Phase 5", 5, p5Snap.boss.phase)
+        assertTrue("Phase 4->5 transition must enter in slow motion", p5Snap.timeScale < 0.5f)
         assertTrue("Phase 5 must activate Ceiling Dimensional Rift Gauntlet", p5Snap.cosmic.riftActive)
         assertTrue("Starfall must deactivate on Phase 5 start", !p5Snap.cosmic.starfallActive)
     }
@@ -1920,8 +1938,12 @@ class CombatEngineTest {
         )
 
         // 2. Verify overhead ceiling drop-in (ENTER_DROP), closed groundless portal during attack, rapid ceiling pull-up (EXIT_PULL), shortened ultimates & 10.0s STAGGER!
-        val engine = CombatEngine()
+        val soundEvents = mutableListOf<com.example.game.model.CombatSoundEvent>()
+        val engine = CombatEngine(onSoundEvent = { soundEvents.add(it) })
         enterPhase5(engine)
+        assertTrue("Phase 5 entry must begin in slow motion", engine.getSnapshot().timeScale < 0.5f)
+        // Finish the Phase 5 slow-mo intro cleanly
+        advance(engine, 1.65f)
         val q = engine.getSnapshot().cosmic.riftQueue
         var sawEnterDropFromCeiling = false
         var sawClosedPortalDuringAttack = false
@@ -1930,8 +1952,12 @@ class CombatEngineTest {
 
         for (idx in q.indices) {
             // Advance past IDLE transition into ENTER_DROP from overhead ceiling portal
-            advance(engine, CombatEngine.COSMIC_RIFT_TRANSITION_SEC + 0.05f)
-            val dropSnap = engine.getSnapshot()
+            var dropSnap = engine.getSnapshot()
+            for (step in 0 until 60) {
+                if (dropSnap.cosmic.riftStage == com.example.game.model.CosmicRiftStage.ENTER_DROP) break
+                engine.tick(1f / 60f)
+                dropSnap = engine.getSnapshot()
+            }
             if (dropSnap.cosmic.riftStage == com.example.game.model.CosmicRiftStage.ENTER_DROP) {
                 assertEquals(
                     "Dimensional portal must ALWAYS open high in the ceiling, never on the ground",
@@ -1975,6 +2001,16 @@ class CombatEngineTest {
             // Finish EXIT_PULL -> advances cleanly to next wave (or 10s finale stagger after last wave)
             advance(engine, CombatEngine.COSMIC_RIFT_EXIT_PULL_SEC * 0.65f)
         }
+        assertTrue(
+            "Cosmic Entity must NEVER play Angel audio cues",
+            soundEvents.none {
+                it == com.example.game.model.CombatSoundEvent.AngelSwordCue ||
+                    it == com.example.game.model.CombatSoundEvent.AngelFlightCue ||
+                    it == com.example.game.model.CombatSoundEvent.AngelVanish ||
+                    it == com.example.game.model.CombatSoundEvent.AngelUpdraft
+            }
+        )
+        assertEquals("Mind Reader replay sword damage must be +12% increased (10)", 10, CombatEngine.MIND_REPLAY_SWORD_DAMAGE)
         assertTrue("Phase 5 must drop summoned bosses rapidly from overhead ceiling portal", sawEnterDropFromCeiling)
         assertTrue("Phase 5 portal must stay closed during active attack (never lingering on ground)", sawClosedPortalDuringAttack)
         assertTrue("Phase 5 must yank summoned bosses rapidly back up into overhead ceiling portal", sawExitPullUpToCeiling)

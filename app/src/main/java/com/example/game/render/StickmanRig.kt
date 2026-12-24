@@ -1295,10 +1295,48 @@ object StickmanRig {
                 )
                 val landed = crouch.copy(hipHeight = 52f, torsoLeanDeg = 40f)
                 when (cosmic.giantStompStage) {
-                    SkyLeapStage.CROUCH -> lerpPose(idle, crouch, easeOutCubic((boss.actionTimer / 0.16f).coerceIn(0f, 1f)))
+                    SkyLeapStage.CROUCH -> lerpPose(idle, crouch, easeOutCubic((boss.actionTimer / 0.11f).coerceIn(0f, 1f)))
                     SkyLeapStage.ASCEND, SkyLeapStage.APEX -> airborne
                     SkyLeapStage.SLAM -> slam
-                    SkyLeapStage.LANDED -> lerpPose(landed, idle, easeInOutCubic((boss.actionTimer / 0.24f).coerceIn(0f, 1f)))
+                    SkyLeapStage.LANDED -> lerpPose(landed, idle, easeInOutCubic((boss.actionTimer / 0.14f).coerceIn(0f, 1f)))
+                }
+            }
+
+            BossAction.COSMIC_GIANT_HAND_SLAM -> {
+                // Colossal Astralis stops, raises giant armored fist high overhead, then SMASHES the ground for shockwaves!
+                val raisePose = idle.copy(
+                    hipHeight = 96f,
+                    torsoLeanDeg = -18f,
+                    headTiltDeg = 10f,
+                    frontShoulderDeg = 118f,
+                    frontElbowDeg = 146f,
+                    backShoulderDeg = -135f,
+                    backElbowDeg = -108f,
+                    frontHipDeg = -64f,
+                    frontKneeDeg = -102f,
+                    backHipDeg = -124f,
+                    backKneeDeg = -138f
+                )
+                val impactPose = idle.copy(
+                    hipHeight = 54f,
+                    torsoLeanDeg = 46f,
+                    headTiltDeg = -14f,
+                    frontShoulderDeg = -66f,
+                    frontElbowDeg = -78f,
+                    backShoulderDeg = 148f,
+                    backElbowDeg = 162f,
+                    frontHipDeg = -26f,
+                    frontKneeDeg = -122f,
+                    backHipDeg = -142f,
+                    backKneeDeg = -156f
+                )
+                when (cosmic.giantHandSlamStage) {
+                    0 -> lerpPose(idle, raisePose, easeOutCubic((boss.actionTimer / 0.42f).coerceIn(0f, 1f)))
+                    1 -> {
+                        val slamT = (boss.actionTimer / 0.13f).coerceIn(0f, 1f)
+                        lerpPose(raisePose, impactPose, slamT * slamT * slamT)
+                    }
+                    else -> lerpPose(impactPose, idle, easeInOutCubic((boss.actionTimer / 0.30f).coerceIn(0f, 1f)))
                 }
             }
 

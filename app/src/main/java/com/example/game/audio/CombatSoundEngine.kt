@@ -79,7 +79,10 @@ class CombatSoundEngine(context: Context? = null) {
                         R.raw.sfx_angel_sword_cue,
                         R.raw.sfx_angel_flight_cue,
                         R.raw.sfx_angel_vanish,
-                        R.raw.sfx_angel_updraft
+                        R.raw.sfx_angel_updraft,
+                        R.raw.sfx_cosmic_sword_swing,
+                        R.raw.sfx_cosmic_grow,
+                        R.raw.sfx_cosmic_rift
                     )
 
                     for (resId in rawResources) {
@@ -164,15 +167,15 @@ class CombatSoundEngine(context: Context? = null) {
             CombatSoundEvent.AngelUpdraft ->
                 SoundSpec(R.raw.sfx_angel_updraft, 1.00f, 1.00f, 5)
             CombatSoundEvent.CosmicSwordSwing ->
-                SoundSpec(R.raw.sfx_angel_sword_cue, 0.96f, jitter(0.76f, 0.04f), 4)
+                SoundSpec(R.raw.sfx_cosmic_sword_swing, 0.96f, jitter(1.00f, 0.04f), 4)
             CombatSoundEvent.CosmicGiantGrow ->
-                SoundSpec(R.raw.sfx_angel_updraft, 1.00f, 0.62f, 5)
+                SoundSpec(R.raw.sfx_cosmic_grow, 1.00f, 1.00f, 5)
             CombatSoundEvent.CosmicGiantStomp ->
                 SoundSpec(R.raw.sfx_shockwave_slam, 1.00f, jitter(0.68f, 0.04f), 5)
             CombatSoundEvent.CosmicMazeZap ->
                 SoundSpec(R.raw.sfx_beam_fire, 0.98f, 1.38f, 5)
             CombatSoundEvent.CosmicRiftOpen ->
-                SoundSpec(R.raw.sfx_angel_vanish, 1.00f, jitter(0.80f, 0.04f), 5)
+                SoundSpec(R.raw.sfx_cosmic_rift, 1.00f, jitter(1.00f, 0.04f), 5)
         }
 
         val sid = soundIds[resId] ?: return
