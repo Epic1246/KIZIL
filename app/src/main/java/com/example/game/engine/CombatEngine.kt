@@ -1944,6 +1944,17 @@ class CombatEngine(
             if (nextPendingBlock > 0.085f && b.action == BossAction.MIND_BOSS_BLOCK && b.actionTimer > 0.05f) {
                 nextBoss = b.copy(action = BossAction.MIND_READ_STANCE, actionTimer = 0f)
             }
+        } else if (move == MindMoveKind.CROUCH && (b.y > 0f || b.action == BossAction.MIND_MIRROR_JUMP)) {
+            // Simultaneous fast-fall: when Hero fast-falls from a jump, Mind Reader dives down at the exact same speed & frame!
+            nextBoss = b.copy(
+                action = BossAction.MIND_MIRROR_CROUCH,
+                actionTimer = 0f,
+                actionDuration = CROUCH_DURATION_SEC,
+                vy = min(b.vy, -720f),
+                vx = 0f
+            )
+            nextPendingMirror = null
+            nextPendingMirrorTimer = -1f
         } else {
             // Mirror player's jump / crouch / forward-back dodge immediately (with subtle ms lag scaling)
             nextPendingMirror = move
@@ -2278,6 +2289,9 @@ class CombatEngine(
                         }
                     }
                     BossAction.MIND_MIRROR_CROUCH -> {
+                        if (b.y > 0f && nextY <= 0f) {
+                            spawnDustBurst(nextX, 3f, 7)
+                        }
                         if (nextTimer >= nextDur) {
                             nextAction = BossAction.MIND_READ_STANCE
                             nextTimer = 0f
@@ -2330,8 +2344,11 @@ class CombatEngine(
                                 MindMoveKind.CROUCH -> {
                                     nextAction = BossAction.MIND_MIRROR_CROUCH
                                     nextTimer = 0f
-                                    nextDur = 0.65f
+                                    nextDur = CROUCH_DURATION_SEC
                                     nextVx = 0f
+                                    if (nextY > 0f) {
+                                        nextVy = min(nextVy, -720f)
+                                    }
                                     spawnDustBurst(nextX, 2f, 4)
                                 }
                                 MindMoveKind.DODGE_LEFT -> {

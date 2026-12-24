@@ -107,22 +107,24 @@ internal object MindReaderRenderer {
             }
         }
 
-        // 3. Sleek pitch-black shadow coat tails anchored cleanly at waist/pelvis (never floating across shoulders)
+        // 3. Subtle pitch-black shadow coat tails trailing strictly BEHIND pelvis (never slicing across sword)
         with(CharacterRenderer) {
             coatTailScratch.clear()
             for (idx in boss.cloak.indices) {
                 val node = boss.cloak[idx]
+                val minBehindX = joints.pelvis.x - boss.facing * (6f + idx * 5f)
+                val clampedX = if (boss.facing >= 0f) minOf(node.x, minBehindX) else maxOf(node.x, minBehindX)
                 coatTailScratch.add(
-                    if (idx == 0) ScarfNode(joints.pelvis.x - boss.facing * 6f, joints.pelvis.y + 4f)
-                    else ScarfNode(node.x, (node.y - 46f).coerceAtLeast(16f))
+                    if (idx == 0) ScarfNode(joints.pelvis.x - boss.facing * 6f, joints.pelvis.y + 2f)
+                    else ScarfNode(clampedX, (node.y - 52f).coerceIn(14f, joints.pelvis.y + 4f))
                 )
             }
             drawFlowingRibbon(
                 nodes = coatTailScratch,
                 tr = tr,
-                baseWidth = tr.len(11f),
-                fillColor = if (hurtFlash) Color(0xFF6B1028) else ShadowInk,
-                highlightColor = if (isMindControl) PsychicMagenta.copy(alpha = 0.65f) else PsychicViolet.copy(alpha = 0.45f)
+                baseWidth = tr.len(7.5f),
+                fillColor = if (hurtFlash) Color(0xFF6B1028) else ShadowInk.copy(alpha = 0.85f),
+                highlightColor = if (isMindControl) PsychicMagenta.copy(alpha = 0.55f) else PsychicViolet.copy(alpha = 0.36f)
             )
         }
 
@@ -350,23 +352,27 @@ internal object MindReaderRenderer {
         val pSwordHilt = tr.toScreen(joints.swordHilt)
         val pSwordTip = tr.toScreen(joints.swordTip)
 
-        val pShoulder = Offset(
-            pNeck.x + (pPelvis.x - pNeck.x) * 0.16f - facing * tr.len(3f),
-            pNeck.y + (pPelvis.y - pNeck.y) * 0.16f
+        val pBackShoulder = Offset(
+            pNeck.x + (pPelvis.x - pNeck.x) * 0.22f + facing * tr.len(8f * scale),
+            pNeck.y + (pPelvis.y - pNeck.y) * 0.22f
+        )
+        val pFrontShoulder = Offset(
+            pNeck.x + (pPelvis.x - pNeck.x) * 0.24f - facing * tr.len(11f * scale),
+            pNeck.y + (pPelvis.y - pNeck.y) * 0.24f
         )
         val bArmDx = pBHand.x - pBElbow.x
         val bArmDy = pBHand.y - pBElbow.y
         val bArmLen = hypot(bArmDx, bArmDy).coerceAtLeast(1f)
         val pBHandGrip = Offset(
-            pBHand.x + (bArmDx / bArmLen) * tr.len(3.5f * scale),
-            pBHand.y + (bArmDy / bArmLen) * tr.len(3.5f * scale)
+            pBHand.x + (bArmDx / bArmLen) * tr.len(3.0f * scale),
+            pBHand.y + (bArmDy / bArmLen) * tr.len(3.0f * scale)
         )
         val fArmDx = pFHand.x - pFElbow.x
         val fArmDy = pFHand.y - pFElbow.y
         val fArmLen = hypot(fArmDx, fArmDy).coerceAtLeast(1f)
         val pFHandGrip = Offset(
-            pFHand.x + (fArmDx / fArmLen) * tr.len(3.5f * scale),
-            pFHand.y + (fArmDy / fArmLen) * tr.len(3.5f * scale)
+            pFHand.x + (fArmDx / fArmLen) * tr.len(3.0f * scale),
+            pFHand.y + (fArmDy / fArmLen) * tr.len(3.0f * scale)
         )
 
         with(AnimeBoneDrawer) {
@@ -377,14 +383,18 @@ internal object MindReaderRenderer {
             spriteBank.mindShin?.let {
                 drawBoneSprite(it, pBKnee, pBFoot, facing, thicknessScale = 1.00f, overlapRatio = 0.15f, hurtFlash = hurtFlash, colorFilterOverride = backLimbDepthFilter)
             }
-            // 2. Back Arm (balanced sleeve & proportional forearm/fist)
+            // 2. Back Arm (emerging naturally from far sleeve)
             spriteBank.mindUpperArm?.let {
-                drawBoneSprite(it, pShoulder, pBElbow, facing, thicknessScale = 0.80f, overlapRatio = 0.14f, hurtFlash = hurtFlash, colorFilterOverride = backLimbDepthFilter)
+                drawBoneSprite(it, pBackShoulder, pBElbow, facing, thicknessScale = 0.72f, overlapRatio = 0.14f, hurtFlash = hurtFlash, colorFilterOverride = backLimbDepthFilter)
             }
             spriteBank.mindForearm?.let {
-                drawBoneSprite(it, pBElbow, pBHandGrip, facing, thicknessScale = 1.08f, overlapRatio = 0.18f, hurtFlash = hurtFlash, colorFilterOverride = backLimbDepthFilter)
+                drawBoneSprite(it, pBElbow, pBHandGrip, facing, thicknessScale = 0.94f, overlapRatio = 0.16f, hurtFlash = hurtFlash, colorFilterOverride = backLimbDepthFilter)
             }
-            // 3. High-Collared Black Occult Coat Torso
+            // 2b. Front Upper Arm tucked cleanly INSIDE torso's painted tattered short sleeve (zero double-sleeve clutter!)
+            spriteBank.mindUpperArm?.let {
+                drawBoneSprite(it, pFrontShoulder, pFElbow, facing, thicknessScale = 0.72f, overlapRatio = 0.14f, hurtFlash = hurtFlash)
+            }
+            // 3. High-Collared Black Occult Coat Torso (painted tattered sleeves overlap shoulders seamlessly)
             spriteBank.mindTorso?.let {
                 drawBoneSprite(it, pNeck, pPelvis, facing, thicknessScale = 1.06f, overlapRatio = 0.18f, hurtFlash = hurtFlash)
             }
@@ -407,11 +417,7 @@ internal object MindReaderRenderer {
                     offsetYLocalPx = -tr.len(4f * scale)
                 )
             }
-            // 6. Front Arm Upper Sleeve
-            spriteBank.mindUpperArm?.let {
-                drawBoneSprite(it, pShoulder, pFElbow, facing, thicknessScale = 0.82f, overlapRatio = 0.14f, hurtFlash = hurtFlash)
-            }
-            // 7. Obsidian Psychic-Edged Katana
+            // 6. Obsidian Psychic-Edged Katana
             spriteBank.mindBlade?.let {
                 drawBoneSprite(
                     bitmap = it,
@@ -425,9 +431,9 @@ internal object MindReaderRenderer {
                     hurtFlash = hurtFlash
                 )
             }
-            // 8. Front Forearm gripping blade (proportional wrist & fist)
+            // 7. Front Bandaged Forearm emerging smoothly from tattered sleeve onto blade grip
             spriteBank.mindForearm?.let {
-                drawBoneSprite(it, pFElbow, pFHandGrip, facing, thicknessScale = 1.12f, overlapRatio = 0.18f, hurtFlash = hurtFlash)
+                drawBoneSprite(it, pFElbow, pFHandGrip, facing, thicknessScale = 0.98f, overlapRatio = 0.16f, hurtFlash = hurtFlash)
             }
         }
     }

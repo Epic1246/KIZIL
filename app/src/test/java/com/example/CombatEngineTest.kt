@@ -739,13 +739,12 @@ class CombatEngineTest {
                         it.phase == FlyingKickPhase.DIVING &&
                         abs(it.targetX - snap.player.x) < 42f
                 }
-                val noNearbySideRunner = snap.flyingKickClones.none {
+                val noActiveSideRunner = snap.flyingKickClones.none {
                     it.kickType == FlyingKickType.SIDE_LOW_SWEEP &&
-                        it.phase == FlyingKickPhase.DIVING &&
-                        abs(it.x - snap.player.x) < 220f
+                        (it.phase == FlyingKickPhase.TELEGRAPH || it.phase == FlyingKickPhase.DIVING)
                 }
                 if (overheadTarget != null &&
-                    noNearbySideRunner &&
+                    noActiveSideRunner &&
                     !verifiedOverheadDamageOnly &&
                     snap.player.action == PlayerAction.IDLE &&
                     snap.player.iFramesTimer <= 0f
@@ -756,9 +755,17 @@ class CombatEngineTest {
                         engine2.tick(1f / 60f)
                         val after = engine2.getSnapshot()
                         if (after.player.hp < hpBefore) {
-                            assertEquals("Boss 2 Phase 3 overhead dive must deal exact 5 damage", 5, hpBefore - after.player.hp)
-                            assertTrue("Boss 2 Phase 3 overhead dive must NOT inflict KNOCKDOWN_STUN", after.player.action != PlayerAction.KNOCKDOWN_STUN)
-                            verifiedOverheadDamageOnly = true
+                            // Confirm no newly spawned ground runner arrived simultaneously
+                            val hitBySide = after.flyingKickClones.any {
+                                it.kickType == FlyingKickType.SIDE_LOW_SWEEP &&
+                                    it.phase == FlyingKickPhase.DIVING &&
+                                    abs(it.x - after.player.x) < 120f
+                            }
+                            if (!hitBySide) {
+                                assertEquals("Boss 2 Phase 3 overhead dive must deal exact 5 damage", 5, hpBefore - after.player.hp)
+                                assertTrue("Boss 2 Phase 3 overhead dive must NOT inflict KNOCKDOWN_STUN", after.player.action != PlayerAction.KNOCKDOWN_STUN)
+                                verifiedOverheadDamageOnly = true
+                            }
                             break
                         }
                     }
@@ -969,11 +976,19 @@ class CombatEngineTest {
         assertEquals(hpIdleBefore, engine.getSnapshot().player.hp)
         assertTrue("Mind Reader must not attack unprovoked", engine.getSnapshot().pendingImpacts.isEmpty())
 
-        // 3. Mirrors Jump, Crouch, Dodge Right, and blocks an isolated Attack!
+        // 3. Mirrors Jump, Simultaneous Airborne Fast-Fall, Crouch, Dodge Right, and blocks an isolated Attack!
         engine.onJumpSwipe()
-        advance(engine, 0.08f)
+        advance(engine, 0.14f)
         assertEquals(BossAction.MIND_MIRROR_JUMP, engine.getSnapshot().boss.action)
-        advance(engine, 0.85f)
+        assertTrue("Mind Reader must be airborne after mirroring jump", engine.getSnapshot().boss.y > 10f)
+        // Swipe down midair -> BOTH Hero & Mind Reader fast-fall simultaneously at vy <= -720f!
+        engine.onCrouchSwipe()
+        val afterFastFall = engine.getSnapshot()
+        assertEquals(BossAction.MIND_MIRROR_CROUCH, afterFastFall.boss.action)
+        assertTrue("Mind Reader must mirror airborne fast-fall immediately (vy <= -720f)", afterFastFall.boss.vy <= -720f)
+        advance(engine, 0.25f)
+        assertEquals("Mind Reader must touch down rapidly alongside Hero", 0f, engine.getSnapshot().boss.y, 0.5f)
+        advance(engine, 0.65f)
 
         engine.onCrouchSwipe()
         advance(engine, 0.08f)

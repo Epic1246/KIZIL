@@ -260,30 +260,34 @@ internal object CharacterRenderer {
                 spriteBank.heroShin?.let {
                     drawBoneSprite(it, pBKnee, pBFoot, facing, thicknessScale = 1.04f, overlapRatio = 0.16f, hurtFlash = isHurt, colorFilterOverride = backLimbDepthFilter)
                 }
-                val pShoulder = Offset(
-                    pNeck.x + (pPelvis.x - pNeck.x) * 0.16f - facing * tr.len(4f),
-                    pNeck.y + (pPelvis.y - pNeck.y) * 0.16f
+                val pBackShoulder = Offset(
+                    pNeck.x + (pPelvis.x - pNeck.x) * 0.20f + facing * tr.len(7f),
+                    pNeck.y + (pPelvis.y - pNeck.y) * 0.20f
+                )
+                val pFrontShoulder = Offset(
+                    pNeck.x + (pPelvis.x - pNeck.x) * 0.22f - facing * tr.len(12f),
+                    pNeck.y + (pPelvis.y - pNeck.y) * 0.22f
                 )
                 val bArmDx = pBHand.x - pBElbow.x
                 val bArmDy = pBHand.y - pBElbow.y
                 val bArmLen = hypot(bArmDx, bArmDy).coerceAtLeast(1f)
                 val pBHandGrip = Offset(
-                    pBHand.x + (bArmDx / bArmLen) * tr.len(3.5f),
-                    pBHand.y + (bArmDy / bArmLen) * tr.len(3.5f)
+                    pBHand.x + (bArmDx / bArmLen) * tr.len(3.0f),
+                    pBHand.y + (bArmDy / bArmLen) * tr.len(3.0f)
                 )
                 val fArmDx = pFHand.x - pFElbow.x
                 val fArmDy = pFHand.y - pFElbow.y
                 val fArmLen = hypot(fArmDx, fArmDy).coerceAtLeast(1f)
                 val pFHandGrip = Offset(
-                    pFHand.x + (fArmDx / fArmLen) * tr.len(3.5f),
-                    pFHand.y + (fArmDy / fArmLen) * tr.len(3.5f)
+                    pFHand.x + (fArmDx / fArmLen) * tr.len(3.0f),
+                    pFHand.y + (fArmDy / fArmLen) * tr.len(3.0f)
                 )
-                // 2. Back Arm (anchored at anatomical shoulder socket, proportional forearm & fist)
+                // 2. Back Arm (emerging naturally from far shoulder socket)
                 spriteBank.heroUpperArm?.let {
-                    drawBoneSprite(it, pShoulder, pBElbow, facing, thicknessScale = 0.82f, overlapRatio = 0.14f, hurtFlash = isHurt, colorFilterOverride = backLimbDepthFilter)
+                    drawBoneSprite(it, pBackShoulder, pBElbow, facing, thicknessScale = 0.94f, overlapRatio = 0.18f, hurtFlash = isHurt, colorFilterOverride = backLimbDepthFilter)
                 }
                 spriteBank.heroForearm?.let {
-                    drawBoneSprite(it, pBElbow, pBHandGrip, facing, thicknessScale = 1.08f, overlapRatio = 0.18f, hurtFlash = isHurt, colorFilterOverride = backLimbDepthFilter)
+                    drawBoneSprite(it, pBElbow, pBHandGrip, facing, thicknessScale = 0.92f, overlapRatio = 0.16f, hurtFlash = isHurt, colorFilterOverride = backLimbDepthFilter)
                 }
                 // 3. Torso (kimono + haori + crimson obi)
                 spriteBank.heroTorso?.let {
@@ -308,9 +312,9 @@ internal object CharacterRenderer {
                         offsetYLocalPx = -tr.len(4f)
                     )
                 }
-                // 6. Front Sword Arm (anchored cleanly at anatomical shoulder socket)
+                // 6. Front Sword Arm (full kimono sleeve covering shoulder socket cleanly -> tapered forearm & fist)
                 spriteBank.heroUpperArm?.let {
-                    drawBoneSprite(it, pShoulder, pFElbow, facing, thicknessScale = 0.84f, overlapRatio = 0.14f, hurtFlash = isHurt)
+                    drawBoneSprite(it, pFrontShoulder, pFElbow, facing, thicknessScale = 1.04f, overlapRatio = 0.20f, hurtFlash = isHurt)
                 }
                 // 7. Tempered Steel Katana (tsuba cleanly ahead of front fist, both hands on wrapped hilt)
                 spriteBank.heroKatana?.let {
@@ -327,7 +331,7 @@ internal object CharacterRenderer {
                     )
                 }
                 spriteBank.heroForearm?.let {
-                    drawBoneSprite(it, pFElbow, pFHandGrip, facing, thicknessScale = 1.12f, overlapRatio = 0.18f, hurtFlash = isHurt)
+                    drawBoneSprite(it, pFElbow, pFHandGrip, facing, thicknessScale = 0.96f, overlapRatio = 0.16f, hurtFlash = isHurt)
                 }
             }
         } else {
