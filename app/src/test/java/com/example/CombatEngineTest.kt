@@ -10,7 +10,9 @@ import com.example.game.model.FlyingKickPhase
 import com.example.game.model.FlyingKickType
 import com.example.game.model.HitSubPhase
 import com.example.game.model.PlayerAction
+import com.example.game.model.ScreenMode
 import com.example.game.model.SwordSwingStyle
+import com.example.game.render.KunoichiRenderer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -29,8 +31,8 @@ class CombatEngineTest {
     }
 
     @Test
-    fun `early and late parry within 300ms succeed and full 2-hit combo triggers slow-mo counter`() {
-        assertEquals(0.150f, CombatEngine.PARRY_LATE_GRACE_SEC, 0.001f)
+    fun `early and late parry within -150 +120ms succeed and full 2-hit combo triggers slow-mo counter`() {
+        assertEquals(0.120f, CombatEngine.PARRY_LATE_GRACE_SEC, 0.001f)
         assertTrue(CombatEngine.PARRY_EARLY_WINDOW_SEC >= 0.150f)
 
         val engine = CombatEngine()
@@ -46,16 +48,16 @@ class CombatEngineTest {
         assertEquals(BossAction.SWORD_COMBO, engine.getSnapshot().boss.action)
         val initialBossHp = engine.getSnapshot().boss.hp
 
-        // Wait until hit 1 reaches impact grace buffer (-150ms late tolerance)
+        // Wait until hit 1 reaches impact grace buffer (+120ms late tolerance)
         guard = 0
         while (engine.getSnapshot().pendingImpact == null && guard < 180) {
             engine.tick(1f / 60f)
             guard++
         }
-        assertTrue("Hit 1 should enter -150ms grace buffer", engine.getSnapshot().pendingImpact != null)
+        assertTrue("Hit 1 should enter +120ms late grace buffer", engine.getSnapshot().pendingImpact != null)
 
-        // Press parry 130ms LATE (-130ms, well within -150ms tolerance!)
-        advance(engine, 0.130f)
+        // Press parry 105ms LATE (+105ms, well within +120ms tolerance!)
+        advance(engine, 0.105f)
         engine.onParryInput()
         assertEquals(100, engine.getSnapshot().player.hp)
         assertEquals(1, engine.getSnapshot().stats.perfectParries)
@@ -400,6 +402,12 @@ class CombatEngineTest {
             SwordSwingStyle.HEAVY_FINISHER
         )
 
+        // Verify Yukina's ninjato length is cleanly proportioned to her 0.88x body (much smaller than Hero's 114f katana!)
+        assertTrue(
+            "Yukina's ninjato sword length must be proportional to her 0.88x body (<= 80f, was ${KunoichiRenderer.YUKINA_SWORD_LEN})",
+            KunoichiRenderer.YUKINA_SWORD_LEN in 60f..80f
+        )
+
         // Verify ALL Yukina normal sword hits deal exactly 10 damage
         assertTrue(
             "All Boss 2 Yukina normal sword attacks must deal exactly 10 damage",
@@ -428,11 +436,12 @@ class CombatEngineTest {
             WhiteShadowKunoichiBoss.phase3HpThresholdRatio <= 0.20f
         )
 
-        // Verify 100-slot storm formation has 48 slower overhead leaps + 52 frequent side sprints + 0 crouch attacks!
+        // Verify 100-slot storm formation has 58 overhead dive-kicks + 42 side sprints + 0 crouch attacks!
         assertEquals(100, CombatEngine.CLONE_STORM_SLOTS.size)
         assertEquals(100, CombatEngine.CLONE_STORM_LAUNCH_ORDER.toSet().size)
-        assertEquals(48, CombatEngine.CLONE_STORM_SLOTS.count { it.kickType == FlyingKickType.OVERHEAD_DIVE })
-        assertEquals(52, CombatEngine.CLONE_STORM_SLOTS.count { it.kickType == FlyingKickType.SIDE_LOW_SWEEP })
+        assertEquals(100, CombatEngine.CLONE_STORM_APPEAR_ORDER.toSet().size)
+        assertEquals(58, CombatEngine.CLONE_STORM_SLOTS.count { it.kickType == FlyingKickType.OVERHEAD_DIVE })
+        assertEquals(42, CombatEngine.CLONE_STORM_SLOTS.count { it.kickType == FlyingKickType.SIDE_LOW_SWEEP })
         assertEquals(0, CombatEngine.CLONE_STORM_SLOTS.count { it.kickType == FlyingKickType.SIDE_HIGH_KICK })
 
         val engine = CombatEngine()
@@ -454,7 +463,9 @@ class CombatEngineTest {
         var facedLeftParry = false
         var facedRightParry = false
         var sawCloneStorm100 = false
-        var sawCloseNormalStormCamera = false
+        var sawZoomOutStormCamera = false
+        var sawGradualMultiplication = false
+        var minIntroMaterialized = Int.MAX_VALUE
         var sawPostStorm10sStagger = false
         var maxConcurrentOverhead = 0
         var maxConcurrentSide = 0
@@ -512,8 +523,16 @@ class CombatEngineTest {
 
             if (snap.boss.action == BossAction.CLONE_STORM_100) {
                 sawCloneStorm100 = true
-                if (!snap.cloneStormIntroActive && snap.camera.zoom >= 0.78f) {
-                    sawCloseNormalStormCamera = true
+                if (snap.cloneStormIntroActive) {
+                    if (snap.cloneStormMaterializedCount < minIntroMaterialized) {
+                        minIntroMaterialized = snap.cloneStormMaterializedCount
+                    }
+                    if (snap.cloneStormMaterializedCount in 10..85) {
+                        sawGradualMultiplication = true
+                    }
+                }
+                if (!snap.cloneStormIntroActive && snap.camera.zoom <= 0.65f) {
+                    sawZoomOutStormCamera = true
                 }
                 val activeList = snap.flyingKickClones.filter {
                     it.phase == FlyingKickPhase.TELEGRAPH || it.phase == FlyingKickPhase.DIVING
@@ -607,25 +626,27 @@ class CombatEngineTest {
         assertTrue("Boss 2 Phase 2 must flank player simultaneously from Left & Right with Twin Clone", sawPhase2TwinFlank)
         assertTrue("Hero must auto-face both Left and Right when parrying Boss 2 + Twin Clone", sawAutoFaceBothDirections)
         assertTrue("Boss 2 Phase 3 must trigger 100-Body Storm", sawCloneStorm100)
-        assertTrue("100-Body Storm must keep camera close for normal body size (>= 0.78x)", sawCloseNormalStormCamera)
-        assertTrue("100-Body Storm overhead drops must occasionally drop 2 at once (max=$maxConcurrentOverhead)", maxConcurrentOverhead in 1..2)
+        assertTrue("100-Body Storm must zoom out panoramically (<= 0.65x)", sawZoomOutStormCamera)
+        assertTrue("100-Body Storm must start with few materialized clones (< 10, was $minIntroMaterialized)", minIntroMaterialized < 10)
+        assertTrue("100-Body Storm bodies must multiply gradually 1-by-1 up to 100", sawGradualMultiplication)
+        assertTrue("100-Body Storm overhead drops must drop in waves of 2 or 3 (max=$maxConcurrentOverhead)", maxConcurrentOverhead in 2..3)
         assertEquals("100-Body Storm side sprints must attack strictly ONE body at a time", 1, maxConcurrentSide)
         assertEquals("100-Body Storm side sprints must never overlap with another active attacker", 1, maxActiveWhenSidePresent)
-        assertTrue("100-Body Storm side sprints must have a visible coil wind-up (>= 0.26s)", minSideCoilTelegraph >= 0.26f)
+        assertTrue("100-Body Storm side sprints must stretch/coil visibly at the edge (>= 0.38s, was $minSideCoilTelegraph)", minSideCoilTelegraph >= 0.38f)
         assertEquals(
-            "100-Body Storm must ONLY use overhead leaps & ground side sprints (NO crouch high-kick)",
+            "100-Body Storm must ONLY use overhead dive kicks & ground side sprints (NO crouch high-kick)",
             setOf(FlyingKickType.OVERHEAD_DIVE, FlyingKickType.SIDE_LOW_SWEEP),
             observedKickTypes
         )
         val overheadAvg = kickTotalDurations[FlyingKickType.OVERHEAD_DIVE]!!.average()
         val sideSprintAvg = kickTotalDurations[FlyingKickType.SIDE_LOW_SWEEP]!!.average()
         assertTrue(
-            "100-Body Storm overhead leaps (avg=${overheadAvg}s) must fall slower and smoothly trackable (0.64s..0.82s)",
-            overheadAvg in 0.64..0.82
+            "100-Body Storm overhead dive kicks (avg=${overheadAvg}s) must descend at a trackable accelerating speed (0.72s..0.95s)",
+            overheadAvg in 0.72..0.95
         )
         assertTrue(
-            "100-Body Storm ground sprints (avg=${sideSprintAvg}s) must include crisp coil wind-up + brisk run (0.50s..0.68s)",
-            sideSprintAvg in 0.50..0.68
+            "100-Body Storm ground sprints (avg=${sideSprintAvg}s) must include clear edge coil + brisk run (0.72s..0.95s)",
+            sideSprintAvg in 0.72..0.95
         )
         assertTrue("Boss 2 must stagger for 10 seconds after all 100 bodies finish", sawPostStorm10sStagger)
         assertTrue("Phase 2 must record multiple Real & Clone impacts", phase2ImpactEvents.size >= 4)
@@ -690,10 +711,15 @@ class CombatEngineTest {
 
         // 2. Verify Boss 1 99-strike frenzy deals exact 15 damage per unblocked hit!
         val engine1 = CombatEngine()
+        engine1.selectAttackSpeedPreset(AttackSpeedPreset.VERY_FAST)
         engine1.startBattleForBoss(BossType.CRIMSON_RONIN)
         var verifiedFrenzy15Damage = false
-        for (frame in 0 until 22000) {
+        for (frame in 0 until 24000) {
             val snap = engine1.getSnapshot()
+            if (snap.screenMode == ScreenMode.DEFEAT) {
+                engine1.startBattleForBoss(BossType.CRIMSON_RONIN)
+                continue
+            }
             if (snap.boss.action == BossAction.FRENZY_99 && !snap.boss.frenzyIntroActive) {
                 val frenzyPending = snap.pendingImpacts.firstOrNull { it.isFrenzyHit }
                 if (frenzyPending != null) {
@@ -704,7 +730,8 @@ class CombatEngineTest {
             } else {
                 when {
                     snap.pendingImpacts.isNotEmpty() -> engine1.onParryInput()
-                    snap.boss.action == BossAction.UNBLOCKABLE_THRUST && snap.boss.dangerWarningAlpha > 0.2f -> engine1.onDodgeSwipe(-1f)
+                    snap.boss.action == BossAction.UNBLOCKABLE_THRUST && snap.boss.dangerWarningAlpha > 0.2f ->
+                        engine1.onDodgeSwipe(if (snap.player.x < -220f) 1f else -1f)
                     snap.shockwaves.isNotEmpty() && snap.player.y == 0f -> engine1.onJumpSwipe()
                     (snap.beam.charging || snap.beam.active) && snap.player.action != PlayerAction.CROUCH -> engine1.onCrouchSwipe()
                     snap.player.action == PlayerAction.IDLE && (snap.boss.action == BossAction.STAGGERED || snap.boss.action == BossAction.IDLE || snap.boss.action == BossAction.APPROACH) ->

@@ -3,6 +3,6 @@
     <item
         android:width="108dp"
         android:height="108dp"
-        android:drawable="@drawable/ic_kizil_kilic_fg_1798035505813"
+        android:drawable="@drawable/ic_kizil_kilic_minimal_fg"
         android:gravity="center" />
 </layer-list>

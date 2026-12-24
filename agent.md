@@ -33,15 +33,15 @@
 
 Kullanıcı açıkça istemedikçe aşağıdaki güncel dengeyi bozmayın:
 
-- **Blok & Sersemleme:** `-150ms / +150ms` (`300ms` toplam), her blokta `+5 HP`. Tam kombo bloğu → hasarsız `SLOWMO_COUNTER` + **`1.25s`** Boss sersemlemesi (`BOSS_FULL_PARRY_STAGGER_SEC = 1.25f`). 99-Vuruş / 100-Beden ultimate sonu → **`10.0s`** sersemleme.
+- **Blok & Sersemleme:** `-150ms / +120ms` (`270ms` toplam — `150ms` erken + `120ms` geç tampon), her blokta `+5 HP`. Tam kombo bloğu → hasarsız `SLOWMO_COUNTER` + **`1.25s`** Boss sersemlemesi (`BOSS_FULL_PARRY_STAGGER_SEC = 1.25f`). 99-Vuruş / 100-Beden ultimate sonu → **`10.0s`** sersemleme.
 - **Kahraman & Ağır Darbe Stunu:** `2.50x` saldırı hızı (`scale = 1.0f`), blok her zaman saldırıyı iptal eder (saldırı bloku bozamaz). Boss ağır saldırıları (`25` hasar: `UNBLOCKABLE_THRUST`, `SKY_LEAP_SLAM`/şok dalgası, `ARCANE_BEAM`) kahramanı yere düşüp hızlıca kalkan kısa **`PlayerAction.KNOCKDOWN_STUN`** (`0.66s`) durumuna sokar.
 - **Boss 1 — Kızıl Ronin Karan (`scale = 1.18f`, 3 Faz):** `%56` Faz II, **`%18`** Faz III (**99 Vuruş** fırtınası; her bloklanmayan vuruş `15` hasar). Normal kılıç `10`, ağır saldırılar `25` hasar.
-- **Boss 2 — Beyaz Gölge Yukina (`scale = 0.88f` — kahramandan küçük, 3 Faz, sabit `1.25x`):** `%60` Faz II (**İkiz Klon**, `%80` sıralı `8/8` + `%20` nadir asenkron, yalnızca yukarıdan kesik, **yalnızca Yukina Faz 2'ye özel** sol/sağ kaçınmada kahraman hareket yönüne döner), **`%18`** Faz III (**100 Beden**: `48` yavaş yukarıdan düşüş `←/→` + `52` sık sağ/sol dönüşümlü koşu + hafif duman `↑`).
+- **Boss 2 — Beyaz Gölge Yukina (`scale = 0.88f`, `YUKINA_SWORD_LEN = 74f` — kahramandan küçük ve orantılı ninjato, 3 Faz, sabit `1.25x`):** `%60` Faz II (**İkiz Klon**, `%80` sıralı `8/8` + `%20` nadir asenkron, yalnızca yukarıdan kesik, **yalnızca Yukina Faz 2'ye özel** sol/sağ kaçınmada kahraman hareket yönüne döner), **`%18`** Faz III (**100 Beden**: `0.56x` panoramik zoom-out, `1→100` teker teker çoğalma, `58` ivmeli 2'şer/3'er yukarıdan uçan tekme `←/→` + `42` kenarda gerinip tek tek koşan saldırı `↑`, yeni `anime_yukina_dive_kick` & `anime_yukina_side_run` görselleri).
 
 ## Dikkat Edilmesi Gereken Kritik Bugfix'ler (Tekrarlamayın)
 
 - **Başlatma Sırası NPE:** `CombatEngine` içinde `rng`, `state`'ten önce tanımlanmalıdır.
-- **İlk Kare Donması (`SurfaceSyncGroup 1000ms`):** `CombatSoundEngine` 44.1 kHz PCM sentezini arka plan havuzunda (`SoundBank`), `CombatScreen` görsel çözümlemelerini `Dispatchers.IO`'da ve `hideSystemBars()` çağrısını `decorView.post` içinde tutun.
+- **İlk Kare Donması (`SurfaceSyncGroup 1000ms`):** `CombatSoundEngine` (`SoundPool` + `res/raw/sfx_*.m4a`, 165 KB toplam) yüklemesini arka plan iş parçacığında, `CombatScreen` görsel çözümlemelerini `Dispatchers.IO`'da ve `hideSystemBars()` çağrısını `decorView.post` içinde tutun.
 - **Derleme & CI İmza:** Kök `.env.example` silinmemeli (`Secrets Gradle Plugin` zorunlu kılar); CI imzası `.github/ci-debug.keystore.b64` üzerinden gelir (`debug.keystore` repoda bırakılmamalı).
 - **Zemin / Tünel Geçme / Oyuncu Kayması:**
   - Zıplamada zemin altına düşmeyi önlemek için `nextY < 0f` sıfırlama kilidini koruyun.

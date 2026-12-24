@@ -1322,20 +1322,20 @@ object StickmanRig {
                     backKneeDeg = -146f,
                     swordAngleDeg = 148f
                 ),
-                // Trackable upright-athletic downward shinobi leap / plunging pounce with drawn ninjato!
+                // Dynamic full-body flying diving foot-kick (extended front kicking leg thrust straight downward-forward!)
                 StickPose(
                     hipHeight = 84f,
-                    torsoLeanDeg = 26f + flutter * 0.4f,
-                    headTiltDeg = -8f,
-                    frontShoulderDeg = -28f + flutter,
-                    frontElbowDeg = -10f,
-                    backShoulderDeg = -152f,
-                    backElbowDeg = -126f,
-                    frontHipDeg = -46f,
-                    frontKneeDeg = -84f,
-                    backHipDeg = -132f,
-                    backKneeDeg = -152f,
-                    swordAngleDeg = -54f
+                    torsoLeanDeg = -18f + flutter * 0.4f,
+                    headTiltDeg = 18f,
+                    frontShoulderDeg = -132f + flutter,
+                    frontElbowDeg = -96f,
+                    backShoulderDeg = 148f,
+                    backElbowDeg = 166f,
+                    frontHipDeg = -52f,
+                    frontKneeDeg = -54f,
+                    backHipDeg = -12f,
+                    backKneeDeg = -138f,
+                    swordAngleDeg = -152f
                 ),
                 // Crisp 3-point ninja landing crouch on the stone terrace
                 StickPose(

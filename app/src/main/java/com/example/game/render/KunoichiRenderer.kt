@@ -32,7 +32,8 @@ internal object KunoichiRenderer {
 
     /** Sleek feminine combat scale — visibly smaller than the Hero (1.0f), uniform across all Yukina phases! */
     const val YUKINA_SCALE = 0.88f
-    const val YUKINA_SWORD_LEN = 104f
+    /** Compact, sleek kunoichi ninjato length proportional to her 0.88f frame (Hero katana = 114f, Ronin nodachi = 152f). */
+    const val YUKINA_SWORD_LEN = 74f
 
     private val WhiteSilkBright = Color(0xFFFAFBFD)
     private val WhiteSilkMid = Color(0xFFE6EBF3)
@@ -546,24 +547,44 @@ internal object KunoichiRenderer {
     ) {
         val worldTime = snapshot.worldTime
         val spawnedCount = snapshot.cloneStormSpawnedCount
+        val materializedCount = snapshot.cloneStormMaterializedCount
         val slots = com.example.game.engine.CombatEngine.CLONE_STORM_SLOTS
         val ranks = com.example.game.engine.CombatEngine.CLONE_STORM_LAUNCH_RANK
-            val perchedSprite = spriteBank?.yukinaKfKujiin
+        val appearRanks = com.example.game.engine.CombatEngine.CLONE_STORM_APPEAR_RANK
+        val perchedSprite = spriteBank?.yukinaKfKujiin
 
-        // 1. ALL remaining unlaunched clones out of 100 — CLOSE, screen-filling wall of kunoichi bodies!
+        // 1. Remaining unlaunched clones that have materialized 1-by-1 up to 100 around the zoomed-out arena!
         for (slotIdx in slots.indices) {
+            val appearRank = appearRanks[slotIdx]
+            if (appearRank >= materializedCount) continue
             if (ranks[slotIdx] < spawnedCount) continue
             val slot = slots[slotIdx]
             val bob = sin(worldTime * 3.8f + slotIdx * 0.67f) * 3.5f
             val pos = tr.toScreen(slot.x, slot.y + bob)
             val facing = if (slot.x < snapshot.player.x) 1f else -1f
+            // Crisp pop-in scale bounce right as each clone materializes one by one
+            val popAge = materializedCount - appearRank
+            val popScale = if (snapshot.cloneStormIntroActive && popAge <= 4) {
+                0.68f + (popAge / 4f) * 0.38f
+            } else {
+                1.0f
+            }
+            if (snapshot.cloneStormIntroActive && popAge <= 2) {
+                val popR = tr.len(38f + popAge * 14f)
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.55f / popAge),
+                    radius = popR,
+                    center = pos,
+                    style = Stroke(width = max(1.8f, tr.len(2.6f)))
+                )
+            }
             if (perchedSprite != null) {
                 val drawSize = tr.len(
-                    when (slot.kickType) {
-                        FlyingKickType.OVERHEAD_DIVE -> 80f
-                        FlyingKickType.SIDE_HIGH_KICK -> 88f
-                        FlyingKickType.SIDE_LOW_SWEEP -> 86f
-                    }
+                    (when (slot.kickType) {
+                        FlyingKickType.OVERHEAD_DIVE -> 92f
+                        FlyingKickType.SIDE_HIGH_KICK -> 98f
+                        FlyingKickType.SIDE_LOW_SWEEP -> 96f
+                    }) * popScale
                 ).roundToInt().coerceAtLeast(12)
                 val half = drawSize / 2
                 withTransform({
@@ -576,7 +597,7 @@ internal object KunoichiRenderer {
                         image = perchedSprite,
                         dstOffset = IntOffset(-half, -half),
                         dstSize = IntSize(drawSize, drawSize),
-                        alpha = 0.78f,
+                        alpha = 0.84f,
                         colorFilter = AnimeBoneDrawer.backLimbDepthFilter,
                         filterQuality = FilterQuality.Low
                     )
@@ -689,18 +710,28 @@ internal object KunoichiRenderer {
                         )
                     }
 
-                    // Yukina's FULL REAL NORMAL-SIZE BODY poised (with crisp tension quiver during side coil wind-up!)
-                    val coilJitterX = if (!isOverhead) sin(worldTime * 58f + clone.index) * 3.2f * p else 0f
+                    // Yukina's FULL REAL BODY poised (with clear backward stretch/coil crouch at the edge before sprinting!)
+                    val coilPullBackX = if (!isOverhead) -clone.facing * 20f * sin(p * PI.toFloat()) else 0f
+                    val coilJitterX = if (!isOverhead) sin(worldTime * 58f + clone.index) * 3.0f * p else 0f
                     val pose = StickmanRig.computeFlyingKickPose(clone, worldTime)
                     val joints = StickmanRig.buildSkeleton(
-                        rootX = clone.x + coilJitterX,
+                        rootX = clone.x + coilPullBackX + coilJitterX,
                         rootY = clone.y,
                         facing = clone.facing,
                         scale = YUKINA_SCALE,
                         pose = pose,
                         swordLength = YUKINA_SWORD_LEN
                     )
-                    drawFlyingKickCloneFigure(clone, joints, tr, worldTime, alpha = 1.0f, isDiving = false, spriteBank = spriteBank)
+                    drawFlyingKickCloneFigure(
+                        clone = clone.copy(x = clone.x + coilPullBackX + coilJitterX),
+                        joints = joints,
+                        tr = tr,
+                        worldTime = worldTime,
+                        alpha = 1.0f,
+                        isDiving = false,
+                        telegraphProgress = p,
+                        spriteBank = spriteBank
+                    )
 
                     with(CharacterRenderer) {
                         drawGlintStar(
@@ -1073,10 +1104,11 @@ internal object KunoichiRenderer {
     }
 
     /**
-     * Renders an attacking member of Yukina's 100-Body Storm as YUKINA'S FULL REAL BODY:
-     * exact same full-scale white kunoichi kimono, flowing multi-node crimson waist obi sash,
-     * obsidian high-ponytail, white mask, glowing eye, and gleaming silver-white ninjato —
-     * upright-athletic downward leap from above or high-speed shinobi sprint from the sides!
+     * Renders an attacking member of Yukina's 100-Body Storm using her dedicated full-body
+     * anime action sprites:
+     * - OVERHEAD_DIVE: [AnimeSpriteBank.yukinaDiveKick] plunging downward in a flying kick pose
+     * - SIDE_LOW_SWEEP: [AnimeSpriteBank.yukinaSideRun] coiling/stretching at the edge, then sprinting across!
+     * Falls back cleanly to her articulated skeletal body when custom sprites are unavailable.
      */
     private fun DrawScope.drawFlyingKickCloneFigure(
         clone: FlyingKickClone,
@@ -1085,22 +1117,76 @@ internal object KunoichiRenderer {
         worldTime: Float,
         alpha: Float,
         isDiving: Boolean,
+        telegraphProgress: Float = 0f,
         spriteBank: AnimeSpriteBank? = null
     ) {
         val isOverhead = clone.kickType == FlyingKickType.OVERHEAD_DIVE
+        val actionSprite = if (isOverhead) spriteBank?.yukinaDiveKick else spriteBank?.yukinaSideRun
+
+        if (actionSprite != null) {
+            val anchor = tr.toScreen(clone.x, clone.y)
+            val baseSizePx = tr.len(if (isOverhead) 172f else 166f)
+            val strideOsc = sin(worldTime * 28f + clone.index * 1.7f)
+
+            val scaleXLocal: Float
+            val scaleYLocal: Float
+            val tiltDeg: Float
+            val liftPx: Float
+
+            if (isOverhead) {
+                // Full-body flying diving kick: slight anticipation coil in telegraph -> crisp plunging kick!
+                val coil = if (!isDiving) sin(telegraphProgress * PI.toFloat()) else 0f
+                scaleXLocal = 1.0f - coil * 0.08f
+                scaleYLocal = 1.0f - coil * 0.08f
+                // Subtle dynamic tilt aligned with dive direction so heel leads cleanly downward
+                tiltDeg = if (isDiving) 4f else -8f * coil
+                liftPx = if (isDiving) tr.len(68f) else tr.len(74f)
+            } else if (!isDiving && clone.phase == FlyingKickPhase.TELEGRAPH) {
+                // Edge stretch / wind-up coil before bursting into a full-speed sprint!
+                val stretch = sin(telegraphProgress * PI.toFloat())
+                scaleXLocal = 0.90f + 0.14f * (1f - stretch)
+                scaleYLocal = 0.80f + 0.10f * (1f - stretch)
+                tiltDeg = -10f * stretch
+                liftPx = tr.len(62f)
+            } else {
+                // Dynamic 60 FPS shinobi sprint: energetic stride bob + micro forward lean pulse!
+                val bob = kotlin.math.abs(strideOsc) * tr.len(9f)
+                scaleXLocal = 1.03f + strideOsc * 0.035f
+                scaleYLocal = 0.97f - strideOsc * 0.03f
+                tiltDeg = 4f + strideOsc * 3.5f
+                liftPx = tr.len(72f) + bob
+            }
+
+            val drawW = (baseSizePx * scaleXLocal).roundToInt().coerceAtLeast(16)
+            val drawH = (baseSizePx * scaleYLocal).roundToInt().coerceAtLeast(16)
+
+            withTransform({
+                translate(anchor.x, anchor.y - liftPx)
+                scale(scaleX = if (clone.facing < 0f) -1f else 1f, scaleY = 1f, pivot = Offset.Zero)
+                rotate(degrees = tiltDeg, pivot = Offset.Zero)
+            }) {
+                drawImage(
+                    image = actionSprite,
+                    dstOffset = IntOffset(-drawW / 2, -drawH / 2),
+                    dstSize = IntSize(drawW, drawH),
+                    alpha = alpha.coerceIn(0f, 1f),
+                    filterQuality = FilterQuality.Medium
+                )
+            }
+            return
+        }
+
         val wave = sin(worldTime * 22f + clone.index)
 
-        // Multi-node flowing crimson waist obi sash trailing naturally behind Yukina's real leap or sprint!
+        // Multi-node flowing crimson waist obi sash trailing naturally behind Yukina's fallback rig!
         val sashNodes = List(6) { idx ->
             val step = idx.toFloat()
             if (isOverhead && isDiving) {
-                // Streams gracefully UPWARD behind her descending jump!
                 ScarfNode(
                     x = joints.pelvis.x - clone.facing * (6f + step * 8f) + sin(worldTime * 18f + step) * 4f,
                     y = joints.pelvis.y + 4f + step * 16f
                 )
             } else {
-                // Streams horizontally BACKWARD behind her high-speed shinobi ground sprint!
                 ScarfNode(
                     x = joints.pelvis.x - clone.facing * (6f + step * 15f),
                     y = max(14f, joints.pelvis.y + 4f + sin(worldTime * 26f + step * 0.9f + wave) * 6f)
@@ -1117,7 +1203,7 @@ internal object KunoichiRenderer {
             )
         }
 
-        // Exact same full-scale real Yukina anime body + drawn silver-white Ninjato blade!
+        // Procedural/skeletal fallback without weapon blocking the kick/sprint silhouette
         if (spriteBank != null && spriteBank.hasYukinaRig) {
             drawAnimeKunoichiRig(
                 spriteBank = spriteBank,
@@ -1129,7 +1215,7 @@ internal object KunoichiRenderer {
                 alpha = alpha,
                 isClone = false,
                 aggressiveFace = isDiving,
-                drawWeapon = true
+                drawWeapon = false
             )
         } else {
             drawKunoichiBody(
@@ -1143,7 +1229,7 @@ internal object KunoichiRenderer {
                 isClone = false,
                 swordEdgeColor = Color(0xFFFFE5EC),
                 swordAccentGlow = ObiCrimsonBright,
-                drawWeapon = true
+                drawWeapon = false
             )
         }
     }
@@ -1225,7 +1311,7 @@ internal object KunoichiRenderer {
                     offsetYLocalPx = -tr.len(4f * scale)
                 )
             }
-            // 6. Silver-White Ninjato Blade
+            // 6. Compact Sleek Silver-White Ninjato Blade (proportioned cleanly to Yukina's 0.88x frame!)
             if (drawWeapon) {
                 spriteBank.yukinaNinjato?.let {
                     drawBoneSprite(
@@ -1233,10 +1319,10 @@ internal object KunoichiRenderer {
                         a = pSwordHilt,
                         b = pSwordTip,
                         facing = facing,
-                        thicknessScale = 1.15f,
-                        overlapRatio = 0.12f,
+                        thicknessScale = 0.82f,
+                        overlapRatio = 0.08f,
                         horizontalBoneAxis = true,
-                        handlePivotFrac = 0.30f,
+                        handlePivotFrac = 0.28f,
                         alpha = alpha,
                         hurtFlash = hurtFlash,
                         colorFilterOverride = frontFilter
@@ -1485,12 +1571,12 @@ internal object KunoichiRenderer {
             drawLine(color = obiBright, start = eyeStart, end = eyeEnd, strokeWidth = tr.len(2.2f * scale), cap = StrokeCap.Round)
             drawCircle(color = Color.White.copy(alpha = alpha), radius = tr.len(1.1f * scale), center = Offset(eyeEnd.x - facing * tr.len(1.4f), eyeEnd.y))
 
-            // 9. Sleek silver-white Ninjato blade
+            // 9. Compact Sleek Silver-White Ninjato blade
             if (drawWeapon) {
                 drawDetailedKatana(
                     hilt = pSwordHilt,
                     tip = pSwordTip,
-                    thickness = tr.len(5.0f * scale),
+                    thickness = tr.len(3.8f * scale),
                     edgeColor = swordEdgeColor,
                     accentGlow = swordAccentGlow,
                     isNodachi = false

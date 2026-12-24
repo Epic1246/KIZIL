@@ -9,9 +9,10 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
@@ -742,14 +743,18 @@ private fun CloneStorm100Overlay(
 ) {
     val total = snapshot.cloneStormTotal.coerceAtLeast(1)
     val completed = snapshot.cloneStormCompletedCount.coerceIn(0, total)
-    val progress = (completed.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+    val materialized = snapshot.cloneStormMaterializedCount.coerceIn(0, total)
+    val progress = if (snapshot.cloneStormIntroActive) {
+        (materialized.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+    } else {
+        (completed.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+    }
 
     Column(
         modifier = modifier
             .testTag("clone_storm_100_overlay")
-            .background(Color(0xFF14050C).copy(alpha = 0.82f), RoundedCornerShape(12.dp))
-            .border(1.2.dp, Color(0xFFFF3854).copy(alpha = 0.80f), RoundedCornerShape(12.dp))
-            .padding(horizontal = 18.dp, vertical = 7.dp),
+            .background(Color(0xFF14050C).copy(alpha = 0.72f), RoundedCornerShape(10.dp))
+            .padding(horizontal = 18.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
@@ -767,7 +772,7 @@ private fun CloneStorm100Overlay(
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
-                text = if (snapshot.cloneStormIntroActive) "100 KLON!" else "$completed / $total",
+                text = if (snapshot.cloneStormIntroActive) "$materialized / $total" else "$completed / $total",
                 style = MaterialTheme.typography.titleLarge.copy(
                     fontFamily = CinzelFontFamily,
                     fontWeight = FontWeight.Black,
@@ -778,15 +783,14 @@ private fun CloneStorm100Overlay(
             Box(
                 modifier = Modifier
                     .width(136.dp)
-                    .height(7.dp)
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(Color.Black.copy(alpha = 0.78f))
-                    .border(1.dp, Color.White.copy(alpha = 0.45f), RoundedCornerShape(4.dp))
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(Color.Black.copy(alpha = 0.70f))
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxHeight()
-                        .fillMaxWidth(if (snapshot.cloneStormIntroActive) 1f else progress)
+                        .fillMaxWidth(progress)
                         .background(
                             Brush.horizontalGradient(
                                 listOf(Color(0xFFFFFFFF), Color(0xFFFF3854), Color(0xFF9C041B))
@@ -989,93 +993,63 @@ private fun Frenzy99TerrorOverlay(
     }
 }
 
-private val AnimeCutCardShape = CutCornerShape(topStart = 12.dp, bottomEnd = 12.dp, topEnd = 3.dp, bottomStart = 3.dp)
-private val AnimeCutModalShape = CutCornerShape(topStart = 18.dp, bottomEnd = 18.dp, topEnd = 4.dp, bottomStart = 4.dp)
-private val AnimeCutButtonShape = CutCornerShape(topStart = 10.dp, bottomEnd = 10.dp, topEnd = 2.dp, bottomStart = 2.dp)
-
 @Composable
-private fun AnimeTitleAtmosphereCanvas(worldTime: Float, modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier.fillMaxSize()) {
-        val w = size.width
-        val h = size.height
-        // Subtle drifting anime sakura petals across the sunlit title canvas
-        for (i in 0 until 14) {
-            val speed = 0.045f + (i % 4) * 0.014f
-            val pxNorm = (1.12f - ((worldTime * speed + i * 0.137f) % 1.24f))
-            val pyNorm = ((worldTime * (speed * 0.55f) + i * 0.213f) % 1.16f) - 0.08f
-            val sway = sin(worldTime * 2.4f + i * 1.3f) * 16f
-            val cx = pxNorm * w + sway
-            val cy = pyNorm * h
-            val rx = 6.5f + (i % 3) * 2.2f
-            val ry = 3.2f + (i % 2) * 1.4f
-            val petalColor = if (i % 3 == 0) Color(0xFFFF6E87) else Color(0xFFFFD8E2)
-            drawOval(
-                color = petalColor.copy(alpha = 0.52f),
-                topLeft = Offset(cx - rx, cy - ry),
-                size = Size(rx * 2f, ry * 2f)
-            )
-        }
-    }
-}
-
-@Composable
-private fun AnimeBrushDivider(
-    accent: Color = SunsetCrimson,
-    modifier: Modifier = Modifier
-) {
-    Canvas(modifier = modifier.height(10.dp)) {
-        val midY = size.height * 0.5f
-        val slash = Path().apply {
-            moveTo(0f, midY + 1.5f)
-            quadraticTo(size.width * 0.35f, midY - 3.0f, size.width * 0.5f, midY - 2.2f)
-            quadraticTo(size.width * 0.65f, midY - 1.4f, size.width, midY)
-            quadraticTo(size.width * 0.65f, midY + 2.8f, size.width * 0.5f, midY + 2.4f)
-            quadraticTo(size.width * 0.35f, midY + 1.8f, 0f, midY + 1.5f)
-            close()
-        }
-        drawPath(
-            path = slash,
-            brush = Brush.horizontalGradient(
-                listOf(Color.Transparent, accent.copy(alpha = 0.92f), SunsetGold, accent.copy(alpha = 0.92f), Color.Transparent)
-            )
-        )
-        // Center metallic gold diamond ornament
-        val cx = size.width * 0.5f
-        val d = 4.2f
-        val diamond = Path().apply {
-            moveTo(cx, midY - d)
-            lineTo(cx + d, midY)
-            lineTo(cx, midY + d)
-            lineTo(cx - d, midY)
-            close()
-        }
-        drawPath(diamond, color = SunsetPaleGold)
-    }
-}
-
-@Composable
-private fun AnimeKanjiSeal(
-    kanji: String,
-    accent: Color = SunsetCrimson,
+private fun MinimalLuminousHairline(
+    accent: Color = SunsetGold,
     modifier: Modifier = Modifier
 ) {
     Box(
-        contentAlignment = Alignment.Center,
         modifier = modifier
-            .background(accent.copy(alpha = 0.18f), RoundedCornerShape(3.dp))
-            .border(1.4.dp, accent.copy(alpha = 0.92f), RoundedCornerShape(3.dp))
-            .padding(horizontal = 5.dp, vertical = 2.dp)
+            .height(1.dp)
+            .background(
+                Brush.horizontalGradient(
+                    listOf(
+                        Color.Transparent,
+                        accent.copy(alpha = 0.85f),
+                        Color(0xFFFFF6DE),
+                        accent.copy(alpha = 0.85f),
+                        Color.Transparent
+                    )
+                )
+            )
+    )
+}
+
+@Composable
+private fun MinimalMenuTextAction(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    color: Color = Color(0xFFFFF8EA),
+    glowColor: Color = SunsetGold,
+    primary: Boolean = false
+) {
+    val interaction = remember { MutableInteractionSource() }
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .padding(horizontal = 24.dp, vertical = 10.dp)
     ) {
         Text(
-            text = kanji,
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontSize = 11.sp,
-                lineHeight = 13.sp,
-                fontWeight = FontWeight.Black,
-                letterSpacing = 0.sp
+            text = text,
+            style = (if (primary) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium).copy(
+                fontFamily = CinzelFontFamily,
+                fontSize = if (primary) 20.sp else 14.5.sp,
+                fontWeight = if (primary) FontWeight.Bold else FontWeight.SemiBold,
+                letterSpacing = if (primary) 5.sp else 3.2.sp,
+                shadow = Shadow(
+                    color = glowColor.copy(alpha = if (primary) 0.90f else 0.55f),
+                    offset = Offset(0f, 0f),
+                    blurRadius = if (primary) 22f else 12f
+                )
             ),
-            color = Color(0xFFFFD8DF)
+            color = color
         )
+        if (primary) {
+            Spacer(modifier = Modifier.height(6.dp))
+            MinimalLuminousHairline(accent = glowColor, modifier = Modifier.width(156.dp))
+        }
     }
 }
 
@@ -1088,226 +1062,215 @@ private fun TitleScreenOverlay(
     onStartBattle: () -> Unit,
     onToggleSound: () -> Unit
 ) {
+    val isYukina = selectedBoss == BossType.WHITE_KUNOICHI
+    val themeGlow = if (isYukina) Color(0xFFFF4D6B) else SunsetCrimson
+    val pulse = 0.88f + 0.12f * sin(worldTime * 2.2f)
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(
-                Brush.verticalGradient(
-                    listOf(
-                        Color(0xFF0A0612).copy(alpha = 0.38f),
-                        Color.Transparent,
-                        Color(0xFF0C0510).copy(alpha = 0.62f)
+                Brush.radialGradient(
+                    colors = listOf(
+                        themeGlow.copy(alpha = 0.24f * pulse),
+                        Color(0xFF140812).copy(alpha = 0.56f),
+                        Color(0xFF07030A).copy(alpha = 0.78f)
                     )
                 )
             )
     ) {
-        AnimeTitleAtmosphereCanvas(worldTime = worldTime)
+        // Subtle sunlit luminous bloom behind the center typography (no boxes!)
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val center = Offset(size.width * 0.5f, size.height * 0.45f)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color(0xFFFFE5B4).copy(alpha = 0.16f * pulse),
+                        themeGlow.copy(alpha = 0.14f * pulse),
+                        Color.Transparent
+                    ),
+                    center = center,
+                    radius = size.minDimension * 0.62f
+                ),
+                radius = size.minDimension * 0.62f,
+                center = center
+            )
+        }
 
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 24.dp, vertical = 10.dp)
+                .padding(horizontal = 24.dp, vertical = 12.dp)
         ) {
-            // Top-left subtle anime version/theme tag
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .background(Color(0xFF100816).copy(alpha = 0.72f), AnimeCutButtonShape)
-                    .border(1.dp, SunsetGold.copy(alpha = 0.42f), AnimeCutButtonShape)
-                    .padding(horizontal = 10.dp, vertical = 5.dp)
-            ) {
-                Text(
-                    text = "一騎討ち",
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, fontWeight = FontWeight.Black),
-                    color = SunsetCrimson
-                )
-                Text(
-                    text = "BOSS RUSH",
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, letterSpacing = 1.8.sp),
-                    color = SunsetPaleGold.copy(alpha = 0.88f)
-                )
-            }
-
-            // Sound toggle top-right (beveled anime lacquer icon button)
+            // Bare luminous sound icon top-right (zero box)
             IconButton(
                 onClick = onToggleSound,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .testTag("title_sound_button")
-                    .background(Color(0xFF120918).copy(alpha = 0.76f), AnimeCutButtonShape)
-                    .border(1.2.dp, SunsetGold.copy(alpha = 0.55f), AnimeCutButtonShape)
             ) {
                 Icon(
                     imageVector = if (soundEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
                     contentDescription = stringResource(R.string.cd_sound_toggle),
-                    tint = SunsetGold,
-                    modifier = Modifier.size(21.dp)
+                    tint = Color(0xFFFFE7B8).copy(alpha = 0.88f),
+                    modifier = Modifier.size(22.dp)
                 )
             }
 
-            // Center Anime Crest + Boss Selector + Katana CTA
+            // Center Minimalist Luminous Typography + Borderless Boss Selector + Glowing Text CTA
             Column(
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .padding(bottom = 26.dp),
+                    .padding(bottom = 18.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
                     text = stringResource(R.string.game_subtitle),
                     style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 10.5.sp,
-                        letterSpacing = 4.2.sp,
-                        fontWeight = FontWeight.Bold,
-                        shadow = Shadow(Color.Black.copy(alpha = 0.85f), Offset(0f, 2f), 5f)
+                        fontSize = 10.sp,
+                        letterSpacing = 5.sp,
+                        fontWeight = FontWeight.Medium,
+                        shadow = Shadow(Color.Black.copy(alpha = 0.75f), Offset(0f, 1f), 6f)
                     ),
-                    color = SunsetGold
+                    color = SunsetPaleGold.copy(alpha = 0.85f)
                 )
 
-                // Title with crimson katana brush-slash backing & traditional red Hanko Kanji stamp!
-                Box(contentAlignment = Alignment.Center) {
-                    Canvas(modifier = Modifier.width(340.dp).height(46.dp)) {
-                        val slashPath = Path().apply {
-                            moveTo(size.width * 0.04f, size.height * 0.78f)
-                            quadraticTo(size.width * 0.45f, size.height * 0.36f, size.width * 0.96f, size.height * 0.20f)
-                            quadraticTo(size.width * 0.52f, size.height * 0.62f, size.width * 0.04f, size.height * 0.78f)
-                            close()
-                        }
-                        drawPath(
-                            path = slashPath,
-                            brush = Brush.horizontalGradient(
-                                listOf(
-                                    Color.Transparent,
-                                    SunsetCrimson.copy(alpha = 0.78f),
-                                    Color(0xFFFF3854).copy(alpha = 0.85f),
-                                    Color.Transparent
-                                )
-                            )
-                        )
-                    }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.app_name).uppercase(),
-                            style = MaterialTheme.typography.displayMedium.copy(
-                                fontSize = 36.sp,
-                                letterSpacing = 4.5.sp,
-                                fontWeight = FontWeight.Black,
-                                shadow = Shadow(Color(0xFF42040D), Offset(0f, 3f), 14f)
-                            ),
-                            color = Color(0xFFFFF8E6)
-                        )
-                        AnimeKanjiSeal(kanji = "紅剣", accent = Color(0xFFE0203A))
-                    }
-                }
+                Spacer(modifier = Modifier.height(6.dp))
 
-                AnimeBrushDivider(
-                    accent = if (selectedBoss == BossType.WHITE_KUNOICHI) Color(0xFFFF3854) else SunsetCrimson,
-                    modifier = Modifier.width(230.dp)
+                Text(
+                    text = stringResource(R.string.app_name).uppercase(),
+                    style = MaterialTheme.typography.displayLarge.copy(
+                        fontFamily = CinzelFontFamily,
+                        fontSize = 42.sp,
+                        letterSpacing = 8.sp,
+                        fontWeight = FontWeight.Bold,
+                        shadow = Shadow(
+                            color = themeGlow.copy(alpha = 0.85f),
+                            offset = Offset(0f, 0f),
+                            blurRadius = 26f
+                        )
+                    ),
+                    color = Color(0xFFFFFAF0)
                 )
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // Aesthetic Anime Boss I & Boss II Selector Cards
+                MinimalLuminousHairline(
+                    accent = if (isYukina) Color(0xFFFF6E87) else SunsetGold,
+                    modifier = Modifier.width(240.dp)
+                )
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Minimalist borderless Boss Selector — pure aesthetic text on light
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(26.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    BossSelectorChip(
-                        kanji = "鬼",
-                        tag = "BOSS I • 3 FAZ",
-                        name = "KIZIL RONİN KARAN",
+                    BossSelectorTextItem(
+                        subtitle = "BOSS I",
+                        name = "KARAN",
                         selected = selectedBoss == BossType.CRIMSON_RONIN,
-                        accent = SunsetCrimson,
+                        glowColor = SunsetGold,
                         onClick = { onSelectBoss(BossType.CRIMSON_RONIN) },
                         modifier = Modifier.testTag("select_boss_1")
                     )
-                    BossSelectorChip(
-                        kanji = "影",
-                        tag = "BOSS II • 3 FAZ",
-                        name = "BEYAZ GÖLGE YUKİNA",
+                    Box(
+                        modifier = Modifier
+                            .width(1.dp)
+                            .height(24.dp)
+                            .background(Color.White.copy(alpha = 0.24f))
+                    )
+                    BossSelectorTextItem(
+                        subtitle = "BOSS II",
+                        name = "YUKİNA",
                         selected = selectedBoss == BossType.WHITE_KUNOICHI,
-                        accent = Color(0xFFFF3854),
-                        isWhiteTheme = true,
+                        glowColor = Color(0xFFFF5C77),
                         onClick = { onSelectBoss(BossType.WHITE_KUNOICHI) },
                         modifier = Modifier.testTag("select_boss_2")
                     )
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(18.dp))
 
-                // Anime Cut-Corner Lacquer Katana CTA Button
-                Surface(
+                // Luminous borderless Start Battle typography
+                MinimalMenuTextAction(
+                    text = stringResource(R.string.btn_start_battle),
                     onClick = onStartBattle,
-                    shape = AnimeCutButtonShape,
-                    color = Color.Transparent,
-                    border = BorderStroke(1.5.dp, SunsetGold.copy(alpha = 0.88f)),
-                    shadowElevation = 10.dp,
-                    modifier = Modifier
-                        .testTag("start_battle_button")
-                        .height(48.dp)
-                        .widthIn(min = 236.dp)
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .background(
-                                Brush.horizontalGradient(
-                                    listOf(Color(0xFF7A091B), SunsetCrimson, Color(0xFFE02640), Color(0xFF8C0D22))
-                                )
-                            )
-                            .padding(horizontal = 24.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.PlayArrow,
-                                contentDescription = null,
-                                tint = SunsetPaleGold,
-                                modifier = Modifier.size(21.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = stringResource(R.string.btn_start_battle),
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    letterSpacing = 2.6.sp,
-                                    fontWeight = FontWeight.Black,
-                                    shadow = Shadow(Color.Black.copy(alpha = 0.65f), Offset(0f, 1.5f), 4f)
-                                ),
-                                color = Color(0xFFFFF8E6)
-                            )
-                        }
-                    }
-                }
+                    color = Color(0xFFFFFAF0),
+                    glowColor = if (isYukina) Color(0xFFFF4D6B) else SunsetGold,
+                    primary = true,
+                    modifier = Modifier.testTag("start_battle_button")
+                )
             }
 
-            // Sleek Anime Ink Control Legend Scroll along bottom edge
-            Row(
+            // Clean floating minimalist control line along bottom (no box/border!)
+            Text(
+                text = "SOL: BLOK (-150/+120ms)   ·   SAĞ: SALDIRI   ·   ↑ ZIPLA   ·   ↓ EĞİL   ·   ←/→ KAÇIN",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 10.5.sp,
+                    letterSpacing = 1.4.sp,
+                    shadow = Shadow(Color.Black.copy(alpha = 0.90f), Offset(0f, 1f), 6f)
+                ),
+                color = SunsetCreamText.copy(alpha = 0.78f),
+                textAlign = TextAlign.Center,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .background(Color(0xFF0E0713).copy(alpha = 0.82f), AnimeCutButtonShape)
-                    .border(1.dp, SunsetGold.copy(alpha = 0.42f), AnimeCutButtonShape)
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("SOL: BLOK (±150ms)", style = MaterialTheme.typography.labelSmall, color = ParryFlashGold)
-                Text("◆", style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp), color = SunsetGold.copy(alpha = 0.5f))
-                Text("SAĞ: SALDIRI", style = MaterialTheme.typography.labelSmall, color = SunsetEmberOrange)
-                Text("◆", style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp), color = SunsetGold.copy(alpha = 0.5f))
-                Text("↑: ZIPLA", style = MaterialTheme.typography.labelSmall, color = SunsetCreamText)
-                Text("◆", style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp), color = SunsetGold.copy(alpha = 0.5f))
-                Text("↓: EĞİL", style = MaterialTheme.typography.labelSmall, color = ArcaneViolet)
-                Text("◆", style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp), color = SunsetGold.copy(alpha = 0.5f))
-                Text("←/→: KAÇIN", style = MaterialTheme.typography.labelSmall, color = UnblockableRed)
-            }
+                    .padding(bottom = 2.dp)
+            )
         }
+    }
+}
+
+@Composable
+private fun BossSelectorTextItem(
+    subtitle: String,
+    name: String,
+    selected: Boolean,
+    glowColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val interaction = remember { MutableInteractionSource() }
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 4.dp)
+    ) {
+        Text(
+            text = subtitle,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 9.sp,
+                letterSpacing = 2.8.sp,
+                fontWeight = FontWeight.Medium
+            ),
+            color = if (selected) glowColor.copy(alpha = 0.92f) else SunsetCreamText.copy(alpha = 0.38f)
+        )
+        Spacer(modifier = Modifier.height(1.dp))
+        Text(
+            text = name,
+            style = MaterialTheme.typography.titleMedium.copy(
+                fontFamily = CinzelFontFamily,
+                fontSize = 17.sp,
+                letterSpacing = 4.sp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                shadow = if (selected) Shadow(glowColor.copy(alpha = 0.85f), Offset(0f, 0f), 16f) else Shadow.None
+            ),
+            color = if (selected) Color(0xFFFFFAF0) else SunsetCreamText.copy(alpha = 0.45f)
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Box(
+            modifier = Modifier
+                .width(if (selected) 58.dp else 0.dp)
+                .height(1.5.dp)
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(Color.Transparent, glowColor, Color.Transparent)
+                    )
+                )
+        )
     }
 }
 
@@ -1322,175 +1285,66 @@ private fun PauseOverlay(
             .fillMaxSize()
             .background(
                 Brush.radialGradient(
-                    listOf(Color(0xFF1C0918).copy(alpha = 0.72f), Color(0xFF07040B).copy(alpha = 0.88f))
+                    listOf(
+                        Color(0xFF3A121D).copy(alpha = 0.72f),
+                        Color(0xFF0A050D).copy(alpha = 0.86f)
+                    )
                 )
             )
             .windowInsetsPadding(WindowInsets.safeDrawing),
         contentAlignment = Alignment.Center
     ) {
         Column(
-            modifier = Modifier
-                .widthIn(min = 340.dp, max = 460.dp)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color(0xFF1F0F1C).copy(alpha = 0.96f), Color(0xFF100814).copy(alpha = 0.97f))
-                    ),
-                    AnimeCutModalShape
-                )
-                .border(1.5.dp, SunsetGold.copy(alpha = 0.65f), AnimeCutModalShape)
-                .padding(horizontal = 26.dp, vertical = 22.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                AnimeKanjiSeal(kanji = "休", accent = SunsetGold)
-                Text(
-                    text = stringResource(R.string.status_paused),
-                    style = MaterialTheme.typography.headlineSmall.copy(
-                        letterSpacing = 3.5.sp,
-                        fontWeight = FontWeight.Black
-                    ),
-                    color = SunsetPaleGold
-                )
-            }
-
-            AnimeBrushDivider(accent = SunsetCrimson, modifier = Modifier.fillMaxWidth(0.78f))
-
-            Spacer(modifier = Modifier.height(2.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Button(
-                    onClick = onResume,
-                    shape = AnimeCutButtonShape,
-                    modifier = Modifier
-                        .weight(1.25f)
-                        .height(46.dp)
-                        .testTag("resume_button"),
-                    border = BorderStroke(1.2.dp, SunsetGold.copy(alpha = 0.75f)),
-                    colors = ButtonDefaults.buttonColors(containerColor = SunsetCrimson, contentColor = Color(0xFFFFF8E6))
-                ) {
-                    Text(stringResource(R.string.btn_resume), style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Black))
-                }
-                OutlinedButton(
-                    onClick = onRestart,
-                    shape = AnimeCutButtonShape,
-                    border = BorderStroke(1.dp, SunsetGold.copy(alpha = 0.55f)),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(46.dp)
-                        .testTag("pause_restart_button")
-                ) {
-                    Text(stringResource(R.string.btn_restart), style = MaterialTheme.typography.labelLarge, color = SunsetGold)
-                }
-                OutlinedButton(
-                    onClick = onMainMenu,
-                    shape = AnimeCutButtonShape,
-                    border = BorderStroke(1.dp, SunsetMutedText.copy(alpha = 0.38f)),
-                    modifier = Modifier
-                        .weight(0.95f)
-                        .height(46.dp)
-                        .testTag("pause_menu_button")
-                ) {
-                    Text(stringResource(R.string.btn_main_menu), style = MaterialTheme.typography.labelLarge, color = SunsetCreamText.copy(alpha = 0.86f))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun BossSelectorChip(
-    kanji: String,
-    tag: String,
-    name: String,
-    selected: Boolean,
-    accent: Color,
-    isWhiteTheme: Boolean = false,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val bgBrush = when {
-        selected && isWhiteTheme -> Brush.linearGradient(listOf(Color(0xFF331424).copy(alpha = 0.96f), Color(0xFF190C1C).copy(alpha = 0.96f)))
-        selected -> Brush.linearGradient(listOf(Color(0xFF341219).copy(alpha = 0.96f), Color(0xFF160A13).copy(alpha = 0.96f)))
-        else -> Brush.linearGradient(listOf(Color(0xFF150C1A).copy(alpha = 0.78f), Color(0xFF0C0711).copy(alpha = 0.78f)))
-    }
-    val borderColor = when {
-        selected && isWhiteTheme -> Color(0xFFFFEBF0)
-        selected -> SunsetGold
-        else -> SunsetGold.copy(alpha = 0.30f)
-    }
-
-    Surface(
-        onClick = onClick,
-        shape = AnimeCutCardShape,
-        color = Color.Transparent,
-        border = BorderStroke(if (selected) 1.8.dp else 1.dp, borderColor),
-        shadowElevation = if (selected) 8.dp else 2.dp,
-        modifier = modifier.heightIn(min = 54.dp)
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier
-                .background(bgBrush)
-                .padding(start = 10.dp, end = 14.dp, top = 7.dp, bottom = 7.dp)
-        ) {
-            // Vertical glowing anime katana selection bar
-            Box(
-                modifier = Modifier
-                    .width(3.dp)
-                    .height(32.dp)
-                    .background(
-                        if (selected) accent else SunsetGold.copy(alpha = 0.25f),
-                        RoundedCornerShape(2.dp)
-                    )
+            Text(
+                text = stringResource(R.string.status_paused),
+                style = MaterialTheme.typography.headlineMedium.copy(
+                    fontFamily = CinzelFontFamily,
+                    letterSpacing = 7.sp,
+                    fontWeight = FontWeight.Bold,
+                    shadow = Shadow(SunsetGold.copy(alpha = 0.65f), Offset(0f, 0f), 20f)
+                ),
+                color = Color(0xFFFFFAF0)
             )
-            // Character Kanji crest emblem
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(30.dp)
-                    .background(
-                        if (isWhiteTheme) Color(0xFFFFEDF2).copy(alpha = if (selected) 0.20f else 0.10f)
-                        else accent.copy(alpha = if (selected) 0.26f else 0.12f),
-                        RoundedCornerShape(4.dp)
-                    )
-                    .border(
-                        1.dp,
-                        if (isWhiteTheme) Color(0xFFFF6A82).copy(alpha = 0.85f) else SunsetGold.copy(alpha = 0.65f),
-                        RoundedCornerShape(4.dp)
-                    )
+
+            MinimalLuminousHairline(accent = SunsetGold, modifier = Modifier.width(200.dp))
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            MinimalMenuTextAction(
+                text = stringResource(R.string.btn_resume),
+                onClick = onResume,
+                color = Color(0xFFFFFAF0),
+                glowColor = SunsetGold,
+                primary = true,
+                modifier = Modifier.testTag("resume_button")
+            )
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(28.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = kanji,
-                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp, fontWeight = FontWeight.Black),
-                    color = if (isWhiteTheme) Color(0xFFFFF2F6) else SunsetPaleGold
+                MinimalMenuTextAction(
+                    text = stringResource(R.string.btn_restart),
+                    onClick = onRestart,
+                    color = SunsetPaleGold.copy(alpha = 0.90f),
+                    glowColor = SunsetGold,
+                    modifier = Modifier.testTag("pause_restart_button")
                 )
-            }
-            Column(horizontalAlignment = Alignment.Start) {
-                Text(
-                    text = tag,
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 9.5.sp,
-                        letterSpacing = 1.5.sp,
-                        fontWeight = FontWeight.ExtraBold
-                    ),
-                    color = if (isWhiteTheme) Color(0xFFFF6A82) else SunsetEmberOrange
+                Box(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .height(14.dp)
+                        .background(Color.White.copy(alpha = 0.25f))
                 )
-                Text(
-                    text = name,
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        fontSize = 12.5.sp,
-                        fontWeight = if (selected) FontWeight.Black else FontWeight.SemiBold,
-                        letterSpacing = 0.8.sp
-                    ),
-                    color = if (selected) Color.White else SunsetCreamText.copy(alpha = 0.78f)
+                MinimalMenuTextAction(
+                    text = stringResource(R.string.btn_main_menu),
+                    onClick = onMainMenu,
+                    color = SunsetCreamText.copy(alpha = 0.76f),
+                    glowColor = Color.White,
+                    modifier = Modifier.testTag("pause_menu_button")
                 )
             }
         }
@@ -1516,8 +1370,8 @@ private fun DuelResultOverlay(
             .background(
                 Brush.radialGradient(
                     listOf(
-                        (if (isVictory) Color(0xFF281312) else Color(0xFF2B060F)).copy(alpha = 0.78f),
-                        Color(0xFF07040B).copy(alpha = 0.90f)
+                        (if (isVictory) Color(0xFF422214) else Color(0xFF420914)).copy(alpha = 0.76f),
+                        Color(0xFF07030A).copy(alpha = 0.90f)
                     )
                 )
             )
@@ -1526,136 +1380,117 @@ private fun DuelResultOverlay(
     ) {
         Column(
             modifier = Modifier
-                .widthIn(min = 380.dp, max = 540.dp)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color(0xFF21101C).copy(alpha = 0.96f), Color(0xFF100712).copy(alpha = 0.97f))
-                    ),
-                    AnimeCutModalShape
-                )
-                .border(1.6.dp, accent.copy(alpha = 0.80f), AnimeCutModalShape)
-                .padding(horizontal = 24.dp, vertical = 18.dp),
+                .widthIn(max = 560.dp)
+                .padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                AnimeKanjiSeal(kanji = if (isVictory) "勝" else "敗", accent = accent)
-                Text(
-                    text = stringResource(if (isVictory) R.string.status_victory else R.string.status_defeat),
-                    style = MaterialTheme.typography.displayMedium.copy(
-                        letterSpacing = 5.sp,
-                        fontWeight = FontWeight.Black,
-                        shadow = Shadow(accent.copy(alpha = 0.55f), Offset(0f, 0f), 14f)
-                    ),
-                    color = accent
-                )
-            }
+            Text(
+                text = stringResource(if (isVictory) R.string.status_victory else R.string.status_defeat),
+                style = MaterialTheme.typography.displayMedium.copy(
+                    fontFamily = CinzelFontFamily,
+                    fontSize = 40.sp,
+                    letterSpacing = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    shadow = Shadow(accent.copy(alpha = 0.85f), Offset(0f, 0f), 26f)
+                ),
+                color = if (isVictory) Color(0xFFFFF6DE) else Color(0xFFFFDCE2)
+            )
 
-            AnimeBrushDivider(accent = accent, modifier = Modifier.fillMaxWidth(0.72f))
+            Spacer(modifier = Modifier.height(6.dp))
+            MinimalLuminousHairline(accent = accent, modifier = Modifier.width(220.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
-            Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = when {
                     !isVictory -> stringResource(R.string.defeat_subtitle)
                     snapshot.bossType == BossType.WHITE_KUNOICHI -> stringResource(R.string.victory_boss2_subtitle)
                     else -> stringResource(R.string.victory_subtitle)
                 },
-                style = MaterialTheme.typography.bodyMedium,
-                color = SunsetCreamText.copy(alpha = 0.92f),
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    letterSpacing = 0.6.sp,
+                    shadow = Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 1f), 5f)
+                ),
+                color = SunsetCreamText.copy(alpha = 0.86f),
                 textAlign = TextAlign.Center
             )
-            Spacer(modifier = Modifier.height(12.dp))
 
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Minimalist borderless stats row floating directly on luminous background
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(26.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                StatPill(stringResource(R.string.stat_duration), formattedTime, Modifier.weight(1f))
-                StatPill(stringResource(R.string.stat_parries), snapshot.stats.perfectParries.toString(), Modifier.weight(1f))
-                StatPill(stringResource(R.string.stat_counters), snapshot.stats.slowMoCounters.toString(), Modifier.weight(1f))
-                StatPill(stringResource(R.string.stat_max_streak), snapshot.stats.maxParryStreak.toString(), Modifier.weight(1f))
+                MinimalStatItem(stringResource(R.string.stat_duration), formattedTime)
+                MinimalStatItem(stringResource(R.string.stat_parries), snapshot.stats.perfectParries.toString())
+                MinimalStatItem(stringResource(R.string.stat_counters), snapshot.stats.slowMoCounters.toString())
+                MinimalStatItem(stringResource(R.string.stat_max_streak), snapshot.stats.maxParryStreak.toString())
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(18.dp))
 
             if (showNextBoss) {
-                Button(
+                MinimalMenuTextAction(
+                    text = stringResource(R.string.btn_next_boss_yukina),
                     onClick = onNextBoss,
-                    shape = AnimeCutButtonShape,
-                    border = BorderStroke(1.4.dp, Color(0xFFFF3854)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(46.dp)
-                        .testTag("next_boss_button"),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFFF6F8FC),
-                        contentColor = Color(0xFFB50723)
-                    )
-                ) {
-                    Icon(imageVector = Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = stringResource(R.string.btn_next_boss_yukina),
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Black, letterSpacing = 1.4.sp)
-                    )
-                }
-                Spacer(modifier = Modifier.height(9.dp))
+                    color = Color(0xFFFFF4F6),
+                    glowColor = Color(0xFFFF3854),
+                    primary = true,
+                    modifier = Modifier.testTag("next_boss_button")
+                )
+                Spacer(modifier = Modifier.height(6.dp))
             }
 
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(28.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                OutlinedButton(
-                    onClick = onMainMenu,
-                    shape = AnimeCutButtonShape,
-                    border = BorderStroke(1.dp, SunsetGold.copy(alpha = 0.45f)),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(46.dp)
-                        .testTag("result_menu_button")
-                ) {
-                    Text(stringResource(R.string.btn_main_menu), style = MaterialTheme.typography.labelLarge, color = SunsetCreamText)
-                }
-                Button(
+                MinimalMenuTextAction(
+                    text = stringResource(R.string.btn_rematch),
                     onClick = onRematch,
-                    shape = AnimeCutButtonShape,
-                    border = BorderStroke(1.2.dp, SunsetGold.copy(alpha = 0.78f)),
+                    color = Color(0xFFFFFAF0),
+                    glowColor = accent,
+                    primary = !showNextBoss,
+                    modifier = Modifier.testTag("rematch_button")
+                )
+                Box(
                     modifier = Modifier
-                        .weight(1.3f)
-                        .height(46.dp)
-                        .testTag("rematch_button"),
-                    colors = ButtonDefaults.buttonColors(containerColor = SunsetCrimson, contentColor = Color(0xFFFFF8E6))
-                ) {
-                    Icon(imageVector = Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(stringResource(R.string.btn_rematch), style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Black))
-                }
+                        .width(1.dp)
+                        .height(14.dp)
+                        .background(Color.White.copy(alpha = 0.25f))
+                )
+                MinimalMenuTextAction(
+                    text = stringResource(R.string.btn_main_menu),
+                    onClick = onMainMenu,
+                    color = SunsetCreamText.copy(alpha = 0.78f),
+                    glowColor = Color.White,
+                    modifier = Modifier.testTag("result_menu_button")
+                )
             }
         }
     }
 }
 
 @Composable
-private fun StatPill(label: String, value: String, modifier: Modifier = Modifier) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = modifier
-            .background(Color(0xFF0E0713).copy(alpha = 0.75f), RoundedCornerShape(6.dp))
-            .border(1.dp, SunsetGold.copy(alpha = 0.28f), RoundedCornerShape(6.dp))
-            .padding(horizontal = 6.dp, vertical = 6.dp)
-    ) {
+private fun MinimalStatItem(label: String, value: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             text = value,
-            style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, fontWeight = FontWeight.Black),
-            color = SunsetPaleGold
+            style = MaterialTheme.typography.titleLarge.copy(
+                fontFamily = CinzelFontFamily,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+                shadow = Shadow(SunsetGold.copy(alpha = 0.55f), Offset(0f, 0f), 12f)
+            ),
+            color = Color(0xFFFFF6DE)
         )
         Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
-            color = SunsetMutedText,
+            text = label.uppercase(),
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 9.sp,
+                letterSpacing = 1.6.sp
+            ),
+            color = SunsetMutedText.copy(alpha = 0.85f),
             textAlign = TextAlign.Center,
             maxLines = 1
         )

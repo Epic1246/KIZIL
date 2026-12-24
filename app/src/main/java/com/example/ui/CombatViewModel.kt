@@ -1,6 +1,7 @@
 package com.example.ui
 
-import androidx.lifecycle.ViewModel
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
 import com.example.game.audio.CombatSoundEngine
 import com.example.game.engine.CombatEngine
 import com.example.game.model.AttackSpeedPreset
@@ -10,9 +11,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-class CombatViewModel : ViewModel() {
+class CombatViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val soundEngine = CombatSoundEngine()
+    private val soundEngine = CombatSoundEngine(application.applicationContext)
     private val engine = CombatEngine(
         onSoundEvent = { event -> soundEngine.play(event) }
     )

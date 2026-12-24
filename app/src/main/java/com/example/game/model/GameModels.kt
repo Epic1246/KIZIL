@@ -417,6 +417,7 @@ data class CombatSnapshot(
     val flyingKickClones: List<FlyingKickClone> = emptyList(),
     val cloneStormIntroActive: Boolean = false,
     val cloneStormIntroTimer: Float = 0f,
+    val cloneStormMaterializedCount: Int = 0,
     val cloneStormSpawnedCount: Int = 0,
     val cloneStormCompletedCount: Int = 0,
     val cloneStormTotal: Int = 100,
@@ -471,5 +472,6 @@ sealed interface CombatSoundEvent {
     data object JumpWhoosh : CombatSoundEvent
     data object Phase2Roar : CombatSoundEvent
     data object ClonePoof : CombatSoundEvent
+    data object ClonePop : CombatSoundEvent
     data object FlyingKickWhoosh : CombatSoundEvent
 }

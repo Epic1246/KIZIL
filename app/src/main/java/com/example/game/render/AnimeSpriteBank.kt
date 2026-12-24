@@ -50,6 +50,8 @@ data class AnimeSpriteBank(
     val yukinaShin: ImageBitmap?,
     val yukinaNinjato: ImageBitmap?,
     val yukinaKfKujiin: ImageBitmap?,
+    val yukinaDiveKick: ImageBitmap?,
+    val yukinaSideRun: ImageBitmap?,
 
     // Multi-Layer Parallax Anime Backgrounds
     val bgSky: ImageBitmap?,
@@ -118,6 +120,8 @@ data class AnimeSpriteBank(
                 yukinaShin = decode(R.drawable.anime_yukina_shin),
                 yukinaNinjato = decode(R.drawable.anime_yukina_ninjato),
                 yukinaKfKujiin = decode(R.drawable.anime_yukina_kf_kujiin),
+                yukinaDiveKick = decode(R.drawable.anime_yukina_dive_kick),
+                yukinaSideRun = decode(R.drawable.anime_yukina_side_run),
 
                 // Parallax Backgrounds
                 bgSky = decode(R.drawable.anime_bg_sky),
