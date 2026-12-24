@@ -81,6 +81,30 @@ internal object KunoichiRenderer {
             )
         }
 
+        // Crisp trailing speed afterimages while Yukina glides rapidly Left <-> Right across the arena
+        if (boss.slideDashTimer > 0f) {
+            val slideDir = if (boss.slideTargetX >= boss.slideStartX) 1f else -1f
+            val slidePose = StickmanRig.computeBossPose(boss, worldTime, AttackSpeedPreset.FLUID, BossType.WHITE_KUNOICHI)
+            for (g in 1..2) {
+                val gJoints = StickmanRig.buildSkeleton(
+                    rootX = boss.x - slideDir * 28f * g,
+                    rootY = boss.y,
+                    facing = boss.facing,
+                    scale = scale,
+                    pose = slidePose,
+                    swordLength = 120f
+                )
+                with(CharacterRenderer) {
+                    drawGhostSilhouette(
+                        joints = gJoints,
+                        tr = tr,
+                        color = (if (g == 1) Color.White else ObiCrimsonBright).copy(alpha = 0.26f / g),
+                        scale = scale
+                    )
+                }
+            }
+        }
+
         // Flowing crimson waist obi ribbon behind her (uses boss.cloak nodes anchored near waist/pelvis)
         with(CharacterRenderer) {
             val waistNodes = boss.cloak.mapIndexed { idx, node ->
@@ -520,23 +544,23 @@ internal object KunoichiRenderer {
         val spawnedCount = snapshot.cloneStormSpawnedCount
         val slots = com.example.game.engine.CombatEngine.CLONE_STORM_SLOTS
         val ranks = com.example.game.engine.CombatEngine.CLONE_STORM_LAUNCH_RANK
-        val perchedSprite = spriteBank?.yukinaKfKujiin
+            val perchedSprite = spriteBank?.yukinaKfKujiin
 
-        // 1. ALL remaining unlaunched clones out of 100 — lightweight single-bitmap anime sprite (zero frame drops!)
+        // 1. ALL remaining unlaunched clones out of 100 — CLOSE, screen-filling wall of kunoichi bodies!
         for (slotIdx in slots.indices) {
             if (ranks[slotIdx] < spawnedCount) continue
             val slot = slots[slotIdx]
-            val bob = sin(worldTime * 3.8f + slotIdx * 0.67f) * 4.2f
+            val bob = sin(worldTime * 3.8f + slotIdx * 0.67f) * 3.5f
             val pos = tr.toScreen(slot.x, slot.y + bob)
             val facing = if (slot.x < snapshot.player.x) 1f else -1f
             if (perchedSprite != null) {
                 val drawSize = tr.len(
                     when (slot.kickType) {
-                        FlyingKickType.OVERHEAD_DIVE -> 56f
-                        FlyingKickType.SIDE_HIGH_KICK -> 62f
-                        FlyingKickType.SIDE_LOW_SWEEP -> 60f
+                        FlyingKickType.OVERHEAD_DIVE -> 96f
+                        FlyingKickType.SIDE_HIGH_KICK -> 108f
+                        FlyingKickType.SIDE_LOW_SWEEP -> 106f
                     }
-                ).roundToInt().coerceAtLeast(8)
+                ).roundToInt().coerceAtLeast(12)
                 val half = drawSize / 2
                 withTransform({
                     translate(pos.x, pos.y)
@@ -548,6 +572,8 @@ internal object KunoichiRenderer {
                         image = perchedSprite,
                         dstOffset = IntOffset(-half, -half),
                         dstSize = IntSize(drawSize, drawSize),
+                        alpha = 0.78f,
+                        colorFilter = AnimeBoneDrawer.backLimbDepthFilter,
                         filterQuality = FilterQuality.Low
                     )
                 }
@@ -563,7 +589,7 @@ internal object KunoichiRenderer {
             }
         }
 
-        // 2. Active sequential attacking Yukina body (+ brief landing/vanish dust puff)
+        // 2. Active attacking Yukina body/bodies at full normal combat size (+ brief landing/vanish dust puff)
         for (clone in snapshot.flyingKickClones) {
             val isOverhead = clone.kickType == FlyingKickType.OVERHEAD_DIVE
             val startPt = tr.toScreen(clone.startX, clone.startY)
@@ -607,17 +633,38 @@ internal object KunoichiRenderer {
                             center = targetPt
                         )
                     } else {
-                        // Golden ground-sprint runway + upward JUMP chevron over player's feet!
+                        // Clear visible coil wind-up ("gerilme anı") at the left/right screen edge + golden floor runway + JUMP chevron!
                         val floorY = tr.groundScreenY
+                        val coilCenter = tr.toScreen(clone.x, 42f)
+                        val coilRingR = tr.len(68f * (1.15f - p * 0.48f))
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    SunsetGold.copy(alpha = 0.42f * pulse),
+                                    ObiCrimsonBright.copy(alpha = 0.22f * p),
+                                    Color.Transparent
+                                ),
+                                center = coilCenter,
+                                radius = coilRingR * 1.25f
+                            ),
+                            radius = coilRingR * 1.25f,
+                            center = coilCenter
+                        )
+                        drawCircle(
+                            color = SunsetGold.copy(alpha = (0.65f + 0.35f * p) * pulse),
+                            radius = coilRingR,
+                            center = coilCenter,
+                            style = Stroke(width = max(2.6f, tr.len(3.8f)))
+                        )
                         drawLine(
                             brush = Brush.linearGradient(
-                                colors = listOf(SunsetGold.copy(alpha = 0.90f * pulse), Color.White.copy(alpha = 0.85f * p), SunsetEmberOrange.copy(alpha = 0.75f)),
+                                colors = listOf(SunsetGold.copy(alpha = 0.92f * pulse), Color.White.copy(alpha = 0.88f * p), SunsetEmberOrange.copy(alpha = 0.78f)),
                                 start = Offset(startPt.x, floorY - 2f),
                                 end = Offset(targetPt.x, floorY - 2f)
                             ),
                             start = Offset(startPt.x, floorY - 2f),
                             end = Offset(targetPt.x, floorY - 2f),
-                            strokeWidth = max(3.4f, tr.len(5.8f)),
+                            strokeWidth = max(3.6f, tr.len(6.0f)),
                             cap = StrokeCap.Round
                         )
                         val cueCenter = tr.toScreen(snapshot.player.x, 32f)
@@ -638,10 +685,11 @@ internal object KunoichiRenderer {
                         )
                     }
 
-                    // Yukina's FULL REAL BODY poised at launch!
+                    // Yukina's FULL REAL NORMAL-SIZE BODY poised (with crisp tension quiver during side coil wind-up!)
+                    val coilJitterX = if (!isOverhead) sin(worldTime * 58f + clone.index) * 3.2f * p else 0f
                     val pose = StickmanRig.computeFlyingKickPose(clone, worldTime)
                     val joints = StickmanRig.buildSkeleton(
-                        rootX = clone.x,
+                        rootX = clone.x + coilJitterX,
                         rootY = clone.y,
                         facing = clone.facing,
                         scale = 1.02f,

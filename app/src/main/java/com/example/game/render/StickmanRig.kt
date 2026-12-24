@@ -554,6 +554,24 @@ object StickmanRig {
             swordAngleDeg = bossIdleBase.swordAngleDeg + breathe * 3f
         )
 
+        if (boss.slideDashTimer > 0f) {
+            return StickPose(
+                hipOffsetX = 12f,
+                hipHeight = 70f,
+                torsoLeanDeg = 38f,
+                headTiltDeg = -10f,
+                frontShoulderDeg = -142f,
+                frontElbowDeg = -156f,
+                backShoulderDeg = -158f,
+                backElbowDeg = -168f,
+                frontHipDeg = -34f,
+                frontKneeDeg = -108f,
+                backHipDeg = -142f,
+                backKneeDeg = -156f,
+                swordAngleDeg = -162f
+            )
+        }
+
         val basePose = when (boss.action) {
             BossAction.IDLE -> idle
 

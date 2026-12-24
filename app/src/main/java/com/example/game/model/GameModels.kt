@@ -361,6 +361,10 @@ data class BossState(
     val frenzyCurrentStrikeDur: Float = 0.46f,
     val frenzyParriedCount: Int = 0,
     val cloneStormTriggered: Boolean = false,
+    val slideDashTimer: Float = 0f,
+    val slideDashDuration: Float = 0.14f,
+    val slideStartX: Float = 0f,
+    val slideTargetX: Float = 0f,
     val cloak: List<ScarfNode> = List(9) { ScarfNode(165f + it * 13f, 152f) }
 )
 

@@ -29,9 +29,9 @@ class CombatEngineTest {
     }
 
     @Test
-    fun `early and late parry within 250ms succeed and full 2-hit combo triggers slow-mo counter`() {
-        assertEquals(0.125f, CombatEngine.PARRY_LATE_GRACE_SEC, 0.001f)
-        assertTrue(CombatEngine.PARRY_EARLY_WINDOW_SEC >= 0.125f)
+    fun `early and late parry within 300ms succeed and full 2-hit combo triggers slow-mo counter`() {
+        assertEquals(0.150f, CombatEngine.PARRY_LATE_GRACE_SEC, 0.001f)
+        assertTrue(CombatEngine.PARRY_EARLY_WINDOW_SEC >= 0.150f)
 
         val engine = CombatEngine()
         assertEquals(AttackSpeedPreset.FLUID, engine.getSnapshot().attackSpeedPreset)
@@ -46,16 +46,16 @@ class CombatEngineTest {
         assertEquals(BossAction.SWORD_COMBO, engine.getSnapshot().boss.action)
         val initialBossHp = engine.getSnapshot().boss.hp
 
-        // Wait until hit 1 reaches impact grace buffer (-125ms late tolerance)
+        // Wait until hit 1 reaches impact grace buffer (-150ms late tolerance)
         guard = 0
         while (engine.getSnapshot().pendingImpact == null && guard < 180) {
             engine.tick(1f / 60f)
             guard++
         }
-        assertTrue("Hit 1 should enter -125ms grace buffer", engine.getSnapshot().pendingImpact != null)
+        assertTrue("Hit 1 should enter -150ms grace buffer", engine.getSnapshot().pendingImpact != null)
 
-        // Press parry 105ms LATE (-105ms, well within -125ms tolerance!)
-        advance(engine, 0.105f)
+        // Press parry 130ms LATE (-130ms, well within -150ms tolerance!)
+        advance(engine, 0.130f)
         engine.onParryInput()
         assertEquals(100, engine.getSnapshot().player.hp)
         assertEquals(1, engine.getSnapshot().stats.perfectParries)
@@ -153,12 +153,12 @@ class CombatEngineTest {
         engine.onParryInput()
         assertEquals(PlayerAction.PARRY_STANCE, engine.getSnapshot().player.action)
 
-        // At 105ms the player must still be inside the 125ms early parry window
-        advance(engine, 0.105f)
+        // At 130ms the player must still be inside the +150ms early parry window
+        advance(engine, 0.130f)
         assertEquals(PlayerAction.PARRY_STANCE, engine.getSnapshot().player.action)
 
-        // Advancing past 130ms (total 150ms) with no incoming strike -> must transition to PARRY_WHIFF
-        advance(engine, 0.045f)
+        // Advancing past 155ms (total 180ms) with no incoming strike -> must transition to PARRY_WHIFF
+        advance(engine, 0.050f)
         assertEquals(PlayerAction.PARRY_WHIFF, engine.getSnapshot().player.action)
     }
 
@@ -437,28 +437,33 @@ class CombatEngineTest {
 
         var sawPhase1LeftSide = false
         var sawPhase1RightSide = false
+        var sawPhase1SlideDash = false
         var sawPhase2SplitTransition = false
         var sawPhase2TwinFlank = false
         var sawAutoFaceBothDirections = false
         var facedLeftParry = false
         var facedRightParry = false
         var sawCloneStorm100 = false
-        var sawZoomedOutCamera = false
+        var sawCloseNormalStormCamera = false
         var sawPostStorm10sStagger = false
-        var maxConcurrentActiveKicks = 0
+        var maxConcurrentOverhead = 0
+        var maxConcurrentSide = 0
+        var maxActiveWhenSidePresent = 0
+        var minSideCoilTelegraph = Float.MAX_VALUE
         val observedKickTypes = mutableSetOf<FlyingKickType>()
         val kickTotalDurations = mutableMapOf<FlyingKickType, MutableList<Float>>()
         val seenKickIds = mutableSetOf<Long>()
         val seenPhase2ImpactIds = mutableSetOf<Long>()
         val phase2ImpactEvents = mutableListOf<Pair<Float, Boolean>>()
 
-        for (frame in 0 until 26000) {
+        for (frame in 0 until 28000) {
             val snap = engine.getSnapshot()
 
             if (snap.boss.phase == 1 && snap.boss.action != BossAction.PHASE_TRANSITION) {
                 val rel = snap.boss.x - snap.player.x
                 if (rel < -30f) sawPhase1LeftSide = true
                 if (rel > 30f) sawPhase1RightSide = true
+                if (snap.boss.slideDashTimer > 0f) sawPhase1SlideDash = true
             }
             if (snap.boss.phase == 2 && snap.boss.action == BossAction.PHASE_TRANSITION) {
                 sawPhase2SplitTransition = true
@@ -497,20 +502,27 @@ class CombatEngineTest {
 
             if (snap.boss.action == BossAction.CLONE_STORM_100) {
                 sawCloneStorm100 = true
-                if (snap.camera.zoom < 0.65f) {
-                    sawZoomedOutCamera = true
+                if (!snap.cloneStormIntroActive && snap.camera.zoom >= 0.78f) {
+                    sawCloseNormalStormCamera = true
                 }
-                val activeAttackers = snap.flyingKickClones.count {
+                val activeList = snap.flyingKickClones.filter {
                     it.phase == FlyingKickPhase.TELEGRAPH || it.phase == FlyingKickPhase.DIVING
                 }
-                if (activeAttackers > maxConcurrentActiveKicks) {
-                    maxConcurrentActiveKicks = activeAttackers
+                val overheadActive = activeList.count { it.kickType == FlyingKickType.OVERHEAD_DIVE }
+                val sideActive = activeList.count { it.kickType == FlyingKickType.SIDE_LOW_SWEEP }
+                if (overheadActive > maxConcurrentOverhead) maxConcurrentOverhead = overheadActive
+                if (sideActive > maxConcurrentSide) maxConcurrentSide = sideActive
+                if (sideActive > 0 && activeList.size > maxActiveWhenSidePresent) {
+                    maxActiveWhenSidePresent = activeList.size
                 }
                 snap.flyingKickClones.forEach { cloneKick ->
                     observedKickTypes.add(cloneKick.kickType)
                     if (cloneKick.kickType == FlyingKickType.SIDE_LOW_SWEEP) {
                         assertEquals("Ground side sprinter must run strictly on floor (y = 0)", 0f, cloneKick.startY, 0.01f)
                         assertEquals("Ground side sprinter must stay on floor (targetY = 0)", 0f, cloneKick.targetY, 0.01f)
+                        if (cloneKick.telegraphDur < minSideCoilTelegraph) {
+                            minSideCoilTelegraph = cloneKick.telegraphDur
+                        }
                     }
                     if (seenKickIds.add(cloneKick.id)) {
                         kickTotalDurations.getOrPut(cloneKick.kickType) { mutableListOf() }
@@ -548,13 +560,18 @@ class CombatEngineTest {
                     if (active != null) {
                         when (active.kickType) {
                             FlyingKickType.SIDE_LOW_SWEEP, FlyingKickType.SIDE_HIGH_KICK -> {
-                                if (active.phase == FlyingKickPhase.DIVING && abs(active.x - snap.player.x) < 420f && snap.player.y <= 24f) {
+                                if (active.phase == FlyingKickPhase.DIVING && abs(active.x - snap.player.x) < 340f && snap.player.y <= 24f) {
                                     engine.onJumpSwipe()
                                 }
                             }
                             FlyingKickType.OVERHEAD_DIVE -> {
-                                if (active.phase == FlyingKickPhase.DIVING && abs(active.targetX - snap.player.x) < 140f && snap.player.iFramesTimer <= 0.04f) {
-                                    val dir = if (snap.player.x > 300f) -1f else if (snap.player.x < -300f) 1f else if (active.targetX >= snap.player.x) -1f else 1f
+                                val threat = snap.flyingKickClones.firstOrNull {
+                                    it.kickType == FlyingKickType.OVERHEAD_DIVE &&
+                                        it.phase == FlyingKickPhase.DIVING &&
+                                        abs(it.targetX - snap.player.x) < 120f
+                                }
+                                if (threat != null && snap.player.iFramesTimer <= 0.04f) {
+                                    val dir = if (snap.player.x > 220f) -1f else if (snap.player.x < -220f) 1f else if (threat.targetX >= snap.player.x) -1f else 1f
                                     engine.onDodgeSwipe(dir)
                                 }
                             }
@@ -575,12 +592,16 @@ class CombatEngineTest {
         }
 
         assertTrue("Yukina Phase 1 must switch sides and attack from BOTH left and right flanks", sawPhase1LeftSide && sawPhase1RightSide)
+        assertTrue("Yukina Phase 1 must slide-dash rapidly across flanks instead of instant teleporting", sawPhase1SlideDash)
         assertTrue("Yukina must play the extended Phase 2 shadow-split transition", sawPhase2SplitTransition)
         assertTrue("Boss 2 Phase 2 must flank player simultaneously from Left & Right with Twin Clone", sawPhase2TwinFlank)
         assertTrue("Hero must auto-face both Left and Right when parrying Boss 2 + Twin Clone", sawAutoFaceBothDirections)
         assertTrue("Boss 2 Phase 3 must trigger 100-Body Storm", sawCloneStorm100)
-        assertTrue("100-Body Storm must dramatically zoom out camera (< 0.65x)", sawZoomedOutCamera)
-        assertEquals("100-Body Storm must attack strictly ONE-BY-ONE (tek tek)", 1, maxConcurrentActiveKicks)
+        assertTrue("100-Body Storm must keep camera close for normal body size (>= 0.78x)", sawCloseNormalStormCamera)
+        assertTrue("100-Body Storm overhead drops must occasionally drop 2 at once (max=$maxConcurrentOverhead)", maxConcurrentOverhead in 1..2)
+        assertEquals("100-Body Storm side sprints must attack strictly ONE body at a time", 1, maxConcurrentSide)
+        assertEquals("100-Body Storm side sprints must never overlap with another active attacker", 1, maxActiveWhenSidePresent)
+        assertTrue("100-Body Storm side sprints must have a visible coil wind-up (>= 0.30s)", minSideCoilTelegraph >= 0.30f)
         assertEquals(
             "100-Body Storm must ONLY use overhead leaps & ground side sprints (NO crouch high-kick)",
             setOf(FlyingKickType.OVERHEAD_DIVE, FlyingKickType.SIDE_LOW_SWEEP),
@@ -589,12 +610,12 @@ class CombatEngineTest {
         val overheadAvg = kickTotalDurations[FlyingKickType.OVERHEAD_DIVE]!!.average()
         val sideSprintAvg = kickTotalDurations[FlyingKickType.SIDE_LOW_SWEEP]!!.average()
         assertTrue(
-            "100-Body Storm overhead leaps (avg=${overheadAvg}s) must be blazingly fast (<= 0.34s)",
-            overheadAvg <= 0.34
+            "100-Body Storm overhead leaps (avg=${overheadAvg}s) must be smoothly trackable (0.42s..0.62s)",
+            overheadAvg in 0.42..0.62
         )
         assertTrue(
-            "100-Body Storm ground sprints (avg=${sideSprintAvg}s) must be blazingly fast (<= 0.35s)",
-            sideSprintAvg <= 0.35
+            "100-Body Storm ground sprints (avg=${sideSprintAvg}s) must include coil wind-up + crisp dash (0.55s..0.75s)",
+            sideSprintAvg in 0.55..0.75
         )
         assertTrue("Boss 2 must stagger for 10 seconds after all 100 bodies finish", sawPostStorm10sStagger)
         assertTrue("Phase 2 must record multiple Real & Clone impacts", phase2ImpactEvents.size >= 4)

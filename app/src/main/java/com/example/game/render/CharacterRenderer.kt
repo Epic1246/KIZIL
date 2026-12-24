@@ -87,7 +87,7 @@ internal object CharacterRenderer {
                     tr = tr,
                     color = when {
                         player.action == PlayerAction.SLOWMO_COUNTER -> SunsetGold
-                        isStylishFinisher -> SunsetEmberOrange
+                        isStylishFinisher -> Color(0xFFDCEBFF)
                         else -> Color(0xFF6DD4FF)
                     }.copy(alpha = (if (isStylishFinisher) 0.20f else 0.24f) / ghost),
                     scale = 1.0f
@@ -161,129 +161,94 @@ internal object CharacterRenderer {
         val pSwordTip = tr.toScreen(joints.swordTip)
         val facing = player.facing
 
-        // Hybrid Hand-Drawn 2D Anime Sprite Rig + Sakuga Signature Keyframes (safe fallback if null)
+        // Hybrid Hand-Drawn 2D Anime Sprite Rig — consistent uniform scale across all strikes (no fire VFX / no size jumps)
         if (spriteBank != null && spriteBank.hasHeroRig) {
-            val actionProgress = (player.actionTimer / player.actionDuration.coerceAtLeast(0.01f)).coerceIn(0f, 1f)
-            val anchorRoot = tr.toScreen(player.x, player.y)
+            val heroHeadBmp = when {
+                isHurt || player.action == PlayerAction.HURT || player.action == PlayerAction.DEAD ->
+                    spriteBank.heroHeadHurt ?: spriteBank.heroHeadIdle
+                player.action == PlayerAction.PARRY_STANCE || player.action == PlayerAction.PARRY_SUCCESS ->
+                    spriteBank.heroHeadParry ?: spriteBank.heroHeadIdle
+                player.action == PlayerAction.ATTACK_1 || player.action == PlayerAction.ATTACK_2 ||
+                    player.action == PlayerAction.ATTACK_3 || player.action == PlayerAction.AIR_SLASH ||
+                    player.action == PlayerAction.SLOWMO_COUNTER ->
+                    spriteBank.heroHeadAttack ?: spriteBank.heroHeadIdle
+                else -> spriteBank.heroHeadIdle
+            }
 
-            val kfIaijutsu = spriteBank.heroKfIaijutsu
-            val kfWhirlwind = spriteBank.heroKfWhirlwind
-
-            when {
-                player.action == PlayerAction.ATTACK_1 && actionProgress in 0.28f..0.72f && kfIaijutsu != null -> {
-                    with(AnimeBoneDrawer) {
-                        drawKeyframeSprite(
-                            bitmap = kfIaijutsu,
-                            anchorScreen = anchorRoot,
-                            facing = facing,
-                            heightPx = tr.len(226f),
-                            forwardShiftPx = tr.len(22f),
-                            hurtFlash = isHurt
-                        )
-                    }
+            with(AnimeBoneDrawer) {
+                // Scabbard (Saya) tucked cleanly behind waist
+                spriteBank.heroSaya?.let { sayaBmp ->
+                    val sayaBack = Offset(pPelvis.x - facing * tr.len(54f), pPelvis.y - tr.len(18f))
+                    val sayaFront = Offset(pPelvis.x + facing * tr.len(16f), pPelvis.y + tr.len(8f))
+                    drawBoneSprite(
+                        bitmap = sayaBmp,
+                        a = sayaBack,
+                        b = sayaFront,
+                        facing = facing,
+                        thicknessScale = 1.15f,
+                        overlapRatio = 0.08f,
+                        horizontalBoneAxis = true,
+                        handlePivotFrac = 0.08f,
+                        hurtFlash = isHurt
+                    )
                 }
-                player.action == PlayerAction.ATTACK_3 && actionProgress in 0.30f..0.78f && kfWhirlwind != null -> {
-                    with(AnimeBoneDrawer) {
-                        drawKeyframeSprite(
-                            bitmap = kfWhirlwind,
-                            anchorScreen = anchorRoot,
-                            facing = facing,
-                            heightPx = tr.len(238f),
-                            verticalLiftPx = tr.len(16f),
-                            forwardShiftPx = tr.len(14f),
-                            hurtFlash = isHurt
-                        )
-                    }
+                // 1. Back Leg (subtle depth shade)
+                spriteBank.heroThigh?.let {
+                    drawBoneSprite(it, pPelvis, pBKnee, facing, thicknessScale = 1.05f, overlapRatio = 0.16f, hurtFlash = isHurt, colorFilterOverride = backLimbDepthFilter)
                 }
-                else -> {
-                    val heroHeadBmp = when {
-                        isHurt || player.action == PlayerAction.HURT || player.action == PlayerAction.DEAD ->
-                            spriteBank.heroHeadHurt ?: spriteBank.heroHeadIdle
-                        player.action == PlayerAction.PARRY_STANCE || player.action == PlayerAction.PARRY_SUCCESS ->
-                            spriteBank.heroHeadParry ?: spriteBank.heroHeadIdle
-                        player.action == PlayerAction.ATTACK_1 || player.action == PlayerAction.ATTACK_2 ||
-                            player.action == PlayerAction.ATTACK_3 || player.action == PlayerAction.AIR_SLASH ||
-                            player.action == PlayerAction.SLOWMO_COUNTER ->
-                            spriteBank.heroHeadAttack ?: spriteBank.heroHeadIdle
-                        else -> spriteBank.heroHeadIdle
-                    }
-
-                    with(AnimeBoneDrawer) {
-                        // Scabbard (Saya) tucked cleanly behind waist
-                        spriteBank.heroSaya?.let { sayaBmp ->
-                            val sayaBack = Offset(pPelvis.x - facing * tr.len(54f), pPelvis.y - tr.len(18f))
-                            val sayaFront = Offset(pPelvis.x + facing * tr.len(16f), pPelvis.y + tr.len(8f))
-                            drawBoneSprite(
-                                bitmap = sayaBmp,
-                                a = sayaBack,
-                                b = sayaFront,
-                                facing = facing,
-                                thicknessScale = 1.15f,
-                                overlapRatio = 0.08f,
-                                horizontalBoneAxis = true,
-                                handlePivotFrac = 0.08f,
-                                hurtFlash = isHurt
-                            )
-                        }
-                        // 1. Back Leg (subtle depth shade)
-                        spriteBank.heroThigh?.let {
-                            drawBoneSprite(it, pPelvis, pBKnee, facing, thicknessScale = 1.05f, overlapRatio = 0.16f, hurtFlash = isHurt, colorFilterOverride = backLimbDepthFilter)
-                        }
-                        spriteBank.heroShin?.let {
-                            drawBoneSprite(it, pBKnee, pBFoot, facing, thicknessScale = 1.04f, overlapRatio = 0.16f, hurtFlash = isHurt, colorFilterOverride = backLimbDepthFilter)
-                        }
-                        // 2. Back Arm
-                        spriteBank.heroUpperArm?.let {
-                            drawBoneSprite(it, pNeck, pBElbow, facing, thicknessScale = 1.06f, overlapRatio = 0.17f, hurtFlash = isHurt, colorFilterOverride = backLimbDepthFilter)
-                        }
-                        spriteBank.heroForearm?.let {
-                            drawBoneSprite(it, pBElbow, pBHand, facing, thicknessScale = 1.02f, overlapRatio = 0.15f, hurtFlash = isHurt, colorFilterOverride = backLimbDepthFilter)
-                        }
-                        // 3. Torso (kimono + haori + crimson obi)
-                        spriteBank.heroTorso?.let {
-                            drawBoneSprite(it, pNeck, pPelvis, facing, thicknessScale = 1.08f, overlapRatio = 0.16f, hurtFlash = isHurt)
-                        }
-                        // 4. Front Leg
-                        spriteBank.heroThigh?.let {
-                            drawBoneSprite(it, pPelvis, pFKnee, facing, thicknessScale = 1.08f, overlapRatio = 0.17f, hurtFlash = isHurt)
-                        }
-                        spriteBank.heroShin?.let {
-                            drawBoneSprite(it, pFKnee, pFFoot, facing, thicknessScale = 1.06f, overlapRatio = 0.16f, hurtFlash = isHurt)
-                        }
-                        // 5. Dynamic Expression Anime Head
-                        heroHeadBmp?.let {
-                            drawHeadSprite(
-                                bitmap = it,
-                                neckPos = pNeck,
-                                headPos = pHead,
-                                facing = facing,
-                                heightPx = tr.len(42f),
-                                hurtFlash = isHurt,
-                                offsetYLocalPx = -tr.len(4f)
-                            )
-                        }
-                        // 6. Front Sword Arm
-                        spriteBank.heroUpperArm?.let {
-                            drawBoneSprite(it, pNeck, pFElbow, facing, thicknessScale = 1.08f, overlapRatio = 0.17f, hurtFlash = isHurt)
-                        }
-                        // 7. Tempered Steel Katana
-                        spriteBank.heroKatana?.let {
-                            drawBoneSprite(
-                                bitmap = it,
-                                a = pSwordHilt,
-                                b = pSwordTip,
-                                facing = facing,
-                                thicknessScale = 1.25f,
-                                overlapRatio = 0.12f,
-                                horizontalBoneAxis = true,
-                                handlePivotFrac = 0.25f,
-                                hurtFlash = isHurt
-                            )
-                        }
-                        spriteBank.heroForearm?.let {
-                            drawBoneSprite(it, pFElbow, pFHand, facing, thicknessScale = 1.04f, overlapRatio = 0.16f, hurtFlash = isHurt)
-                        }
-                    }
+                spriteBank.heroShin?.let {
+                    drawBoneSprite(it, pBKnee, pBFoot, facing, thicknessScale = 1.04f, overlapRatio = 0.16f, hurtFlash = isHurt, colorFilterOverride = backLimbDepthFilter)
+                }
+                // 2. Back Arm
+                spriteBank.heroUpperArm?.let {
+                    drawBoneSprite(it, pNeck, pBElbow, facing, thicknessScale = 1.06f, overlapRatio = 0.17f, hurtFlash = isHurt, colorFilterOverride = backLimbDepthFilter)
+                }
+                spriteBank.heroForearm?.let {
+                    drawBoneSprite(it, pBElbow, pBHand, facing, thicknessScale = 1.02f, overlapRatio = 0.15f, hurtFlash = isHurt, colorFilterOverride = backLimbDepthFilter)
+                }
+                // 3. Torso (kimono + haori + crimson obi)
+                spriteBank.heroTorso?.let {
+                    drawBoneSprite(it, pNeck, pPelvis, facing, thicknessScale = 1.08f, overlapRatio = 0.16f, hurtFlash = isHurt)
+                }
+                // 4. Front Leg
+                spriteBank.heroThigh?.let {
+                    drawBoneSprite(it, pPelvis, pFKnee, facing, thicknessScale = 1.08f, overlapRatio = 0.17f, hurtFlash = isHurt)
+                }
+                spriteBank.heroShin?.let {
+                    drawBoneSprite(it, pFKnee, pFFoot, facing, thicknessScale = 1.06f, overlapRatio = 0.16f, hurtFlash = isHurt)
+                }
+                // 5. Dynamic Expression Anime Head
+                heroHeadBmp?.let {
+                    drawHeadSprite(
+                        bitmap = it,
+                        neckPos = pNeck,
+                        headPos = pHead,
+                        facing = facing,
+                        heightPx = tr.len(42f),
+                        hurtFlash = isHurt,
+                        offsetYLocalPx = -tr.len(4f)
+                    )
+                }
+                // 6. Front Sword Arm
+                spriteBank.heroUpperArm?.let {
+                    drawBoneSprite(it, pNeck, pFElbow, facing, thicknessScale = 1.08f, overlapRatio = 0.17f, hurtFlash = isHurt)
+                }
+                // 7. Tempered Steel Katana
+                spriteBank.heroKatana?.let {
+                    drawBoneSprite(
+                        bitmap = it,
+                        a = pSwordHilt,
+                        b = pSwordTip,
+                        facing = facing,
+                        thicknessScale = 1.25f,
+                        overlapRatio = 0.12f,
+                        horizontalBoneAxis = true,
+                        handlePivotFrac = 0.25f,
+                        hurtFlash = isHurt
+                    )
+                }
+                spriteBank.heroForearm?.let {
+                    drawBoneSprite(it, pFElbow, pFHand, facing, thicknessScale = 1.04f, overlapRatio = 0.16f, hurtFlash = isHurt)
                 }
             }
         } else {
@@ -700,108 +665,85 @@ internal object CharacterRenderer {
         val facing = boss.facing
 
         if (spriteBank != null && spriteBank.hasRoninRig) {
-            val guillotineDur = boss.actionDuration.coerceAtLeast(
-                com.example.game.engine.CombatEngine.unblockableWindupSec(boss.phase) +
-                    com.example.game.engine.CombatEngine.UNBLOCKABLE_LUNGE_DUR_SEC + 0.42f
-            )
-            val unblockableProgress = (boss.actionTimer / guillotineDur.coerceAtLeast(0.01f)).coerceIn(0f, 1f)
-            val kfGuillotine = spriteBank.roninKfGuillotine
-
-            if (boss.action == BossAction.UNBLOCKABLE_THRUST &&
-                unblockableProgress in 0.55f..0.85f &&
-                kfGuillotine != null
-            ) {
-                with(AnimeBoneDrawer) {
-                    drawKeyframeSprite(
-                        bitmap = kfGuillotine,
-                        anchorScreen = tr.toScreen(boss.x, boss.y),
+            val roninHeadBmp = if (isPhase2 || isFrenzy) {
+                spriteBank.roninHeadP2 ?: spriteBank.roninHeadP1
+            } else {
+                spriteBank.roninHeadP1
+            }
+            with(AnimeBoneDrawer) {
+                // 1. Back Leg
+                spriteBank.roninThigh?.let {
+                    drawBoneSprite(it, pPelvis, pBKnee, facing, thicknessScale = 0.92f, overlapRatio = 0.17f, hurtFlash = isHurt, colorFilterOverride = backLimbDepthFilter)
+                }
+                spriteBank.roninShin?.let {
+                    drawBoneSprite(it, pBKnee, pBFoot, facing, thicknessScale = 1.05f, overlapRatio = 0.16f, hurtFlash = isHurt, colorFilterOverride = backLimbDepthFilter)
+                }
+                // 2. Back Arm
+                spriteBank.roninUpperArm?.let {
+                    drawBoneSprite(it, pNeck, pBElbow, facing, thicknessScale = 0.88f, overlapRatio = 0.18f, hurtFlash = isHurt, colorFilterOverride = backLimbDepthFilter)
+                }
+                spriteBank.roninForearm?.let {
+                    drawBoneSprite(it, pBElbow, pBHand, facing, thicknessScale = 1.04f, overlapRatio = 0.16f, hurtFlash = isHurt, colorFilterOverride = backLimbDepthFilter)
+                }
+                // 3. O-Yoroi Torso + Kusazuri
+                spriteBank.roninTorso?.let {
+                    drawBoneSprite(it, pNeck, pPelvis, facing, thicknessScale = 1.15f, overlapRatio = 0.18f, hurtFlash = isHurt)
+                }
+                // 4. Front Leg
+                spriteBank.roninThigh?.let {
+                    drawBoneSprite(it, pPelvis, pFKnee, facing, thicknessScale = 0.94f, overlapRatio = 0.18f, hurtFlash = isHurt)
+                }
+                spriteBank.roninShin?.let {
+                    drawBoneSprite(it, pFKnee, pFFoot, facing, thicknessScale = 1.08f, overlapRatio = 0.16f, hurtFlash = isHurt)
+                }
+                // 5. Horned Kabuto + Menpo Head (Phase 1 / Phase 2 glowing ember eyes)
+                roninHeadBmp?.let {
+                    drawHeadSprite(
+                        bitmap = it,
+                        neckPos = pNeck,
+                        headPos = pHead,
                         facing = facing,
-                        heightPx = tr.len(282f),
-                        forwardShiftPx = tr.len(26f),
+                        heightPx = tr.len(64f),
+                        hurtFlash = isHurt,
+                        offsetYLocalPx = -tr.len(8f)
+                    )
+                }
+                // 6. Front Sword Arm
+                spriteBank.roninUpperArm?.let {
+                    drawBoneSprite(it, pNeck, pFElbow, facing, thicknessScale = 0.92f, overlapRatio = 0.18f, hurtFlash = isHurt)
+                }
+                // 7. Heavy Nodachi Greatsword
+                spriteBank.roninNodachi?.let {
+                    drawBoneSprite(
+                        bitmap = it,
+                        a = pSwordHilt,
+                        b = pSwordTip,
+                        facing = facing,
+                        thicknessScale = 1.05f,
+                        overlapRatio = 0.12f,
+                        horizontalBoneAxis = true,
+                        handlePivotFrac = 0.28f,
                         hurtFlash = isHurt
                     )
                 }
-            } else {
-                val roninHeadBmp = if (isPhase2 || isFrenzy) {
-                    spriteBank.roninHeadP2 ?: spriteBank.roninHeadP1
-                } else {
-                    spriteBank.roninHeadP1
+                spriteBank.roninForearm?.let {
+                    drawBoneSprite(it, pFElbow, pFHand, facing, thicknessScale = 1.06f, overlapRatio = 0.16f, hurtFlash = isHurt)
                 }
-                with(AnimeBoneDrawer) {
-                    // 1. Back Leg
-                    spriteBank.roninThigh?.let {
-                        drawBoneSprite(it, pPelvis, pBKnee, facing, thicknessScale = 0.92f, overlapRatio = 0.17f, hurtFlash = isHurt, colorFilterOverride = backLimbDepthFilter)
-                    }
-                    spriteBank.roninShin?.let {
-                        drawBoneSprite(it, pBKnee, pBFoot, facing, thicknessScale = 1.05f, overlapRatio = 0.16f, hurtFlash = isHurt, colorFilterOverride = backLimbDepthFilter)
-                    }
-                    // 2. Back Arm
-                    spriteBank.roninUpperArm?.let {
-                        drawBoneSprite(it, pNeck, pBElbow, facing, thicknessScale = 0.88f, overlapRatio = 0.18f, hurtFlash = isHurt, colorFilterOverride = backLimbDepthFilter)
-                    }
-                    spriteBank.roninForearm?.let {
-                        drawBoneSprite(it, pBElbow, pBHand, facing, thicknessScale = 1.04f, overlapRatio = 0.16f, hurtFlash = isHurt, colorFilterOverride = backLimbDepthFilter)
-                    }
-                    // 3. O-Yoroi Torso + Kusazuri
-                    spriteBank.roninTorso?.let {
-                        drawBoneSprite(it, pNeck, pPelvis, facing, thicknessScale = 1.15f, overlapRatio = 0.18f, hurtFlash = isHurt)
-                    }
-                    // 4. Front Leg
-                    spriteBank.roninThigh?.let {
-                        drawBoneSprite(it, pPelvis, pFKnee, facing, thicknessScale = 0.94f, overlapRatio = 0.18f, hurtFlash = isHurt)
-                    }
-                    spriteBank.roninShin?.let {
-                        drawBoneSprite(it, pFKnee, pFFoot, facing, thicknessScale = 1.08f, overlapRatio = 0.16f, hurtFlash = isHurt)
-                    }
-                    // 5. Horned Kabuto + Menpo Head (Phase 1 / Phase 2 glowing ember eyes)
-                    roninHeadBmp?.let {
-                        drawHeadSprite(
-                            bitmap = it,
-                            neckPos = pNeck,
-                            headPos = pHead,
-                            facing = facing,
-                            heightPx = tr.len(64f),
-                            hurtFlash = isHurt,
-                            offsetYLocalPx = -tr.len(8f)
-                        )
-                    }
-                    // 6. Front Sword Arm
-                    spriteBank.roninUpperArm?.let {
-                        drawBoneSprite(it, pNeck, pFElbow, facing, thicknessScale = 0.92f, overlapRatio = 0.18f, hurtFlash = isHurt)
-                    }
-                    // 7. Heavy Nodachi Greatsword
-                    spriteBank.roninNodachi?.let {
-                        drawBoneSprite(
-                            bitmap = it,
-                            a = pSwordHilt,
-                            b = pSwordTip,
-                            facing = facing,
-                            thicknessScale = 1.05f,
-                            overlapRatio = 0.12f,
-                            horizontalBoneAxis = true,
-                            handlePivotFrac = 0.28f,
-                            hurtFlash = isHurt
-                        )
-                    }
-                    spriteBank.roninForearm?.let {
-                        drawBoneSprite(it, pFElbow, pFHand, facing, thicknessScale = 1.06f, overlapRatio = 0.16f, hurtFlash = isHurt)
-                    }
-                    // 8. 3-Tiered O-Sode Shoulder Pauldron covering front shoulder joint cleanly
-                    spriteBank.roninPauldron?.let {
-                        val pauldronEnd = Offset(
-                            pNeck.x + (pFElbow.x - pNeck.x) * 0.62f - facing * tr.len(6f),
-                            pNeck.y + (pFElbow.y - pNeck.y) * 0.62f + tr.len(6f)
-                        )
-                        drawBoneSprite(
-                            bitmap = it,
-                            a = Offset(pNeck.x - facing * tr.len(4f), pNeck.y - tr.len(4f)),
-                            b = pauldronEnd,
-                            facing = facing,
-                            thicknessScale = 0.96f,
-                            overlapRatio = 0.22f,
-                            hurtFlash = isHurt
-                        )
-                    }
+                // 8. 3-Tiered O-Sode Shoulder Pauldron covering front shoulder joint cleanly
+                spriteBank.roninPauldron?.let {
+                    val pauldronEnd = Offset(
+                        pNeck.x + (pFElbow.x - pNeck.x) * 0.62f - facing * tr.len(6f),
+                        pNeck.y + (pFElbow.y - pNeck.y) * 0.62f + tr.len(6f)
+                    )
+                    drawBoneSprite(
+                        bitmap = it,
+                        a = Offset(pNeck.x - facing * tr.len(4f), pNeck.y - tr.len(4f)),
+                        b = pauldronEnd,
+                        facing = facing,
+                        thicknessScale = 0.96f,
+                        overlapRatio = 0.22f,
+                        hurtFlash = isHurt
+                    )
                 }
             }
         } else {
