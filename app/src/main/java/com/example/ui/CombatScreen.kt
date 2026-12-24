@@ -16,8 +16,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.VolumeOff
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -161,8 +159,7 @@ fun CombatScreen(
             CombatHudOverlay(
                 hud = hud,
                 snapshotState = snapshotState,
-                onPauseClick = { viewModel.togglePause() },
-                onSoundToggle = { viewModel.toggleSound() }
+                onPauseClick = { viewModel.togglePause() }
             )
         }
 
@@ -277,12 +274,10 @@ private fun FloatingCalloutsLayer(
 private fun CombatHudOverlay(
     hud: CombatHudState,
     snapshotState: State<CombatSnapshot>,
-    onPauseClick: () -> Unit,
-    onSoundToggle: () -> Unit
+    onPauseClick: () -> Unit
 ) {
     val hudCream = Color(0xFFF7F4EC)
     val hudSumi = Color(0xFF141312)
-    val hudMutedInk = Color(0xFF3E3A34)
     val hudCrimson = Color(0xFF9E1A2B)
     val hudHealSage = Color(0xFF277A52)
     val hudTextHalo = Shadow(color = hudCream.copy(alpha = 0.96f), offset = Offset.Zero, blurRadius = 8f)
@@ -301,7 +296,7 @@ private fun CombatHudOverlay(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.Top
         ) {
-            // Left: Minimalist Cream Utility Buttons + Prominent Player Vitality Bar
+            // Left: Minimalist Pause Button + Prominent Player Vitality Bar
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -322,23 +317,7 @@ private fun CombatHudOverlay(
                     )
                 }
 
-                IconButton(
-                    onClick = onSoundToggle,
-                    modifier = Modifier
-                        .size(32.dp)
-                        .testTag("sound_toggle_button")
-                        .background(hudCream.copy(alpha = 0.92f), CircleShape)
-                        .border(1.dp, hudSumi.copy(alpha = 0.48f), CircleShape)
-                ) {
-                    Icon(
-                        imageVector = if (hud.soundEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
-                        contentDescription = stringResource(R.string.cd_sound_toggle),
-                        tint = hudSumi,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(4.dp))
+                Spacer(modifier = Modifier.width(2.dp))
 
                 Column(modifier = Modifier.width(216.dp)) {
                     Row(
@@ -545,31 +524,6 @@ private fun CombatHudOverlay(
                             shadow = hudTextHalo
                         ),
                         color = hudSumi
-                    )
-                }
-
-                if (isMindReader && hud.screenMode == ScreenMode.PLAYING && hud.bossAction != BossAction.STAGGERED) {
-                    Spacer(modifier = Modifier.height(3.dp))
-                    val statusLine = when {
-                        hud.bossAction == BossAction.MIND_KNOCKDOWN_STUN -> "YERE SERİLDİ  ·  KOPYALANIYOR"
-                        hud.bossAction == BossAction.MIND_REPLAY_INTRO ||
-                            hud.bossAction == BossAction.MIND_REPLAY_EXECUTE -> "SALDIRI KOPYALANDI"
-                        hud.mindControlActive ->
-                            "ZİHİN KONTROLÜ (${hud.mindControlHitsCompleted}/2)  ·  KILIÇ %${hud.mindAttackLagPct}  ·  HAREKET %${hud.mindMovementLagPct}"
-                        else ->
-                            "KILIÇ %${hud.mindAttackLagPct}  ·  HAREKET %${hud.mindMovementLagPct}"
-                    }
-                    Text(
-                        text = statusLine,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = MarcellusFontFamily,
-                            fontSize = 10.sp,
-                            letterSpacing = 1.6.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            shadow = hudTextHalo
-                        ),
-                        color = if (hud.mindControlActive) hudCrimson else hudMutedInk,
-                        modifier = Modifier.testTag("mind_reader_status_badge")
                     )
                 }
             }

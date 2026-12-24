@@ -39,6 +39,9 @@ internal class WorldTransform(
  */
 internal object CharacterRenderer {
 
+    /** Balanced samurai katana length (shrunk 1-2 notches from 114f for sharper silhouette proportions). */
+    const val HERO_SWORD_LEN = 96f
+
     // ------------------------------------------------------------------------
     // HERO — WANDERING CRIMSON SAMURAI (Detailed Kimono, Haori, Hakama & Saya)
     // ------------------------------------------------------------------------
@@ -112,7 +115,7 @@ internal object CharacterRenderer {
                     facing = player.facing,
                     scale = 1.0f,
                     pose = StickmanRig.computePlayerPose(player, worldTime, mindReader.mindControlStage),
-                    swordLength = 114f
+                    swordLength = HERO_SWORD_LEN
                 )
                 drawGhostSilhouette(
                     joints = gJoints,
@@ -146,7 +149,7 @@ internal object CharacterRenderer {
                     facing = player.facing,
                     scale = 1.0f,
                     pose = StickmanRig.computePlayerPose(player, worldTime, mindReader.mindControlStage),
-                    swordLength = 114f
+                    swordLength = HERO_SWORD_LEN
                 )
                 drawGhostSilhouette(
                     joints = gJoints,
@@ -268,33 +271,38 @@ internal object CharacterRenderer {
                     drawBoneSprite(it, pBKnee, pBFoot, facing, thicknessScale = 1.04f, overlapRatio = 0.16f, hurtFlash = isHurt, colorFilterOverride = backLimbDepthFilter)
                 }
                 val pBackShoulder = Offset(
-                    pNeck.x + (pPelvis.x - pNeck.x) * 0.20f + facing * tr.len(7f),
-                    pNeck.y + (pPelvis.y - pNeck.y) * 0.20f
+                    pNeck.x + (pPelvis.x - pNeck.x) * 0.10f + facing * tr.len(11f),
+                    pNeck.y + (pPelvis.y - pNeck.y) * 0.10f
                 )
                 val pFrontShoulder = Offset(
-                    pNeck.x + (pPelvis.x - pNeck.x) * 0.22f - facing * tr.len(12f),
-                    pNeck.y + (pPelvis.y - pNeck.y) * 0.22f
+                    pNeck.x + (pPelvis.x - pNeck.x) * 0.11f - facing * tr.len(14.5f),
+                    pNeck.y + (pPelvis.y - pNeck.y) * 0.11f
                 )
-                val bArmDx = pBHand.x - pBElbow.x
-                val bArmDy = pBHand.y - pBElbow.y
+                // Keep arm size identical while shifting elbows cleanly toward the anatomical shoulder seam
+                val spineDy = pPelvis.y - pNeck.y
+                val pBElbowAdj = Offset(pBElbow.x, pBElbow.y - spineDy * 0.03f)
+                val pFElbowAdj = Offset(pFElbow.x - facing * tr.len(2.5f), pFElbow.y - spineDy * 0.02f)
+
+                val bArmDx = pBHand.x - pBElbowAdj.x
+                val bArmDy = pBHand.y - pBElbowAdj.y
                 val bArmLen = hypot(bArmDx, bArmDy).coerceAtLeast(1f)
                 val pBHandGrip = Offset(
                     pBHand.x + (bArmDx / bArmLen) * tr.len(3.0f),
                     pBHand.y + (bArmDy / bArmLen) * tr.len(3.0f)
                 )
-                val fArmDx = pFHand.x - pFElbow.x
-                val fArmDy = pFHand.y - pFElbow.y
+                val fArmDx = pFHand.x - pFElbowAdj.x
+                val fArmDy = pFHand.y - pFElbowAdj.y
                 val fArmLen = hypot(fArmDx, fArmDy).coerceAtLeast(1f)
                 val pFHandGrip = Offset(
                     pFHand.x + (fArmDx / fArmLen) * tr.len(3.0f),
                     pFHand.y + (fArmDy / fArmLen) * tr.len(3.0f)
                 )
-                // 2. Back Arm (emerging naturally from far shoulder socket)
+                // 2. Back Arm (emerging cleanly from far shoulder socket)
                 spriteBank.heroUpperArm?.let {
-                    drawBoneSprite(it, pBackShoulder, pBElbow, facing, thicknessScale = 0.94f, overlapRatio = 0.18f, hurtFlash = isHurt, colorFilterOverride = backLimbDepthFilter)
+                    drawBoneSprite(it, pBackShoulder, pBElbowAdj, facing, thicknessScale = 0.92f, overlapRatio = 0.18f, hurtFlash = isHurt, colorFilterOverride = backLimbDepthFilter)
                 }
                 spriteBank.heroForearm?.let {
-                    drawBoneSprite(it, pBElbow, pBHandGrip, facing, thicknessScale = 0.92f, overlapRatio = 0.16f, hurtFlash = isHurt, colorFilterOverride = backLimbDepthFilter)
+                    drawBoneSprite(it, pBElbowAdj, pBHandGrip, facing, thicknessScale = 0.90f, overlapRatio = 0.16f, hurtFlash = isHurt, colorFilterOverride = backLimbDepthFilter)
                 }
                 // 3. Torso (kimono + haori + crimson obi)
                 spriteBank.heroTorso?.let {
@@ -319,18 +327,18 @@ internal object CharacterRenderer {
                         offsetYLocalPx = -tr.len(4f)
                     )
                 }
-                // 6. Front Sword Arm (full kimono sleeve covering shoulder socket cleanly -> tapered forearm & fist)
+                // 6. Front Sword Arm (kimono sleeve anchored flush over upper shoulder cap -> tapered forearm & fist)
                 spriteBank.heroUpperArm?.let {
-                    drawBoneSprite(it, pFrontShoulder, pFElbow, facing, thicknessScale = 1.04f, overlapRatio = 0.20f, hurtFlash = isHurt)
+                    drawBoneSprite(it, pFrontShoulder, pFElbowAdj, facing, thicknessScale = 0.99f, overlapRatio = 0.20f, hurtFlash = isHurt)
                 }
-                // 7. Tempered Steel Katana (tsuba cleanly ahead of front fist, both hands on wrapped hilt)
+                // 7. Tempered Steel Katana (shrunk 1-2 notches for sharp silhouette proportions, both hands on wrapped hilt)
                 spriteBank.heroKatana?.let {
                     drawBoneSprite(
                         bitmap = it,
                         a = pSwordHilt,
                         b = pSwordTip,
                         facing = facing,
-                        thicknessScale = 1.12f,
+                        thicknessScale = 1.04f,
                         overlapRatio = 0.10f,
                         horizontalBoneAxis = true,
                         handlePivotFrac = 0.22f,
@@ -338,7 +346,7 @@ internal object CharacterRenderer {
                     )
                 }
                 spriteBank.heroForearm?.let {
-                    drawBoneSprite(it, pFElbow, pFHandGrip, facing, thicknessScale = 0.96f, overlapRatio = 0.16f, hurtFlash = isHurt)
+                    drawBoneSprite(it, pFElbowAdj, pFHandGrip, facing, thicknessScale = 0.93f, overlapRatio = 0.16f, hurtFlash = isHurt)
                 }
             }
         } else {

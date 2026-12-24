@@ -258,7 +258,7 @@ object ArenaRenderer {
             facing = snapshot.player.facing,
             scale = 1.0f,
             pose = heroPose,
-            swordLength = 114f
+            swordLength = CharacterRenderer.HERO_SWORD_LEN
         )
         with(CharacterRenderer) {
             drawHeroCharacter(

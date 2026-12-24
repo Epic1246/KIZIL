@@ -353,26 +353,44 @@ internal object MindReaderRenderer {
         val pSwordTip = tr.toScreen(joints.swordTip)
 
         val pBackShoulder = Offset(
-            pNeck.x + (pPelvis.x - pNeck.x) * 0.22f + facing * tr.len(8f * scale),
-            pNeck.y + (pPelvis.y - pNeck.y) * 0.22f
+            pNeck.x + (pPelvis.x - pNeck.x) * 0.15f + facing * tr.len(14f * scale),
+            pNeck.y + (pPelvis.y - pNeck.y) * 0.15f
         )
         val pFrontShoulder = Offset(
-            pNeck.x + (pPelvis.x - pNeck.x) * 0.24f - facing * tr.len(11f * scale),
-            pNeck.y + (pPelvis.y - pNeck.y) * 0.24f
+            pNeck.x + (pPelvis.x - pNeck.x) * 0.14f - facing * tr.len(16f * scale),
+            pNeck.y + (pPelvis.y - pNeck.y) * 0.14f
         )
-        val bArmDx = pBHand.x - pBElbow.x
-        val bArmDy = pBHand.y - pBElbow.y
+        // Shift front arm + katana assembly cleanly into the near tattered sleeve opening while keeping exact arm length/size!
+        val frontShiftX = -facing * tr.len(8.5f * scale)
+        val frontShiftY = (pPelvis.y - pNeck.y) * 0.02f
+        val pFElbowAdj = Offset(pFElbow.x + frontShiftX, pFElbow.y + frontShiftY)
+        val pFHandAdj = Offset(pFHand.x + frontShiftX, pFHand.y + frontShiftY)
+        val pSwordHiltAdj = Offset(pSwordHilt.x + frontShiftX, pSwordHilt.y + frontShiftY)
+        val pSwordTipAdj = Offset(pSwordTip.x + frontShiftX, pSwordTip.y + frontShiftY)
+
+        val backHandOnSword = hypot(joints.backHand.x - joints.swordHilt.x, joints.backHand.y - joints.swordHilt.y) <= 22f * scale
+        val backShiftX = (pBackShoulder.x - pNeck.x) * 0.65f
+        val backShiftY = (pBackShoulder.y - pNeck.y) * 0.65f
+        val pBElbowAdj = Offset(pBElbow.x + backShiftX, pBElbow.y + backShiftY)
+        val pBHandAdj = if (backHandOnSword) {
+            Offset(pBHand.x + frontShiftX, pBHand.y + frontShiftY)
+        } else {
+            Offset(pBHand.x + backShiftX, pBHand.y + backShiftY)
+        }
+
+        val bArmDx = pBHandAdj.x - pBElbowAdj.x
+        val bArmDy = pBHandAdj.y - pBElbowAdj.y
         val bArmLen = hypot(bArmDx, bArmDy).coerceAtLeast(1f)
         val pBHandGrip = Offset(
-            pBHand.x + (bArmDx / bArmLen) * tr.len(3.0f * scale),
-            pBHand.y + (bArmDy / bArmLen) * tr.len(3.0f * scale)
+            pBHandAdj.x + (bArmDx / bArmLen) * tr.len(3.0f * scale),
+            pBHandAdj.y + (bArmDy / bArmLen) * tr.len(3.0f * scale)
         )
-        val fArmDx = pFHand.x - pFElbow.x
-        val fArmDy = pFHand.y - pFElbow.y
+        val fArmDx = pFHandAdj.x - pFElbowAdj.x
+        val fArmDy = pFHandAdj.y - pFElbowAdj.y
         val fArmLen = hypot(fArmDx, fArmDy).coerceAtLeast(1f)
         val pFHandGrip = Offset(
-            pFHand.x + (fArmDx / fArmLen) * tr.len(3.0f * scale),
-            pFHand.y + (fArmDy / fArmLen) * tr.len(3.0f * scale)
+            pFHandAdj.x + (fArmDx / fArmLen) * tr.len(3.0f * scale),
+            pFHandAdj.y + (fArmDy / fArmLen) * tr.len(3.0f * scale)
         )
 
         with(AnimeBoneDrawer) {
@@ -383,16 +401,16 @@ internal object MindReaderRenderer {
             spriteBank.mindShin?.let {
                 drawBoneSprite(it, pBKnee, pBFoot, facing, thicknessScale = 1.00f, overlapRatio = 0.15f, hurtFlash = hurtFlash, colorFilterOverride = backLimbDepthFilter)
             }
-            // 2. Back Arm (emerging naturally from far sleeve)
+            // 2. Back Arm (emerging naturally from far tattered sleeve)
             spriteBank.mindUpperArm?.let {
-                drawBoneSprite(it, pBackShoulder, pBElbow, facing, thicknessScale = 0.72f, overlapRatio = 0.14f, hurtFlash = hurtFlash, colorFilterOverride = backLimbDepthFilter)
+                drawBoneSprite(it, pBackShoulder, pBElbowAdj, facing, thicknessScale = 0.72f, overlapRatio = 0.14f, hurtFlash = hurtFlash, colorFilterOverride = backLimbDepthFilter)
             }
             spriteBank.mindForearm?.let {
-                drawBoneSprite(it, pBElbow, pBHandGrip, facing, thicknessScale = 0.94f, overlapRatio = 0.16f, hurtFlash = hurtFlash, colorFilterOverride = backLimbDepthFilter)
+                drawBoneSprite(it, pBElbowAdj, pBHandGrip, facing, thicknessScale = 0.94f, overlapRatio = 0.16f, hurtFlash = hurtFlash, colorFilterOverride = backLimbDepthFilter)
             }
             // 2b. Front Upper Arm tucked cleanly INSIDE torso's painted tattered short sleeve (zero double-sleeve clutter!)
             spriteBank.mindUpperArm?.let {
-                drawBoneSprite(it, pFrontShoulder, pFElbow, facing, thicknessScale = 0.72f, overlapRatio = 0.14f, hurtFlash = hurtFlash)
+                drawBoneSprite(it, pFrontShoulder, pFElbowAdj, facing, thicknessScale = 0.72f, overlapRatio = 0.14f, hurtFlash = hurtFlash)
             }
             // 3. High-Collared Black Occult Coat Torso (painted tattered sleeves overlap shoulders seamlessly)
             spriteBank.mindTorso?.let {
@@ -421,8 +439,8 @@ internal object MindReaderRenderer {
             spriteBank.mindBlade?.let {
                 drawBoneSprite(
                     bitmap = it,
-                    a = pSwordHilt,
-                    b = pSwordTip,
+                    a = pSwordHiltAdj,
+                    b = pSwordTipAdj,
                     facing = facing,
                     thicknessScale = 1.06f,
                     overlapRatio = 0.10f,
@@ -431,9 +449,9 @@ internal object MindReaderRenderer {
                     hurtFlash = hurtFlash
                 )
             }
-            // 7. Front Bandaged Forearm emerging smoothly from tattered sleeve onto blade grip
+            // 7. Front Bandaged Forearm emerging directly out of near tattered short sleeve onto blade grip
             spriteBank.mindForearm?.let {
-                drawBoneSprite(it, pFElbow, pFHandGrip, facing, thicknessScale = 0.98f, overlapRatio = 0.16f, hurtFlash = hurtFlash)
+                drawBoneSprite(it, pFElbowAdj, pFHandGrip, facing, thicknessScale = 0.98f, overlapRatio = 0.16f, hurtFlash = hurtFlash)
             }
         }
     }

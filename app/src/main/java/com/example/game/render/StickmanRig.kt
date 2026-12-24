@@ -694,15 +694,15 @@ object StickmanRig {
     private val mindReaderIdleBase = StickPose(
         hipHeight = 86f,
         torsoLeanDeg = 6f,
-        frontShoulderDeg = -58f,
-        frontElbowDeg = -14f,
+        frontShoulderDeg = -102f,
+        frontElbowDeg = -10f,
         backShoulderDeg = -112f,
         backElbowDeg = -64f,
         frontHipDeg = -66f,
         frontKneeDeg = -96f,
         backHipDeg = -118f,
         backKneeDeg = -126f,
-        swordAngleDeg = -34f
+        swordAngleDeg = -32f
     )
 
     private val angelIdleBase = StickPose(

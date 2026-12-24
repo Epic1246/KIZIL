@@ -1697,10 +1697,10 @@ class CombatEngine(
                 val pivotX = px + facing * 14f
                 val pivotY = py + 102f
                 val angle = 2.05f - curved * 2.55f
-                val tx = pivotX + facing * (cos(angle) * 144f + 22f)
-                val ty = pivotY - sin(angle) * 108f + 16f
-                val bx = pivotX + facing * (cos(angle) * 52f + 12f)
-                val by = pivotY - sin(angle) * 44f + 12f
+                val tx = pivotX + facing * (cos(angle) * 124f + 18f)
+                val ty = pivotY - sin(angle) * 94f + 14f
+                val bx = pivotX + facing * (cos(angle) * 48f + 10f)
+                val by = pivotY - sin(angle) * 40f + 10f
                 TrailSample(tx, ty, bx, by, Color(0xFFFFF4D6))
             }
             // ATTACK_2: Rising spinning reverse crescent slashing from low knee to high sky
@@ -1708,10 +1708,10 @@ class CombatEngine(
                 val pivotX = px + facing * 26f
                 val pivotY = py + 114f
                 val angle = 1.65f - curved * 3.10f
-                val tx = pivotX + facing * cos(angle) * 142f
-                val ty = pivotY - sin(angle) * 142f
-                val bx = pivotX + facing * cos(angle) * 50f
-                val by = pivotY - sin(angle) * 50f
+                val tx = pivotX + facing * cos(angle) * 122f
+                val ty = pivotY - sin(angle) * 122f
+                val bx = pivotX + facing * cos(angle) * 46f
+                val by = pivotY - sin(angle) * 46f
                 TrailSample(tx, ty, bx, by, SunsetGold)
             }
             // ATTACK_3: Leaping two-handed finisher with clean sweeping steel-gold arc (no fire effect)
@@ -1720,10 +1720,10 @@ class CombatEngine(
                 val pivotX = px + facing * 30f
                 val pivotY = py + 124f + hopBoost
                 val angle = -2.15f + curved * 3.55f
-                val tx = pivotX + facing * cos(angle) * 158f
-                val ty = pivotY - sin(angle) * 152f
-                val bx = pivotX + facing * cos(angle) * 54f
-                val by = pivotY - sin(angle) * 52f
+                val tx = pivotX + facing * cos(angle) * 136f
+                val ty = pivotY - sin(angle) * 132f
+                val bx = pivotX + facing * cos(angle) * 50f
+                val by = pivotY - sin(angle) * 48f
                 TrailSample(tx, ty, bx, by, Color(0xFFFFF4D6))
             }
             // AIR_SLASH: Tight aerial spinning crescent wheel

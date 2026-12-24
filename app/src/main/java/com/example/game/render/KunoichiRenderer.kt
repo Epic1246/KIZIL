@@ -1280,9 +1280,35 @@ internal object KunoichiRenderer {
             spriteBank.yukinaHeadIdle
         }
 
-        val pShoulder = Offset(
-            pNeck.x + (pPelvis.x - pNeck.x) * 0.14f,
-            pNeck.y + (pPelvis.y - pNeck.y) * 0.14f
+        val pFrontShoulder = Offset(
+            pNeck.x + (pPelvis.x - pNeck.x) * 0.10f - facing * tr.len(8f * scale),
+            pNeck.y + (pPelvis.y - pNeck.y) * 0.10f
+        )
+        val pBackShoulder = Offset(
+            pNeck.x + (pPelvis.x - pNeck.x) * 0.10f - facing * tr.len(4f * scale),
+            pNeck.y + (pPelvis.y - pNeck.y) * 0.10f
+        )
+        val frontDeltaX = pFrontShoulder.x - pNeck.x
+        val frontDeltaY = pFrontShoulder.y - pNeck.y
+        val backDeltaX = pBackShoulder.x - pNeck.x
+        val backDeltaY = pBackShoulder.y - pNeck.y
+
+        // Keep back arm at full anatomical length (never squashed when pointing down-back!)
+        val backHandOnSword = hypot(joints.backHand.x - joints.swordHilt.x, joints.backHand.y - joints.swordHilt.y) <= 22f * scale
+        val pBElbowAdj = if (backHandOnSword) {
+            Offset(pBElbow.x + backDeltaX * 0.50f, pBElbow.y + backDeltaY * 0.50f)
+        } else {
+            Offset(pBElbow.x + backDeltaX, pBElbow.y + backDeltaY)
+        }
+        val pBHandAdj = if (backHandOnSword) {
+            pBHand
+        } else {
+            Offset(pBHand.x + backDeltaX, pBHand.y + backDeltaY)
+        }
+        // Keep front arm balanced (prevents raised overhead front arm from ballooning relative to back arm)
+        val pFElbowAdj = Offset(
+            pFElbow.x + frontDeltaX * 0.65f,
+            pFElbow.y + frontDeltaY * 0.65f
         )
 
         with(AnimeBoneDrawer) {
@@ -1293,12 +1319,12 @@ internal object KunoichiRenderer {
             spriteBank.yukinaShin?.let {
                 drawBoneSprite(it, pBKnee, pBFoot, facing, thicknessScale = 1.02f, overlapRatio = 0.15f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = backLimbDepthFilter)
             }
-            // 2. Back Arm (balanced athletic anime proportions anchored at anatomical shoulder socket)
+            // 2. Back Arm (full balanced athletic proportions matching front arm, anchored cleanly at shoulder)
             spriteBank.yukinaUpperArm?.let {
-                drawBoneSprite(it, pShoulder, pBElbow, facing, thicknessScale = 0.80f, overlapRatio = 0.12f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = backLimbDepthFilter)
+                drawBoneSprite(it, pBackShoulder, pBElbowAdj, facing, thicknessScale = 0.94f, overlapRatio = 0.15f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = backLimbDepthFilter)
             }
             spriteBank.yukinaForearm?.let {
-                drawBoneSprite(it, pBElbow, pBHand, facing, thicknessScale = 0.72f, overlapRatio = 0.09f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = backLimbDepthFilter)
+                drawBoneSprite(it, pBElbowAdj, pBHandAdj, facing, thicknessScale = 0.92f, overlapRatio = 0.13f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = backLimbDepthFilter)
             }
             // 3. Pearl-White Tunic + Vivid Crimson Obi Torso (fuller balanced silhouette matching Hero presence)
             spriteBank.yukinaTorso?.let {
@@ -1344,12 +1370,12 @@ internal object KunoichiRenderer {
                     )
                 }
             }
-            // 7. Front Sword Arm (balanced athletic proportions anchored cleanly at shoulder socket)
+            // 7. Front Sword Arm (balanced athletic proportions anchored cleanly at near shoulder socket)
             spriteBank.yukinaUpperArm?.let {
-                drawBoneSprite(it, pShoulder, pFElbow, facing, thicknessScale = 0.82f, overlapRatio = 0.12f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = frontFilter)
+                drawBoneSprite(it, pFrontShoulder, pFElbowAdj, facing, thicknessScale = 0.84f, overlapRatio = 0.13f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = frontFilter)
             }
             spriteBank.yukinaForearm?.let {
-                drawBoneSprite(it, pFElbow, pFHand, facing, thicknessScale = 0.74f, overlapRatio = 0.09f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = frontFilter)
+                drawBoneSprite(it, pFElbowAdj, pFHand, facing, thicknessScale = 0.84f, overlapRatio = 0.12f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = frontFilter)
             }
         }
     }
