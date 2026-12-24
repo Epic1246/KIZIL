@@ -96,17 +96,30 @@ object ArenaRenderer {
             drawSlowMoBackdrop(snapshot.slowMoOverlayAlpha, snapshot.worldTime)
         }
 
-        // 5. Boss Telegraph Auras (Unblockable crimson ground surge / Sky-leap drop target / Angel flight path & updraft)
+        // 5. Boss Telegraph Auras (Unblockable crimson ground surge / Sky-leap drop target / Angel flight path & updraft / Cosmic giant stomp, maze & rift portal)
         drawBossTelegraphAuras(snapshot, tr)
-        if (snapshot.bossType == BossType.CELESTIAL_ANGEL) {
+        val effBossForFx = if (snapshot.bossType == BossType.COSMIC_ENTITY && snapshot.cosmic.riftActive) {
+            snapshot.cosmic.riftCurrentBoss ?: BossType.COSMIC_ENTITY
+        } else {
+            snapshot.bossType
+        }
+        if (effBossForFx == BossType.CELESTIAL_ANGEL) {
             with(AngelRenderer) {
                 drawUpdraftVortex(snapshot, tr)
                 drawAngelFlightTelegraph(snapshot, tr)
             }
         }
+        if (snapshot.bossType == BossType.COSMIC_ENTITY) {
+            with(CosmicRenderer) {
+                drawCosmicGiantStompTelegraph(snapshot, tr)
+                drawCosmicCrimsonMaze(snapshot, tr)
+                drawCosmicDimensionalRiftPortal(snapshot, tr)
+            }
+        }
 
-        // 5b. Boss 2 Phase 3 — 100-Clone Zoomed-Out Flying Kick Storm (background swarm + diving clones + telegraphs)
-        if (snapshot.bossType == BossType.WHITE_KUNOICHI &&
+        // 5b. Boss 2 Phase 3 (and Boss 5 Rift Mini Clone Storm) — Zoomed-Out Flying Kick Storm
+        if ((snapshot.bossType == BossType.WHITE_KUNOICHI ||
+                (snapshot.bossType == BossType.COSMIC_ENTITY && snapshot.cosmic.riftActive)) &&
             (snapshot.boss.action == BossAction.CLONE_STORM_100 || snapshot.flyingKickClones.isNotEmpty())
         ) {
             with(KunoichiRenderer) {
@@ -136,7 +149,7 @@ object ArenaRenderer {
         }
         drawSlashRibbon(snapshot.playerTrail, tr, opacityScale = 0.85f, edgeAlphaScale = 0.90f)
 
-        // 7a. Boss 2 Phase 2 Flanking Twin Shadow Clone (appears visibly right as the body splits at t >= 0.34)
+        // 7a. Boss 2 Phase 2 (and Boss 5 Rift) Flanking Twin Shadow Clone
         snapshot.twinClone?.let { clone ->
             val showClone = clone.active && (!isKunoichiPhase2Split || phase2SplitT >= 0.34f)
             if (showClone) {
@@ -161,15 +174,56 @@ object ArenaRenderer {
             }
         }
 
-        // 7b. Active Boss Rig (Boss 1: Karan / Boss 2: Yukina / Boss 3: Yomi / Boss 4: Seraf) — full 60-120 FPS smoothness!
+        // 7b. Active Boss Rig (Boss 1–5; in Boss 5 Phase 5 Dimensional Rifts, renders the summoned boss while Astralis floats above!)
+        val isCosmicRiftSummon = snapshot.bossType == BossType.COSMIC_ENTITY &&
+            snapshot.cosmic.riftActive &&
+            snapshot.cosmic.riftCurrentBoss != null
+        if (isCosmicRiftSummon) {
+            // Astralis hovering majestically above the arena orchestrating the dimensional rifts!
+            val watcherBoss = snapshot.boss.copy(
+                x = sin(snapshot.worldTime * 1.1f) * 110f,
+                y = 265f + sin(snapshot.worldTime * 2.4f) * 12f,
+                facing = if (snapshot.player.x >= 0f) 1f else -1f,
+                action = BossAction.COSMIC_RIFT_GAUNTLET
+            )
+            val watcherPose = StickmanRig.computeBossPose(
+                boss = watcherBoss,
+                worldTime = snapshot.worldTime,
+                preset = snapshot.attackSpeedPreset,
+                bossType = BossType.COSMIC_ENTITY,
+                cosmic = snapshot.cosmic
+            )
+            val watcherJoints = StickmanRig.buildSkeleton(
+                rootX = watcherBoss.x,
+                rootY = watcherBoss.y,
+                facing = watcherBoss.facing,
+                scale = CosmicRenderer.COSMIC_BASE_SCALE * 0.88f,
+                pose = watcherPose,
+                swordLength = CosmicRenderer.COSMIC_SWORD_LEN * 0.88f
+            )
+            with(CosmicRenderer) {
+                drawCosmicBoss(
+                    boss = watcherBoss,
+                    cosmic = snapshot.cosmic.copy(giantScale = 0.88f),
+                    joints = watcherJoints,
+                    tr = tr,
+                    worldTime = snapshot.worldTime,
+                    spriteBank = spriteBank,
+                    alpha = 0.82f
+                )
+            }
+        }
+
+        val renderBossType = if (isCosmicRiftSummon) (snapshot.cosmic.riftCurrentBoss ?: snapshot.bossType) else snapshot.bossType
         val bossPose = StickmanRig.computeBossPose(
             boss = snapshot.boss,
             worldTime = snapshot.worldTime,
             preset = snapshot.attackSpeedPreset,
             bossType = snapshot.bossType,
-            mind = snapshot.mindReader
+            mind = snapshot.mindReader,
+            cosmic = snapshot.cosmic
         )
-        when (snapshot.bossType) {
+        when (renderBossType) {
             BossType.WHITE_KUNOICHI -> {
                 val kunoichiJoints = StickmanRig.buildSkeleton(
                     rootX = snapshot.boss.x,
@@ -231,6 +285,27 @@ object ArenaRenderer {
                     )
                 }
             }
+            BossType.COSMIC_ENTITY -> {
+                val cosmicScale = CosmicRenderer.COSMIC_BASE_SCALE * snapshot.cosmic.giantScale
+                val cosmicJoints = StickmanRig.buildSkeleton(
+                    rootX = snapshot.boss.x,
+                    rootY = snapshot.boss.y,
+                    facing = snapshot.boss.facing,
+                    scale = cosmicScale,
+                    pose = bossPose,
+                    swordLength = CosmicRenderer.COSMIC_SWORD_LEN * snapshot.cosmic.giantScale
+                )
+                with(CosmicRenderer) {
+                    drawCosmicBoss(
+                        boss = snapshot.boss,
+                        cosmic = snapshot.cosmic,
+                        joints = cosmicJoints,
+                        tr = tr,
+                        worldTime = snapshot.worldTime,
+                        spriteBank = spriteBank
+                    )
+                }
+            }
             BossType.CRIMSON_RONIN -> {
                 val bossJoints = StickmanRig.buildSkeleton(
                     rootX = snapshot.boss.x,
@@ -246,8 +321,9 @@ object ArenaRenderer {
             }
         }
 
-        // 8. Hero Detailed Ronin Samurai Rig (+ Dodge / SlowMo afterimages + Cloud Arena flying legs + full native 60-120 FPS sword strikes!)
-        val heroInCloud = snapshot.bossType == BossType.CELESTIAL_ANGEL && snapshot.angel.cloudArenaActive
+        // 8. Hero Detailed Ronin Samurai Rig (+ Cloud Arena & Cosmic Maze hovering flying legs!)
+        val heroInCloud = (snapshot.bossType == BossType.CELESTIAL_ANGEL && snapshot.angel.cloudArenaActive) ||
+            (snapshot.bossType == BossType.COSMIC_ENTITY && snapshot.cosmic.mazeActive)
         val heroPose = StickmanRig.computePlayerPose(
             player = snapshot.player,
             worldTime = snapshot.worldTime,
@@ -258,9 +334,9 @@ object ArenaRenderer {
             rootX = snapshot.player.x,
             rootY = snapshot.player.y,
             facing = snapshot.player.facing,
-            scale = 1.0f,
+            scale = if (snapshot.cosmic.mazeActive) 0.72f else 1.0f,
             pose = heroPose,
-            swordLength = CharacterRenderer.HERO_SWORD_LEN
+            swordLength = CharacterRenderer.HERO_SWORD_LEN * (if (snapshot.cosmic.mazeActive) 0.72f else 1.0f)
         )
         with(CharacterRenderer) {
             drawHeroCharacter(
@@ -280,8 +356,8 @@ object ArenaRenderer {
         // 10. Arcane Beam (Charging Orb + Targeting Line + Roaring Laser)
         drawArcaneBeam(snapshot.beam, tr, snapshot.worldTime)
 
-        // 11. Pending -125ms Parry Grace Tension Rings (suppressed when Celestial Angel is invisible so player relies purely on audio!)
-        val suppressInvisibleRing = snapshot.bossType == BossType.CELESTIAL_ANGEL && snapshot.angel.invisible
+        // 11. Pending -125ms Parry Grace Tension Rings (suppressed when Angel/Rift Seraf is invisible so player relies purely on audio!)
+        val suppressInvisibleRing = effBossForFx == BossType.CELESTIAL_ANGEL && snapshot.angel.invisible
         if (!suppressInvisibleRing) {
             for (pending in snapshot.pendingImpacts) {
                 drawPendingImpactRing(pending, tr)
@@ -325,6 +401,7 @@ object ArenaRenderer {
             BossType.CRIMSON_RONIN -> spriteBank?.bgRonin
             BossType.MIND_READER -> spriteBank?.bgMindReader
             BossType.CELESTIAL_ANGEL -> spriteBank?.bgAngelGround
+            BossType.COSMIC_ENTITY -> spriteBank?.bgCosmic
             BossType.WHITE_KUNOICHI -> null // Yukina exclusively keeps the current sunlit cherry-blossom Torii parallax backdrop!
         }
 
@@ -573,17 +650,20 @@ object ArenaRenderer {
             drawBloodStains(snapshot.bloodStains, tr)
         }
 
-        // Contact shadows beneath Player, Boss & Phase 2 Twin Clone (hidden when Angel is invisible!)
-        if (cloudBlend < 0.2f) {
+        // Contact shadows beneath Player, Boss & Phase 2 Twin Clone (hidden when Angel is invisible or inside Phase 4 maze!)
+        if (cloudBlend < 0.2f && !snapshot.cosmic.mazeActive) {
             drawContactShadow(tr.toScreen(snapshot.player.x, 0f), tr.len(42f), snapshot.player.y)
-            val bossShadowAlpha = if (snapshot.bossType == BossType.CELESTIAL_ANGEL) {
+            val bossShadowAlpha = if (snapshot.bossType == BossType.CELESTIAL_ANGEL ||
+                (snapshot.bossType == BossType.COSMIC_ENTITY && snapshot.cosmic.riftCurrentBoss == BossType.CELESTIAL_ANGEL)
+            ) {
                 AngelRenderer.effectiveOpacity(snapshot.boss, snapshot.angel)
             } else {
                 1f
             }
-            if (snapshot.boss.y < 380f && bossShadowAlpha > 0.05f) {
+            if (snapshot.boss.y < 460f && bossShadowAlpha > 0.05f) {
                 val bossShadowRadius = when (snapshot.bossType) {
                     BossType.WHITE_KUNOICHI -> 42f
+                    BossType.COSMIC_ENTITY -> 56f * snapshot.cosmic.giantScale
                     else -> 54f
                 }
                 drawContactShadow(tr.toScreen(snapshot.boss.x, 0f), tr.len(bossShadowRadius), snapshot.boss.y, bossShadowAlpha)

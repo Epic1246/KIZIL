@@ -50,5 +50,9 @@
     <string name="boss_4_title">GÖK MELEĞİ</string>
     <string name="boss_4_name">SERAF</string>
     <string name="btn_next_boss_angel">SONRAKİ BOSS: GÖK MELEĞİ</string>
-    <string name="victory_boss4_subtitle">Gök Meleği Seraf bulutlardan yere indirildi. Kılıcın gökleri dahi yardı.</string>
+    <string name="victory_boss4_subtitle">Gök Meleği Seraf bulutlardan yere indirildi. Evrenin ötesinden kozmik bir varlık uyanıyor.</string>
+    <string name="boss_5_title">KOZMİK VARLIK</string>
+    <string name="boss_5_name">ASTRALİS</string>
+    <string name="btn_next_boss_cosmic">SON BOSS: KOZMİK VARLIK</string>
+    <string name="victory_boss5_subtitle">Kozmik Varlık Astralis ve tüm boyut yarıkları yenildi! Kılıcın evrenin efendisi oldu.</string>
 </resources>

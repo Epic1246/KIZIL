@@ -33,6 +33,8 @@ data class CombatHudState(
     val bossTotalPhases: Int,
     val bossPhase2ThresholdRatio: Float,
     val bossPhase3ThresholdRatio: Float?,
+    val bossPhase4ThresholdRatio: Float?,
+    val bossPhase5ThresholdRatio: Float?,
     val playerHp: Int,
     val playerMaxHp: Int,
     val playerHealGlow: Boolean,
@@ -66,6 +68,10 @@ data class CombatHudState(
     val mindHitsRequired: Int,
     val angelInvisible: Boolean,
     val angelCloudArenaActive: Boolean,
+    val cosmicMazeActive: Boolean,
+    val cosmicRiftActive: Boolean,
+    val cosmicRiftWaveIndex: Int,
+    val cosmicRiftWaveTotal: Int,
     val resultStats: CombatStats?
 ) {
     val controlHintAlpha: Float get() = controlHintStep / 20f
@@ -76,6 +82,7 @@ data class CombatHudState(
             val p = s.player
             val m = s.mindReader
             val a = s.angel
+            val c = s.cosmic
             val isPlaying = s.screenMode == ScreenMode.PLAYING
             val isResult = s.screenMode == ScreenMode.VICTORY || s.screenMode == ScreenMode.DEFEAT
             val urgency = when {
@@ -94,6 +101,8 @@ data class CombatHudState(
                 bossTotalPhases = s.bossTotalPhases,
                 bossPhase2ThresholdRatio = s.bossPhase2ThresholdRatio,
                 bossPhase3ThresholdRatio = s.bossPhase3ThresholdRatio,
+                bossPhase4ThresholdRatio = s.bossPhase4ThresholdRatio,
+                bossPhase5ThresholdRatio = s.bossPhase5ThresholdRatio,
                 playerHp = p.hp,
                 playerMaxHp = p.maxHp,
                 playerHealGlow = p.healFlashTimer > 0.05f,
@@ -127,6 +136,10 @@ data class CombatHudState(
                 mindHitsRequired = m.hitsRequiredForReplay,
                 angelInvisible = isPlaying && s.bossType == BossType.CELESTIAL_ANGEL && a.invisible,
                 angelCloudArenaActive = isPlaying && s.bossType == BossType.CELESTIAL_ANGEL && a.cloudArenaActive,
+                cosmicMazeActive = isPlaying && s.bossType == BossType.COSMIC_ENTITY && c.mazeActive,
+                cosmicRiftActive = isPlaying && s.bossType == BossType.COSMIC_ENTITY && c.riftActive,
+                cosmicRiftWaveIndex = c.riftWaveIndex,
+                cosmicRiftWaveTotal = c.riftQueue.size,
                 resultStats = if (isResult) s.stats else null
             )
         }

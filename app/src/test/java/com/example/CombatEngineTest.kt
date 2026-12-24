@@ -1722,5 +1722,271 @@ class CombatEngineTest {
             dodgeRate in 0.22f..0.58f
         )
     }
+
+    @Test
+    fun `boss 5 cosmic entity phases 1 to 3 have 10-hit combos, 0_75 fast phase 2, and giant zero-shockwave stomp with rare breather`() {
+        val engine = CombatEngine()
+        engine.startBattleForBoss(BossType.COSMIC_ENTITY)
+        val initial = engine.getSnapshot()
+        assertEquals(BossType.COSMIC_ENTITY, initial.bossType)
+        assertEquals(5, initial.bossTotalPhases)
+        assertEquals(0.80f, initial.bossPhase2ThresholdRatio, 0.001f)
+        assertEquals(0.60f, initial.bossPhase3ThresholdRatio ?: 0f, 0.001f)
+        assertEquals(0.40f, initial.bossPhase4ThresholdRatio ?: 0f, 0.001f)
+        assertEquals(0.20f, initial.bossPhase5ThresholdRatio ?: 0f, 0.001f)
+
+        // Phase 1: starts 10-hit Giant Galaxy Sword Combo at Angel speed (1.0x)
+        var p1Hit0Time = 0f
+        var sawP1Combo = false
+        for (f in 0 until 300) {
+            val s = engine.getSnapshot()
+            if (s.boss.action == BossAction.SWORD_COMBO) {
+                sawP1Combo = true
+                assertEquals("Cosmic Phase 1 combo must have 10 hits", 10, s.boss.activePattern?.hits?.size)
+                if (s.boss.currentHitIndex == 0) {
+                    p1Hit0Time += 1f / 60f
+                } else {
+                    break
+                }
+            }
+            if (s.pendingImpacts.isNotEmpty()) engine.onParryInput()
+            engine.tick(1f / 60f)
+        }
+        assertTrue("Cosmic Phase 1 must launch 10-hit sword combo", sawP1Combo)
+        assertTrue("Phase 1 hit 0 duration must be positive", p1Hit0Time > 0.20f)
+
+        // Transition to Phase 2 (<= 80% HP): very fast (0.75x duration) 10-hit combo!
+        val dmgMethod = CombatEngine::class.java.getDeclaredMethod("applyDamageToBoss", Int::class.javaPrimitiveType, Boolean::class.javaPrimitiveType).apply { isAccessible = true }
+        dmgMethod.invoke(engine, 520, true)
+        assertEquals(2, engine.getSnapshot().boss.phase)
+        advance(engine, 1.3f)
+
+        var p2Hit0Time = 0f
+        var sawP2Combo = false
+        for (f in 0 until 300) {
+            val s = engine.getSnapshot()
+            if (s.boss.action == BossAction.SWORD_COMBO) {
+                sawP2Combo = true
+                assertEquals("Cosmic Phase 2 combo must have 10 hits", 10, s.boss.activePattern?.hits?.size)
+                if (s.boss.currentHitIndex == 0) {
+                    p2Hit0Time += 1f / 60f
+                } else {
+                    break
+                }
+            }
+            if (s.pendingImpacts.isNotEmpty()) engine.onParryInput()
+            engine.tick(1f / 60f)
+        }
+        assertTrue("Cosmic Phase 2 must launch 10-hit fast sword combo", sawP2Combo)
+        val ratio = p2Hit0Time / p1Hit0Time
+        assertTrue("Phase 2 hit duration must be ~0.75x of Phase 1 (ratio=$ratio, p1=$p1Hit0Time, p2=$p2Hit0Time)", ratio in 0.65f..0.85f)
+
+        // Transition to Phase 3 (<= 60% HP): Giant Grow -> Continuous Giant Stomps (ZERO shockwaves!) -> Rare Breather!
+        dmgMethod.invoke(engine, 520, true)
+        assertEquals(3, engine.getSnapshot().boss.phase)
+        assertEquals(BossAction.COSMIC_GIANT_GROW, engine.getSnapshot().boss.action)
+
+        var sawGiantScale = false
+        var sawDeepZoom = false
+        var sawGiantStomp = false
+        var sawRareBreather = false
+        for (f in 0 until 1200) {
+            val s = engine.getSnapshot()
+            if (s.cosmic.giantScale >= CombatEngine.COSMIC_GIANT_SCALE - 0.05f) sawGiantScale = true
+            if (s.camera.zoom <= CombatEngine.COSMIC_GIANT_ZOOM + 0.06f) sawDeepZoom = true
+            if (s.boss.action == BossAction.COSMIC_GIANT_STOMP) {
+                sawGiantStomp = true
+                assertTrue("Phase 3 giant stomp must NEVER spawn shockwaves", s.shockwaves.isEmpty())
+                // Dodge away from locked stomp target so Hero stays alive
+                if (s.cosmic.giantStompStage == com.example.game.model.SkyLeapStage.APEX &&
+                    abs(s.player.x - s.cosmic.giantTargetX) < CombatEngine.COSMIC_GIANT_STOMP_HALF_WIDTH + 30f
+                ) {
+                    engine.onDodgeSwipe(if (s.player.x >= 0f) -1f else 1f)
+                }
+            }
+            if (s.boss.action == BossAction.COSMIC_GIANT_BREATHER) {
+                sawRareBreather = true
+                break
+            }
+            engine.tick(1f / 60f)
+        }
+        assertTrue("Phase 3 must scale Astralis up to colossal giant size", sawGiantScale)
+        assertTrue("Phase 3 must zoom camera far out (<= 0.50)", sawDeepZoom)
+        assertTrue("Phase 3 must execute giant stomp leaps", sawGiantStomp)
+        assertTrue("Phase 3 must rarely pause in COSMIC_GIANT_BREATHER after 4-5 stomps", sawRareBreather)
+    }
+
+    @Test
+    fun `boss 5 phase 4 crimson maze is randomly generated, solvable, drifts left into fixed beam, instant-kills on red wall, and enters phase 5 on exit`() {
+        val dmgMethod = CombatEngine::class.java.getDeclaredMethod("applyDamageToBoss", Int::class.javaPrimitiveType, Boolean::class.javaPrimitiveType).apply { isAccessible = true }
+
+        fun enterMaze(eng: CombatEngine) {
+            eng.startBattleForBoss(BossType.COSMIC_ENTITY)
+            dmgMethod.invoke(eng, 520, true) // Phase 2
+            dmgMethod.invoke(eng, 520, true) // Phase 3
+            dmgMethod.invoke(eng, 520, true) // Phase 4 -> Maze!
+        }
+
+        // 1. Two independent runs generate DIFFERENT random solvable mazes!
+        val e1 = CombatEngine()
+        val e2 = CombatEngine()
+        enterMaze(e1)
+        enterMaze(e2)
+        val m1 = e1.getSnapshot().cosmic
+        val m2 = e2.getSnapshot().cosmic
+        assertTrue("Phase 4 must activate crimson maze", m1.mazeActive && m2.mazeActive)
+        assertEquals(BossAction.COSMIC_MAZE_ACTIVE, e1.getSnapshot().boss.action)
+        assertTrue(
+            "Two independent Phase 4 runs must randomly generate different mazes",
+            m1.mazeCells != m2.mazeCells || m1.mazeStartRow != m2.mazeStartRow || m1.mazeExitRow != m2.mazeExitRow
+        )
+
+        // 2. Fixed Left Beam stays stationary while BOTH mazeOriginX AND Hero X drift LEFTWARD together!
+        val originBefore = e1.getSnapshot().cosmic.mazeOriginX
+        val heroXBefore = e1.getSnapshot().player.x
+        val beamXBefore = e1.getSnapshot().cosmic.mazeBeamWorldX
+        advance(e1, 0.50f)
+        val afterDrift = e1.getSnapshot()
+        assertEquals("Left beam must stay strictly FIXED in world X", beamXBefore, afterDrift.cosmic.mazeBeamWorldX, 0.001f)
+        assertTrue("Maze must drift leftward toward the fixed left beam", afterDrift.cosmic.mazeOriginX < originBefore - 15f)
+        assertTrue("Hero inside maze must drift leftward together with the maze", afterDrift.player.x < heroXBefore - 15f)
+        assertTrue(
+            "Phase 4 camera must zoom out even deeper than Phase 3",
+            afterDrift.camera.zoom < CombatEngine.COSMIC_GIANT_ZOOM + 0.05f
+        )
+
+        // 3. Touching ANY crimson maze wall = INSTANT DEFEAT!
+        val wallTest = CombatEngine()
+        enterMaze(wallTest)
+        val curCell = wallTest.getSnapshot().cosmic.cellAt(0, wallTest.getSnapshot().cosmic.mazeStartRow)!!
+        assertTrue("Left outer boundary wall at col 0 must be solid crimson wall", curCell.wallLeft)
+        wallTest.onDodgeSwipe(-1f) // Swipe left directly into crimson laser rod
+        assertEquals("Touching a crimson maze wall must cause INSTANT DEFEAT", ScreenMode.DEFEAT, wallTest.getSnapshot().screenMode)
+        assertEquals(0, wallTest.getSnapshot().player.hp)
+
+        // 4. Waiting without escaping lets leftward drift push Hero into Fixed Left Beam = INSTANT DEFEAT!
+        val beamTest = CombatEngine()
+        enterMaze(beamTest)
+        advance(beamTest, 10.0f)
+        assertEquals("Drifting into fixed left cosmic beam must cause INSTANT DEFEAT", ScreenMode.DEFEAT, beamTest.getSnapshot().screenMode)
+        assertEquals(0, beamTest.getSnapshot().player.hp)
+
+        // 5. BFS-solve the randomly generated maze from (0, startRow) -> (cols-1, exitRow) and verify Phase 5 starts!
+        val solveEng = CombatEngine()
+        enterMaze(solveEng)
+        val maze = solveEng.getSnapshot().cosmic
+        val start = 0 to maze.mazeStartRow
+        val goal = (maze.mazeCols - 1) to maze.mazeExitRow
+        val parent = mutableMapOf<Pair<Int, Int>, Pair<Pair<Int, Int>, Pair<Int, Int>>>()
+        val queue = ArrayDeque<Pair<Int, Int>>()
+        queue.addLast(start)
+        parent[start] = start to (0 to 0)
+
+        while (queue.isNotEmpty()) {
+            val (c, r) = queue.removeFirst()
+            if (c to r == goal) break
+            val cell = maze.cellAt(c, r)!!
+            val moves = listOf(
+                Triple(0, 1, !cell.wallTop),
+                Triple(1, 0, !cell.wallRight),
+                Triple(0, -1, !cell.wallBottom),
+                Triple(-1, 0, !cell.wallLeft)
+            )
+            for ((dc, dr, open) in moves) {
+                if (!open) continue
+                val nc = c + dc
+                val nr = r + dr
+                if (nc in 0 until maze.mazeCols && nr in 0 until maze.mazeRows && (nc to nr) !in parent) {
+                    parent[nc to nr] = (c to r) to (dc to dr)
+                    queue.addLast(nc to nr)
+                }
+            }
+        }
+        assertTrue("Generated maze must ALWAYS have a valid solvable path from left to right exit", goal in parent)
+        val path = mutableListOf<Pair<Int, Int>>()
+        var cur = goal
+        while (cur != start) {
+            val (prev, dir) = parent[cur]!!
+            path.add(dir)
+            cur = prev
+        }
+        path.reverse()
+
+        for ((dc, dr) in path) {
+            when {
+                dr > 0 -> solveEng.onJumpSwipe()
+                dr < 0 -> solveEng.onCrouchSwipe()
+                dc > 0 -> solveEng.onDodgeSwipe(1f)
+                dc < 0 -> solveEng.onDodgeSwipe(-1f)
+            }
+            solveEng.tick(1f / 60f)
+        }
+        val p5Snap = solveEng.getSnapshot()
+        assertEquals("Exiting Phase 4 maze must advance directly to Phase 5", 5, p5Snap.boss.phase)
+        assertTrue("Phase 5 must activate Dimensional Rift Gauntlet", p5Snap.cosmic.riftActive)
+        assertTrue("Maze must deactivate on Phase 5 start", !p5Snap.cosmic.mazeActive)
+    }
+
+    @Test
+    fun `boss 5 phase 5 random dimensional rift gauntlet uses randomized bosses with shortened ultimates and ends in 10s stagger`() {
+        val dmgMethod = CombatEngine::class.java.getDeclaredMethod("applyDamageToBoss", Int::class.javaPrimitiveType, Boolean::class.javaPrimitiveType).apply { isAccessible = true }
+        val advanceRiftMethod = CombatEngine::class.java.getDeclaredMethod("advanceCosmicRiftWave").apply { isAccessible = true }
+
+        fun enterPhase5(eng: CombatEngine) {
+            eng.startBattleForBoss(BossType.COSMIC_ENTITY)
+            dmgMethod.invoke(eng, 520, true) // Phase 2
+            dmgMethod.invoke(eng, 520, true) // Phase 3
+            dmgMethod.invoke(eng, 520, true) // Phase 4
+            dmgMethod.invoke(eng, 520, true) // Phase 5!
+        }
+
+        // 1. Multiple runs randomize the Dimensional Rift wave sequence!
+        val queues = List(5) {
+            val e = CombatEngine()
+            enterPhase5(e)
+            e.getSnapshot().cosmic.riftQueue
+        }
+        assertTrue(
+            "Phase 5 rift waves must be in 8..10 range",
+            queues.all { it.size in CombatEngine.COSMIC_RIFT_MIN_WAVES..CombatEngine.COSMIC_RIFT_MAX_WAVES }
+        )
+        assertTrue(
+            "Phase 5 dimensional rift sequence must vary randomly across playthroughs",
+            queues.distinct().size >= 2
+        )
+
+        // 2. Verify shortened final-phase attacks & survival completion -> 10.0s STAGGER!
+        val engine = CombatEngine()
+        enterPhase5(engine)
+        val q = engine.getSnapshot().cosmic.riftQueue
+        var sawShortenedUltimateChecked = false
+        for (idx in q.indices) {
+            advance(engine, CombatEngine.COSMIC_RIFT_TRANSITION_SEC + 0.05f)
+            val snap = engine.getSnapshot()
+            val kind = snap.cosmic.riftCurrentKind
+            if (kind == com.example.game.model.CosmicRiftAttackKind.KARAN_P3_MINI_FRENZY) {
+                assertEquals(CombatEngine.COSMIC_RIFT_MINI_FRENZY_HITS, snap.boss.frenzyTotalHits)
+                sawShortenedUltimateChecked = true
+            } else if (kind == com.example.game.model.CosmicRiftAttackKind.YUKINA_P3_MINI_CLONE_STORM) {
+                assertEquals(CombatEngine.COSMIC_RIFT_MINI_STORM_CLONES, snap.cloneStormTotal)
+                sawShortenedUltimateChecked = true
+            } else if (kind == com.example.game.model.CosmicRiftAttackKind.SERAF_MINI_INVISIBLE_SWORD) {
+                assertEquals(4, snap.boss.activePattern?.hits?.size)
+                sawShortenedUltimateChecked = true
+            }
+            // Simulate surviving this wave
+            advanceRiftMethod.invoke(engine)
+        }
+        assertTrue("Shortened final-phase attacks must appear inside the 8..10 wave Phase 5 gauntlet", sawShortenedUltimateChecked)
+        val finale = engine.getSnapshot()
+        assertTrue("Dimensional Rift gauntlet must end after final wave", !finale.cosmic.riftActive)
+        assertEquals("Surviving Phase 5 rift gauntlet must stagger Astralis", BossAction.STAGGERED, finale.boss.action)
+        assertEquals(
+            "Astralis Phase 5 finale stagger must last a full 10 seconds",
+            CombatEngine.BOSS_ULTIMATE_STAGGER_SEC,
+            finale.boss.actionDuration,
+            0.01f
+        )
+    }
 }
 

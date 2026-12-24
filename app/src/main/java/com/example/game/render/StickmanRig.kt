@@ -759,18 +759,34 @@ object StickmanRig {
         swordAngleDeg = -28f
     )
 
+    private val cosmicIdleBase = StickPose(
+        hipHeight = 96f,
+        torsoLeanDeg = -6f,
+        frontShoulderDeg = -46f,
+        frontElbowDeg = -18f,
+        backShoulderDeg = -128f,
+        backElbowDeg = -96f,
+        frontHipDeg = -66f,
+        frontKneeDeg = -94f,
+        backHipDeg = -114f,
+        backKneeDeg = -124f,
+        swordAngleDeg = -22f
+    )
+
     fun computeBossPose(
         boss: BossState,
         worldTime: Float,
         preset: AttackSpeedPreset = AttackSpeedPreset.FLUID,
         bossType: BossType = BossType.CRIMSON_RONIN,
-        mind: MindReaderState = MindReaderState()
+        mind: MindReaderState = MindReaderState(),
+        cosmic: CosmicEntityState = CosmicEntityState()
     ): StickPose {
         val breathe = sin(worldTime * (if (boss.phase >= 2) 4.8f else 3.1f))
         val template = when (bossType) {
             BossType.WHITE_KUNOICHI -> kunoichiIdleBase
             BossType.MIND_READER -> mindReaderIdleBase
             BossType.CELESTIAL_ANGEL -> angelIdleBase
+            BossType.COSMIC_ENTITY -> cosmicIdleBase
             BossType.CRIMSON_RONIN -> bossIdleBase
         }
         val idle = template.copy(
@@ -908,7 +924,7 @@ object StickmanRig {
                 )
             }
 
-            BossAction.SWORD_COMBO -> computeBossSwordPose(boss, idle, preset, bossType)
+            BossAction.SWORD_COMBO -> computeBossSwordPose(boss, idle, preset, bossType, cosmic)
 
             BossAction.FRENZY_99 -> computeBossFrenzyPose(boss, idle, worldTime, preset)
 
@@ -1222,6 +1238,106 @@ object StickmanRig {
                 )
             }
 
+            BossAction.COSMIC_GIANT_GROW -> {
+                val pulse = sin(worldTime * 16f) * 5f
+                idle.copy(
+                    hipHeight = 102f,
+                    torsoLeanDeg = -16f,
+                    headTiltDeg = 12f,
+                    frontShoulderDeg = 42f + pulse,
+                    frontElbowDeg = 22f,
+                    backShoulderDeg = 148f - pulse,
+                    backElbowDeg = 166f,
+                    frontHipDeg = -64f,
+                    frontKneeDeg = -96f,
+                    backHipDeg = -118f,
+                    backKneeDeg = -126f,
+                    swordAngleDeg = 90f
+                )
+            }
+
+            BossAction.COSMIC_GIANT_STOMP -> {
+                val crouch = idle.copy(
+                    hipHeight = 56f,
+                    torsoLeanDeg = 32f,
+                    frontShoulderDeg = -62f,
+                    frontElbowDeg = -34f,
+                    backShoulderDeg = -124f,
+                    backElbowDeg = -94f,
+                    frontHipDeg = -30f,
+                    frontKneeDeg = -122f,
+                    backHipDeg = -140f,
+                    backKneeDeg = -156f
+                )
+                val airborne = idle.copy(
+                    hipHeight = 100f,
+                    torsoLeanDeg = 12f,
+                    frontShoulderDeg = 82f,
+                    frontElbowDeg = 114f,
+                    backShoulderDeg = 118f,
+                    backElbowDeg = 144f,
+                    frontHipDeg = -48f,
+                    frontKneeDeg = -124f,
+                    backHipDeg = -112f,
+                    backKneeDeg = -146f
+                )
+                val slam = idle.copy(
+                    hipHeight = 88f,
+                    torsoLeanDeg = 20f,
+                    frontShoulderDeg = -46f,
+                    frontElbowDeg = -26f,
+                    backShoulderDeg = -132f,
+                    backElbowDeg = -104f,
+                    frontHipDeg = -74f,
+                    frontKneeDeg = -92f,
+                    backHipDeg = -104f,
+                    backKneeDeg = -114f
+                )
+                val landed = crouch.copy(hipHeight = 52f, torsoLeanDeg = 40f)
+                when (cosmic.giantStompStage) {
+                    SkyLeapStage.CROUCH -> lerpPose(idle, crouch, easeOutCubic((boss.actionTimer / 0.16f).coerceIn(0f, 1f)))
+                    SkyLeapStage.ASCEND, SkyLeapStage.APEX -> airborne
+                    SkyLeapStage.SLAM -> slam
+                    SkyLeapStage.LANDED -> lerpPose(landed, idle, easeInOutCubic((boss.actionTimer / 0.24f).coerceIn(0f, 1f)))
+                }
+            }
+
+            BossAction.COSMIC_GIANT_BREATHER -> {
+                // Rare kneeling panting pose — head bowed, heavy heaving chest, hands resting near knees!
+                val pant = sin(worldTime * 7.8f)
+                idle.copy(
+                    hipHeight = 52f + pant * 4.5f,
+                    torsoLeanDeg = 42f + pant * 5f,
+                    headTiltDeg = -20f + pant * 4f,
+                    frontShoulderDeg = -76f,
+                    frontElbowDeg = -94f,
+                    backShoulderDeg = -96f,
+                    backElbowDeg = -112f,
+                    frontHipDeg = -26f,
+                    frontKneeDeg = -118f,
+                    backHipDeg = -144f,
+                    backKneeDeg = -160f
+                )
+            }
+
+            BossAction.COSMIC_MAZE_ACTIVE, BossAction.COSMIC_RIFT_GAUNTLET -> {
+                // Ominous floating Alien X meditation/channeling pose controlling the maze or dimensional rifts!
+                val hover = sin(worldTime * 3.6f) * 4f
+                idle.copy(
+                    hipHeight = 102f + hover,
+                    torsoLeanDeg = -8f,
+                    headTiltDeg = 6f,
+                    frontShoulderDeg = 22f,
+                    frontElbowDeg = 12f,
+                    backShoulderDeg = 156f,
+                    backElbowDeg = 166f,
+                    frontHipDeg = -74f,
+                    frontKneeDeg = -112f,
+                    backHipDeg = -104f,
+                    backKneeDeg = -128f
+                )
+            }
+
             BossAction.STAGGERED -> {
                 val t = (boss.actionTimer / boss.actionDuration.coerceAtLeast(0.01f)).coerceIn(0f, 1f)
                 if (t < 0.75f) bossStaggered
@@ -1519,26 +1635,41 @@ object StickmanRig {
         boss: BossState,
         idle: StickPose,
         preset: AttackSpeedPreset,
-        bossType: BossType = BossType.CRIMSON_RONIN
+        bossType: BossType = BossType.CRIMSON_RONIN,
+        cosmic: CosmicEntityState = CosmicEntityState()
     ): StickPose {
         val pattern = boss.activePattern ?: return idle
         val hit = pattern.hits.getOrNull(boss.currentHitIndex) ?: return idle
-        val isYukina = bossType == BossType.WHITE_KUNOICHI
-        val isAngel = bossType == BossType.CELESTIAL_ANGEL
+        val effBoss = if (bossType == BossType.COSMIC_ENTITY && cosmic.riftActive) {
+            cosmic.riftCurrentBoss ?: BossType.COSMIC_ENTITY
+        } else {
+            bossType
+        }
+        val isYukina = effBoss == BossType.WHITE_KUNOICHI
+        val isAngel = effBoss == BossType.CELESTIAL_ANGEL
+        val isCosmicOwn = bossType == BossType.COSMIC_ENTITY && !cosmic.riftActive
+        val isRiftYomi = bossType == BossType.COSMIC_ENTITY &&
+            cosmic.riftActive &&
+            cosmic.riftCurrentKind == CosmicRiftAttackKind.YOMI_MIRROR_BLITZ
         val effectivePreset = if (isYukina) AttackSpeedPreset.FLUID else preset
         val effectiveSpeed = if (isYukina) 1.00f else null
-        val effectivePhase = if (isYukina || isAngel) 1 else boss.phase
+        val effectivePhase = if (isYukina || isAngel || isCosmicOwn || isRiftYomi) 1 else boss.phase
+        val cosmicTimeMul = when {
+            isCosmicOwn && boss.phase >= 2 -> CombatEngine.COSMIC_PHASE2_TIME_MUL
+            isRiftYomi -> 0.62f
+            else -> 1.0f
+        }
         val speedMul = if (effectivePhase >= 2) 0.90f else 1.0f
         val (windPose, strikePose) = swordStylePoses(hit.style, idle)
 
         return when (boss.hitSubPhase) {
             HitSubPhase.WINDUP -> {
-                val dur = effectivePreset.windupDuration(hit, effectivePhase, effectiveSpeed)
+                val dur = (effectivePreset.windupDuration(hit, effectivePhase, effectiveSpeed) * cosmicTimeMul).coerceAtLeast(0.03f)
                 val t = easeOutCubic((boss.hitSubTimer / dur).coerceIn(0f, 1f))
                 lerpPose(idle, windPose, t)
             }
             HitSubPhase.ACTIVE -> {
-                val dur = effectivePreset.swingDuration(hit, effectivePhase, effectiveSpeed)
+                val dur = (effectivePreset.swingDuration(hit, effectivePhase, effectiveSpeed) * cosmicTimeMul).coerceAtLeast(0.05f)
                 val norm = (boss.hitSubTimer / dur).coerceIn(0f, 1f)
                 val curved = effectivePreset.applyCurve(norm)
                 lerpPose(windPose, strikePose, curved)

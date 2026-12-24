@@ -4,6 +4,8 @@ import androidx.compose.ui.graphics.Color
 import com.example.game.boss.BossCatalog
 import com.example.game.boss.BossDefinition
 import com.example.game.boss.CelestialAngelBoss
+import com.example.game.boss.CosmicEntityBoss
+import com.example.game.boss.CosmicMazeGenerator
 import com.example.game.boss.CrimsonRoninBoss
 import com.example.game.boss.MindReaderBoss
 import com.example.game.boss.WhiteShadowKunoichiBoss
@@ -140,6 +142,29 @@ class CombatEngine(
         const val CLOUD_DASH_SPEED = 1080f
         const val CLOUD_DASH_DURATION_SEC = 0.23f
         const val CLOUD_DASH_IFRAMES_SEC = 0.20f
+
+        // Boss 5: Kozmik Varlık — Astralis (Alien X-inspired 5-Phase Final Boss)
+        const val COSMIC_PHASE2_TIME_MUL = 0.75f
+        const val COSMIC_GIANT_SCALE = 3.15f
+        const val COSMIC_GIANT_ZOOM = 0.44f
+        const val COSMIC_GIANT_ARENA_HALF_WIDTH = 720f
+        const val COSMIC_GIANT_GROW_SEC = 1.45f
+        const val COSMIC_GIANT_BREATHER_SEC = 2.75f
+        const val COSMIC_GIANT_STOMP_HALF_WIDTH = 122f
+        const val COSMIC_MAZE_ZOOM = 0.34f
+        const val COSMIC_MAZE_COLS = 9
+        const val COSMIC_MAZE_ROWS = 5
+        const val COSMIC_MAZE_CELL_SIZE = 110f
+        const val COSMIC_MAZE_ORIGIN_X_START = -320f
+        const val COSMIC_MAZE_ORIGIN_Y = 65f
+        const val COSMIC_MAZE_BEAM_X = -680f
+        const val COSMIC_MAZE_BEAM_HALF_WIDTH = 44f
+        const val COSMIC_MAZE_SCROLL_SPEED = 48f
+        const val COSMIC_RIFT_MIN_WAVES = 8
+        const val COSMIC_RIFT_MAX_WAVES = 10
+        const val COSMIC_RIFT_TRANSITION_SEC = 0.56f
+        const val COSMIC_RIFT_MINI_FRENZY_HITS = 12
+        const val COSMIC_RIFT_MINI_STORM_CLONES = 10
 
         data class CloneStormSlot(
             val x: Float,
@@ -298,6 +323,8 @@ class CombatEngine(
             bossTotalPhases = bossDef.totalPhases,
             bossPhase2ThresholdRatio = bossDef.phase2HpThresholdRatio,
             bossPhase3ThresholdRatio = bossDef.phase3HpThresholdRatio,
+            bossPhase4ThresholdRatio = bossDef.phase4HpThresholdRatio,
+            bossPhase5ThresholdRatio = bossDef.phase5HpThresholdRatio,
             player = PlayerState(
                 x = -165f,
                 y = 0f,
@@ -321,6 +348,7 @@ class CombatEngine(
                 cloak = List(9) { ScarfNode(165f + it * 13f, 152f) }
             ),
             mindReader = MindReaderState(),
+            cosmic = CosmicEntityState(),
             ambientEmbers = embers,
             controlHintAlpha = 1f,
             attackSpeedPreset = preset
@@ -390,6 +418,18 @@ class CombatEngine(
         if (state.player.action == PlayerAction.MIND_CONTROLLED ||
             state.player.action == PlayerAction.CLOUD_ASCENT
         ) return
+
+        // Boss 5 Phase 4 Crimson Laser Maze: 4-way swipes navigate inside the drifting maze!
+        if (state.bossType == BossType.COSMIC_ENTITY && state.cosmic.mazeActive) {
+            when (rawInput) {
+                ControlInput.SWIPE_UP -> handleCosmicMazeSwipe(0, 1)
+                ControlInput.SWIPE_DOWN -> handleCosmicMazeSwipe(0, -1)
+                ControlInput.SWIPE_LEFT -> handleCosmicMazeSwipe(-1, 0)
+                ControlInput.SWIPE_RIGHT -> handleCosmicMazeSwipe(1, 0)
+                else -> Unit
+            }
+            return
+        }
 
         val action = if (state.bossType == BossType.MIND_READER && state.mindReader.mindControlActive) {
             state.mindReader.controlMapping[rawInput] ?: defaultControlMapping()[rawInput]!!
@@ -537,13 +577,23 @@ class CombatEngine(
             val pattern = b.activePattern
             val hit = pattern?.hits?.getOrNull(b.currentHitIndex)
             if (hit != null && !b.hitEvaluated) {
-                val isYukina = state.bossType == BossType.WHITE_KUNOICHI
-                val isAngel = state.bossType == BossType.CELESTIAL_ANGEL
+                val effBoss = effectiveAttackBossType()
+                val isYukina = effBoss == BossType.WHITE_KUNOICHI
+                val isAngel = effBoss == BossType.CELESTIAL_ANGEL
+                val isCosmicOwn = state.bossType == BossType.COSMIC_ENTITY && !state.cosmic.riftActive
+                val isRiftYomi = state.bossType == BossType.COSMIC_ENTITY &&
+                    state.cosmic.riftActive &&
+                    state.cosmic.riftCurrentKind == CosmicRiftAttackKind.YOMI_MIRROR_BLITZ
                 val preset = if (isYukina) AttackSpeedPreset.FLUID else state.attackSpeedPreset
                 val speedOv = if (isYukina) YUKINA_ATTACK_SPEED else null
-                val effPhase = if (isYukina || isAngel) 1 else b.phase
-                val windupDur = preset.windupDuration(hit, effPhase, speedOv)
-                val activeDur = preset.swingDuration(hit, effPhase, speedOv)
+                val effPhase = if (isYukina || isAngel || isCosmicOwn || isRiftYomi) 1 else b.phase
+                val cosmicTimeMul = when {
+                    isCosmicOwn && b.phase >= 2 -> COSMIC_PHASE2_TIME_MUL
+                    isRiftYomi -> 0.62f
+                    else -> 1.0f
+                }
+                val windupDur = preset.windupDuration(hit, effPhase, speedOv) * cosmicTimeMul
+                val activeDur = preset.swingDuration(hit, effPhase, speedOv) * cosmicTimeMul
                 val impactTimeInActive = activeDur * preset.impactProgress
                 val timeToImpact = when (b.hitSubPhase) {
                     HitSubPhase.WINDUP -> (windupDur - b.hitSubTimer).coerceAtLeast(0f) + impactTimeInActive
@@ -687,7 +737,12 @@ class CombatEngine(
         val p = state.player
         val b = state.boss
         val inCloud = state.angel.cloudArenaActive
-        val halfW = if (inCloud) CLOUD_ARENA_HALF_WIDTH else ARENA_HALF_WIDTH
+        val inGiantPhase = state.bossType == BossType.COSMIC_ENTITY && state.cosmic.giantScale > 1.5f
+        val halfW = when {
+            inCloud -> CLOUD_ARENA_HALF_WIDTH
+            inGiantPhase -> COSMIC_GIANT_ARENA_HALF_WIDTH
+            else -> ARENA_HALF_WIDTH
+        }
         val dirToBoss = if (b.x >= p.x) 1f else -1f
 
         // Magnetic ideal sword-duel positioning! In Phase 3 clouds, occasionally triggers a strong 2D magnetic homing zip straight to Seraf!
@@ -700,6 +755,7 @@ class CombatEngine(
         val rawIdealX = (b.x - dirToBoss * IDEAL_DUEL_DISTANCE).coerceIn(-halfW, halfW)
         val maxPullX = when {
             cloudMagnetAutoStrike -> 640f
+            inGiantPhase && b.action == BossAction.COSMIC_GIANT_BREATHER -> 280f
             inCloud -> 175f
             else -> 128f
         }
@@ -1068,11 +1124,13 @@ class CombatEngine(
             maxParryStreak = max(state.stats.maxParryStreak, newStreak)
         )
 
-        // Special Frenzy 99 Parry Handling (fast, exhilarating, snappy recoil cleanly synced with next strike!)
+        // Special Frenzy Parry Handling (99-hit for Boss 1; shortened 12-hit for Boss 5 Phase 5 Dimensional Rift!)
         if (pending.isFrenzyHit) {
             val nextFrenzyParried = b.frenzyParriedCount + 1
-            val isFinal99th = pending.hitIndex >= FRENZY_99_TOTAL_HITS - 1
-            val shakeAmt = if (isFinal99th) 24f else (6f + (pending.hitIndex / 99f) * 8f)
+            val totalFrenzyHits = b.frenzyTotalHits.coerceAtLeast(1)
+            val isCosmicRift = state.bossType == BossType.COSMIC_ENTITY && state.cosmic.riftActive
+            val isFinalFrenzy = pending.hitIndex >= totalFrenzyHits - 1
+            val shakeAmt = if (isFinalFrenzy) 24f else (6f + (pending.hitIndex / totalFrenzyHits.toFloat()) * 8f)
             val recoilDur = (b.frenzyCurrentStrikeDur * 0.28f).coerceIn(0.035f, 0.085f)
 
             state = state.copy(
@@ -1096,25 +1154,30 @@ class CombatEngine(
                     parryRecoilDuration = recoilDur
                 ),
                 stats = nextStats,
-                parryFlashAlpha = if (isFinal99th) 0.80f else 0.22f,
+                parryFlashAlpha = if (isFinalFrenzy) 0.80f else 0.22f,
                 camera = state.camera.copy(shakeIntensity = max(state.camera.shakeIntensity, shakeAmt))
             )
 
-            spawnParrySparks(pending.contactX, pending.contactY, if (isFinal99th) 40 else 10)
-            spawnParryMetallicFlash(pending.contactX, pending.contactY, if (isFinal99th) 1.55f else 0.92f)
+            spawnParrySparks(pending.contactX, pending.contactY, if (isFinalFrenzy) 40 else 10)
+            spawnParryMetallicFlash(pending.contactX, pending.contactY, if (isFinalFrenzy) 1.55f else 0.92f)
             emitSound(CombatSoundEvent.FrenzyClash(pending.hitIndex + 1))
 
-            if (isFinal99th) {
-                triggerBossStagger(
-                    comboHitCount = FRENZY_99_TOTAL_HITS,
-                    durationSec = BOSS_ULTIMATE_STAGGER_SEC,
-                    customCallout = "99/99 SERSEMLEDİ! (10s)"
-                )
+            if (isFinalFrenzy) {
+                if (isCosmicRift) {
+                    spawnCallout("YARIK HİDDETİ SAVUŞTURULDU!", p.x, 198f, SunsetGold, 1.16f)
+                    advanceCosmicRiftWave()
+                } else {
+                    triggerBossStagger(
+                        comboHitCount = FRENZY_99_TOTAL_HITS,
+                        durationSec = BOSS_ULTIMATE_STAGGER_SEC,
+                        customCallout = "99/99 SERSEMLEDİ! (10s)"
+                    )
+                }
             }
             return
         }
 
-        // Twin Shadow Clone Parry (Boss 2 Phase 2): auto-faces clone, timely follow-up bypasses spam cooldown!
+        // Twin Shadow Clone Parry (Boss 2 Phase 2 & Boss 5 Rift): auto-faces clone, timely follow-up bypasses spam cooldown!
         if (pending.fromClone) {
             val clone = state.twinClone
             val cloneRecoilDur = 0.12f
@@ -1151,6 +1214,7 @@ class CombatEngine(
 
         // Standard Sword Combo Parry — immediate sharp blade recoil back without delaying next strike!
         val nextComboParried = b.comboParriedCount + 1
+        val isCosmicRift = state.bossType == BossType.COSMIC_ENTITY && state.cosmic.riftActive
         val isFullComboParry = state.bossType != BossType.MIND_READER &&
             pending.totalHits >= 2 && nextComboParried >= pending.totalHits
         val standardRecoilDur = 0.13f
@@ -1188,7 +1252,12 @@ class CombatEngine(
         emitSound(CombatSoundEvent.ParryClang(nextComboParried))
 
         if (isFullComboParry) {
-            triggerSlowMoCounter(pending.totalHits)
+            if (isCosmicRift) {
+                spawnCallout("YARIK KAPANDI!", p.x, 196f, SunsetGold, 1.12f)
+                advanceCosmicRiftWave()
+            } else {
+                triggerSlowMoCounter(pending.totalHits)
+            }
         } else {
             // Keep hitstop super snappy during Boss 2 twin-clone pincer or when another impact is pending!
             hitstopTimer = when {
@@ -1437,6 +1506,11 @@ class CombatEngine(
         if (p.action == PlayerAction.DEAD) return
 
         val inCloud = state.angel.cloudArenaActive
+        val inCosmicMaze = state.bossType == BossType.COSMIC_ENTITY && state.cosmic.mazeActive
+        if (inCosmicMaze) {
+            // Phase 4 Crimson Laser Maze: position is strictly governed by updateBossCosmicMaze (drifting leftward with maze!)
+            return
+        }
         val inCloudTransition = p.action == PlayerAction.CLOUD_ASCENT ||
             state.boss.action == BossAction.ANGEL_CLOUD_ASCENT ||
             state.boss.action == BossAction.ANGEL_CLOUD_FALL
@@ -1565,6 +1639,7 @@ class CombatEngine(
                     val distBoss = abs(b.x - nextX)
                     val distBossY = abs(b.y - nextY)
                     val distClone = if (clone != null && clone.active) abs(clone.x - nextX) else Float.MAX_VALUE
+                    val isCosmicBreather = state.bossType == BossType.COSMIC_ENTITY && b.action == BossAction.COSMIC_GIANT_BREATHER
                     val canHitAny = b.action != BossAction.DEFEATED &&
                         b.action != BossAction.PHASE_TRANSITION &&
                         b.action != BossAction.FRENZY_99 &&
@@ -1576,8 +1651,17 @@ class CombatEngine(
                         b.action != BossAction.MIND_CONTROL_INTRO &&
                         b.action != BossAction.ANGEL_VANISH_SLOWMO &&
                         b.action != BossAction.ANGEL_CLOUD_ASCENT &&
-                        b.action != BossAction.ANGEL_CLOUD_FALL
-                    val bossReachable = canHitAny && distBoss <= (if (inCloud) PLAYER_ATTACK_REACH + 45f else PLAYER_ATTACK_REACH) &&
+                        b.action != BossAction.ANGEL_CLOUD_FALL &&
+                        b.action != BossAction.COSMIC_GIANT_GROW &&
+                        b.action != BossAction.COSMIC_MAZE_ACTIVE &&
+                        b.action != BossAction.COSMIC_RIFT_GAUNTLET &&
+                        !(state.bossType == BossType.COSMIC_ENTITY && state.cosmic.riftActive)
+                    val reachX = when {
+                        isCosmicBreather -> PLAYER_ATTACK_REACH + 118f
+                        inCloud -> PLAYER_ATTACK_REACH + 45f
+                        else -> PLAYER_ATTACK_REACH
+                    }
+                    val bossReachable = canHitAny && distBoss <= reachX &&
                         (if (inCloud) distBossY < 165f else (b.y < 140f || distBossY < 155f))
                     val cloneReachable = canHitAny && !bossReachable && distClone <= PLAYER_ATTACK_REACH && clone != null && clone.active
                     if (bossReachable && state.bossType == BossType.MIND_READER && b.action == BossAction.MIND_BOSS_BLOCK) {
@@ -1611,6 +1695,7 @@ class CombatEngine(
                         val isMindBreakthrough = isMindReaderHit && !isStaggerPunish
                         val dmg = when {
                             isMindReaderHit -> (baseDmg * MIND_BREAKTHROUGH_DAMAGE_MULT).toInt()
+                            isCosmicBreather -> (baseDmg * 2.55f).toInt()
                             isStaggerPunish -> (baseDmg * 1.35f).toInt()
                             else -> baseDmg
                         }
@@ -2051,6 +2136,22 @@ class CombatEngine(
                         startAngelCloudAscent()
                         return
                     }
+                } else if (state.bossType == BossType.COSMIC_ENTITY) {
+                    val p3Cap = (b.maxHp * (bossDef.phase3HpThresholdRatio ?: 0.60f)).toInt()
+                    val p4Cap = (b.maxHp * (bossDef.phase4HpThresholdRatio ?: 0.40f)).toInt()
+                    val p5Cap = (b.maxHp * (bossDef.phase5HpThresholdRatio ?: 0.20f)).toInt()
+                    if (b.phase >= 2 && !state.cosmic.phase3Triggered && b.hp <= p3Cap && b.hp > 0) {
+                        startCosmicGiantGrow()
+                        return
+                    }
+                    if (b.phase >= 3 && !state.cosmic.phase4Triggered && b.hp <= p4Cap && b.hp > 0) {
+                        startCosmicMazePhase()
+                        return
+                    }
+                    if (b.phase >= 4 && !state.cosmic.phase5Triggered && b.hp <= p5Cap && b.hp > 0) {
+                        completeCosmicMazeAndStartPhase5()
+                        return
+                    }
                 }
 
                 val nextCooldown = max(0f, b.attackCooldown - dt)
@@ -2174,6 +2275,11 @@ class CombatEngine(
             BossAction.ANGEL_VANISH_SLOWMO -> updateBossAngelVanishSlowMo(dt, nextHurtFlash)
             BossAction.ANGEL_CLOUD_ASCENT -> updateBossAngelCloudAscent(dt, nextHurtFlash)
             BossAction.ANGEL_CLOUD_FALL -> updateBossAngelCloudFall(dt, nextHurtFlash)
+            BossAction.COSMIC_GIANT_GROW -> updateBossCosmicGiantGrow(dt, nextHurtFlash)
+            BossAction.COSMIC_GIANT_STOMP -> updateBossCosmicGiantStomp(dt, nextHurtFlash)
+            BossAction.COSMIC_GIANT_BREATHER -> updateBossCosmicGiantBreather(dt, nextHurtFlash)
+            BossAction.COSMIC_MAZE_ACTIVE -> updateBossCosmicMaze(dt, nextHurtFlash)
+            BossAction.COSMIC_RIFT_GAUNTLET -> updateBossCosmicRiftGauntlet(dt, nextHurtFlash)
             BossAction.RETREAT -> {
                 val timer = b.actionTimer + dt
                 state = state.copy(
@@ -3230,13 +3336,18 @@ class CombatEngine(
 
         if (hitTimer >= strikeDur) {
             val nextHit = hitIdx + 1
-            if (nextHit >= FRENZY_99_TOTAL_HITS) {
-                // After completing the 99-hit storm, Boss 1 ALWAYS staggers for a full 10 seconds!
-                triggerBossStagger(
-                    comboHitCount = FRENZY_99_TOTAL_HITS,
-                    durationSec = BOSS_ULTIMATE_STAGGER_SEC,
-                    customCallout = "99 VURUŞ BİTTİ — 10s SERSEMLEDİ!"
-                )
+            val totalHits = b.frenzyTotalHits.coerceAtLeast(1)
+            if (nextHit >= totalHits) {
+                if (state.bossType == BossType.COSMIC_ENTITY && state.cosmic.riftActive) {
+                    advanceCosmicRiftWave()
+                } else {
+                    // After completing the 99-hit storm, Boss 1 ALWAYS staggers for a full 10 seconds!
+                    triggerBossStagger(
+                        comboHitCount = FRENZY_99_TOTAL_HITS,
+                        durationSec = BOSS_ULTIMATE_STAGGER_SEC,
+                        customCallout = "99 VURUŞ BİTTİ — 10s SERSEMLEDİ!"
+                    )
+                }
             } else {
                 val nextDur = frenzyStrikeDuration(nextHit)
                 state = state.copy(
@@ -4051,7 +4162,7 @@ class CombatEngine(
             if (state.screenMode != ScreenMode.PLAYING) return
         }
 
-        // All 100 bodies finished! Real Yukina drops in exhausted -> 10 FULL SECONDS OF STAGGER!
+        // All bodies finished! Real Yukina drops in exhausted -> 10 FULL SECONDS OF STAGGER (or advances Cosmic Rift wave!)
         if (spawned >= state.cloneStormTotal && nextClones.isEmpty()) {
             val clampedPlayerX = state.player.x.coerceIn(-ARENA_HALF_WIDTH + 80f, ARENA_HALF_WIDTH - 80f)
             val landSide = if (clampedPlayerX <= 0f) 1f else -1f
@@ -4068,11 +4179,15 @@ class CombatEngine(
                 ),
                 flyingKickClones = emptyList()
             )
-            triggerBossStagger(
-                comboHitCount = CLONE_STORM_TOTAL_KICKS,
-                durationSec = BOSS_ULTIMATE_STAGGER_SEC,
-                customCallout = "100 BEDEN BİTTİ — 10s SERSEMLEDİ!"
-            )
+            if (state.bossType == BossType.COSMIC_ENTITY && state.cosmic.riftActive) {
+                advanceCosmicRiftWave()
+            } else {
+                triggerBossStagger(
+                    comboHitCount = CLONE_STORM_TOTAL_KICKS,
+                    durationSec = BOSS_ULTIMATE_STAGGER_SEC,
+                    customCallout = "100 BEDEN BİTTİ — 10s SERSEMLEDİ!"
+                )
+            }
         }
     }
 
@@ -4928,6 +5043,876 @@ class CombatEngine(
         }
     }
 
+    // ------------------------------------------------------------------------
+    // BOSS 5: KOZMİK VARLIK (ASTRALİS) — PHASE 3 GIANT STOMP, PHASE 4 CRIMSON
+    // LASER MAZE & PHASE 5 RANDOM DIMENSIONAL RIFT GAUNTLET -> 10s STAGGER
+    // ------------------------------------------------------------------------
+
+    private fun effectiveAttackBossType(): BossType =
+        if (state.bossType == BossType.COSMIC_ENTITY && state.cosmic.riftActive) {
+            state.cosmic.riftCurrentBoss ?: BossType.COSMIC_ENTITY
+        } else {
+            state.bossType
+        }
+
+    private fun startCosmicGiantGrow() {
+        val b = state.boss
+        val p = state.player
+        val dir = if (p.x >= b.x) 1f else -1f
+        emitSound(CombatSoundEvent.CosmicGiantGrow)
+        spawnHitSparks(b.x, 140f, Color(0xFF9DEFFF), 36)
+        spawnDustBurst(b.x, 8f, 24)
+        state = state.copy(
+            pendingImpacts = emptyList(),
+            shockwaves = emptyList(),
+            beam = ArcaneBeamState(),
+            phase2BannerTimer = 2.85f,
+            phaseBannerTitle = "FAZ III — DEV KOZMİK EZİŞ",
+            phaseBannerSubtitle = "DEVASA BÜYÜDÜ — SAĞ/SOL KAÇIN VE SOLUKLANDIĞINDA VUR!",
+            boss = b.copy(
+                phase = 3,
+                y = 0f,
+                vx = 0f,
+                vy = 0f,
+                facing = dir,
+                action = BossAction.COSMIC_GIANT_GROW,
+                actionTimer = 0f,
+                actionDuration = COSMIC_GIANT_GROW_SEC,
+                activePattern = null,
+                telegraphGlintAlpha = 0f,
+                dangerWarningAlpha = 1f
+            ),
+            cosmic = state.cosmic.copy(
+                phase3Triggered = true,
+                giantScale = 1f,
+                giantStompCount = 0,
+                giantStompsBeforeBreather = rng.nextInt(4, 6),
+                giantStompStage = SkyLeapStage.CROUCH,
+                giantTargetX = p.x,
+                giantStompHitPlayer = false
+            ),
+            camera = state.camera.copy(shakeIntensity = 22f)
+        )
+    }
+
+    private fun updateBossCosmicGiantGrow(dt: Float, nextHurtFlash: Float) {
+        val b = state.boss
+        val timer = b.actionTimer + dt
+        val dur = b.actionDuration.coerceAtLeast(0.01f)
+        val t = (timer / dur).coerceIn(0f, 1f)
+        val eased = 1f - (1f - t) * (1f - t) * (1f - t)
+        val scale = 1f + (COSMIC_GIANT_SCALE - 1f) * eased
+
+        if (rng.nextFloat() < 0.45f) {
+            spawnHitSparks(
+                b.x + (rng.nextFloat() - 0.5f) * 140f * scale * 0.5f,
+                40f + rng.nextFloat() * 160f * scale * 0.5f,
+                if (rng.nextBoolean()) Color(0xFF8BEFFF) else ArcaneViolet,
+                1
+            )
+        }
+
+        if (timer >= dur) {
+            state = state.copy(
+                boss = b.copy(
+                    actionTimer = 0f,
+                    hurtFlashTimer = nextHurtFlash,
+                    dangerWarningAlpha = 0f
+                ),
+                cosmic = state.cosmic.copy(giantScale = COSMIC_GIANT_SCALE)
+            )
+            startCosmicGiantStomp()
+        } else {
+            state = state.copy(
+                boss = b.copy(
+                    actionTimer = timer,
+                    hurtFlashTimer = nextHurtFlash,
+                    dangerWarningAlpha = 0.65f + 0.35f * sin(timer * 20f)
+                ),
+                cosmic = state.cosmic.copy(giantScale = scale)
+            )
+        }
+    }
+
+    private fun startCosmicGiantStomp() {
+        val b = state.boss
+        val p = state.player
+        val dir = if (p.x >= b.x) 1f else -1f
+        state = state.copy(
+            boss = b.copy(
+                facing = dir,
+                action = BossAction.COSMIC_GIANT_STOMP,
+                actionTimer = 0f,
+                actionDuration = 0.18f,
+                telegraphGlintAlpha = 0f,
+                dangerWarningAlpha = 0.75f
+            ),
+            cosmic = state.cosmic.copy(
+                giantScale = COSMIC_GIANT_SCALE,
+                giantStompStage = SkyLeapStage.CROUCH,
+                giantTargetX = p.x.coerceIn(-COSMIC_GIANT_ARENA_HALF_WIDTH + 90f, COSMIC_GIANT_ARENA_HALF_WIDTH - 90f),
+                giantStompHitPlayer = false
+            )
+        )
+    }
+
+    private fun updateBossCosmicGiantStomp(dt: Float, nextHurtFlash: Float) {
+        val b = state.boss
+        val p = state.player
+        val c = state.cosmic
+        val timer = b.actionTimer + dt
+        val maxX = COSMIC_GIANT_ARENA_HALF_WIDTH - 90f
+
+        when (c.giantStompStage) {
+            SkyLeapStage.CROUCH -> {
+                val dur = 0.18f
+                if (timer >= dur) {
+                    emitSound(CombatSoundEvent.JumpWhoosh)
+                    spawnDustBurst(b.x, 8f, 18)
+                    state = state.copy(
+                        boss = b.copy(
+                            actionTimer = 0f,
+                            y = 14f,
+                            hurtFlashTimer = nextHurtFlash
+                        ),
+                        cosmic = c.copy(
+                            giantStompStage = SkyLeapStage.ASCEND,
+                            giantTargetX = p.x.coerceIn(-maxX, maxX)
+                        )
+                    )
+                } else {
+                    state = state.copy(
+                        boss = b.copy(
+                            actionTimer = timer,
+                            facing = if (p.x >= b.x) 1f else -1f,
+                            hurtFlashTimer = nextHurtFlash
+                        )
+                    )
+                }
+            }
+
+            SkyLeapStage.ASCEND -> {
+                val dur = 0.36f
+                val t = (timer / dur).coerceIn(0f, 1f)
+                val targetX = p.x.coerceIn(-maxX, maxX)
+                val nextX = b.x + (targetX - b.x) * (dt * 4.8f).coerceIn(0f, 1f)
+                val nextY = 440f * (1f - (1f - t) * (1f - t))
+                if (timer >= dur) {
+                    state = state.copy(
+                        boss = b.copy(
+                            x = nextX,
+                            y = 440f,
+                            actionTimer = 0f,
+                            hurtFlashTimer = nextHurtFlash
+                        ),
+                        cosmic = c.copy(
+                            giantStompStage = SkyLeapStage.APEX,
+                            giantTargetX = targetX
+                        )
+                    )
+                } else {
+                    state = state.copy(
+                        boss = b.copy(
+                            x = nextX,
+                            y = nextY,
+                            actionTimer = timer,
+                            hurtFlashTimer = nextHurtFlash
+                        ),
+                        cosmic = c.copy(giantTargetX = targetX)
+                    )
+                }
+            }
+
+            SkyLeapStage.APEX -> {
+                val dur = 0.34f
+                // Track Hero during first half of apex, then lock targetX so player sees exact red crush zone & dodges Left/Right!
+                val lockedTarget = if (timer < 0.16f) p.x.coerceIn(-maxX, maxX) else c.giantTargetX
+                val nextX = b.x + (lockedTarget - b.x) * (dt * 7.0f).coerceIn(0f, 1f)
+                if (timer >= dur) {
+                    state = state.copy(
+                        boss = b.copy(
+                            x = lockedTarget,
+                            y = 440f,
+                            actionTimer = 0f,
+                            dangerWarningAlpha = 1f,
+                            hurtFlashTimer = nextHurtFlash
+                        ),
+                        cosmic = c.copy(
+                            giantStompStage = SkyLeapStage.SLAM,
+                            giantTargetX = lockedTarget,
+                            giantStompHitPlayer = false
+                        )
+                    )
+                } else {
+                    state = state.copy(
+                        boss = b.copy(
+                            x = nextX,
+                            y = 440f + sin(timer * 18f) * 8f,
+                            actionTimer = timer,
+                            dangerWarningAlpha = 0.85f,
+                            hurtFlashTimer = nextHurtFlash
+                        ),
+                        cosmic = c.copy(giantTargetX = lockedTarget)
+                    )
+                }
+            }
+
+            SkyLeapStage.SLAM -> {
+                val dur = 0.19f
+                val t = (timer / dur).coerceIn(0f, 1f)
+                val nextY = 440f * (1f - t * t * t)
+                if (timer >= dur) {
+                    // GIANT TOUCHDOWN — NO SHOCKWAVES in Phase 3! Pure crushing stomp!
+                    emitSound(CombatSoundEvent.CosmicGiantStomp)
+                    spawnDustBurst(c.giantTargetX, 10f, 34)
+                    spawnHitSparks(c.giantTargetX, 24f, Color(0xFF9DEFFF), 22)
+
+                    val distX = abs(p.x - c.giantTargetX)
+                    var hitPlayer = c.giantStompHitPlayer
+                    if (!hitPlayer && distX <= COSMIC_GIANT_STOMP_HALF_WIDTH && p.y < 110f && p.iFramesTimer <= 0f) {
+                        hitPlayer = true
+                        applyDamageToPlayer(18, if (p.x >= c.giantTargetX) 1f else -1f, knockdownStun = true)
+                    } else if (!hitPlayer && distX <= COSMIC_GIANT_STOMP_HALF_WIDTH + 210f) {
+                        state = state.copy(stats = state.stats.copy(dodges = state.stats.dodges + 1))
+                        if (state.worldTime - lastDodgeCalloutTime > 0.45f) {
+                            lastDodgeCalloutTime = state.worldTime
+                            spawnCallout("EZİLMEKTEN KAÇTIN!", p.x, 185f, SunsetPaleGold, 1.02f)
+                        }
+                    }
+
+                    state = state.copy(
+                        boss = state.boss.copy(
+                            x = c.giantTargetX,
+                            y = 0f,
+                            facing = if (state.player.x >= c.giantTargetX) 1f else -1f,
+                            actionTimer = 0f,
+                            dangerWarningAlpha = 0f,
+                            hurtFlashTimer = nextHurtFlash
+                        ),
+                        cosmic = state.cosmic.copy(
+                            giantStompStage = SkyLeapStage.LANDED,
+                            giantStompHitPlayer = hitPlayer
+                        ),
+                        camera = state.camera.copy(shakeIntensity = max(state.camera.shakeIntensity, 24f))
+                    )
+                } else {
+                    state = state.copy(
+                        boss = b.copy(
+                            x = c.giantTargetX,
+                            y = nextY,
+                            actionTimer = timer,
+                            dangerWarningAlpha = 1f,
+                            hurtFlashTimer = nextHurtFlash
+                        )
+                    )
+                }
+            }
+
+            SkyLeapStage.LANDED -> {
+                val dur = 0.24f
+                if (timer >= dur) {
+                    val nextCount = c.giantStompCount + 1
+                    if (nextCount >= c.giantStompsBeforeBreather) {
+                        // Rare panting breather window on the ground — player can rush in and slash!
+                        spawnCallout("SOLUKLANIYOR — SALDIR!", b.x, 260f, SunsetGold, 1.24f)
+                        state = state.copy(
+                            boss = b.copy(
+                                action = BossAction.COSMIC_GIANT_BREATHER,
+                                actionTimer = 0f,
+                                actionDuration = COSMIC_GIANT_BREATHER_SEC,
+                                facing = if (p.x >= b.x) 1f else -1f,
+                                dangerWarningAlpha = 0f,
+                                hurtFlashTimer = nextHurtFlash
+                            ),
+                            cosmic = c.copy(
+                                giantStompCount = 0,
+                                giantStompsBeforeBreather = rng.nextInt(4, 6),
+                                giantStompStage = SkyLeapStage.LANDED
+                            )
+                        )
+                    } else {
+                        state = state.copy(
+                            cosmic = c.copy(giantStompCount = nextCount)
+                        )
+                        startCosmicGiantStomp()
+                    }
+                } else {
+                    state = state.copy(
+                        boss = b.copy(
+                            actionTimer = timer,
+                            hurtFlashTimer = nextHurtFlash
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    private fun updateBossCosmicGiantBreather(dt: Float, nextHurtFlash: Float) {
+        val b = state.boss
+        val timer = b.actionTimer + dt
+        if (rng.nextFloat() < 0.25f) {
+            spawnDustBurst(b.x + (rng.nextFloat() - 0.5f) * 110f, 12f, 2)
+        }
+        if (timer >= b.actionDuration) {
+            startCosmicGiantStomp()
+        } else {
+            state = state.copy(
+                boss = b.copy(
+                    actionTimer = timer,
+                    facing = if (state.player.x >= b.x) 1f else -1f,
+                    hurtFlashTimer = nextHurtFlash
+                )
+            )
+        }
+    }
+
+    private fun startCosmicMazePhase() {
+        val b = state.boss
+        val mazeSeed = rng.nextLong()
+        val generated = CosmicMazeGenerator.generate(
+            cols = COSMIC_MAZE_COLS,
+            rows = COSMIC_MAZE_ROWS,
+            rng = rng
+        )
+        val originX = COSMIC_MAZE_ORIGIN_X_START
+        val originY = COSMIC_MAZE_ORIGIN_Y
+        val startHeroX = originX + 0.5f * COSMIC_MAZE_CELL_SIZE
+        val startHeroY = originY + (generated.startRow + 0.5f) * COSMIC_MAZE_CELL_SIZE - 56f
+
+        emitSound(CombatSoundEvent.CosmicMazeZap)
+        emitSound(CombatSoundEvent.BeamFireLong)
+        spawnHitSparks(0f, 260f, UnblockableRed, 40)
+
+        state = state.copy(
+            pendingImpacts = emptyList(),
+            shockwaves = emptyList(),
+            beam = ArcaneBeamState(),
+            twinClone = null,
+            flyingKickClones = emptyList(),
+            phase2BannerTimer = 3.2f,
+            phaseBannerTitle = "FAZ IV — KIZIL LABİRENT",
+            phaseBannerSubtitle = "SOLDAKİ IŞINDAN KAÇ • KIRMIZI DUVARLARA DOKUNMADAN SAĞA ULAŞ!",
+            player = state.player.copy(
+                x = startHeroX,
+                y = startHeroY,
+                vx = 0f,
+                vy = 0f,
+                facing = 1f,
+                action = PlayerAction.IDLE,
+                actionTimer = 0f,
+                crouchHeld = false,
+                parryWindowTimer = 0f,
+                queuedAttack = false
+            ),
+            boss = b.copy(
+                phase = 4,
+                x = 0f,
+                y = 665f,
+                vx = 0f,
+                vy = 0f,
+                facing = -1f,
+                action = BossAction.COSMIC_MAZE_ACTIVE,
+                actionTimer = 0f,
+                actionDuration = 999f,
+                activePattern = null,
+                telegraphGlintAlpha = 0f,
+                dangerWarningAlpha = 0f
+            ),
+            cosmic = state.cosmic.copy(
+                giantScale = 1.0f,
+                phase4Triggered = true,
+                mazeActive = true,
+                mazeCols = generated.cols,
+                mazeRows = generated.rows,
+                mazeCellSize = COSMIC_MAZE_CELL_SIZE,
+                mazeOriginX = originX,
+                mazeOriginY = originY,
+                mazeBeamWorldX = COSMIC_MAZE_BEAM_X,
+                mazeScrollSpeed = COSMIC_MAZE_SCROLL_SPEED,
+                mazeCells = generated.cells,
+                mazeStartRow = generated.startRow,
+                mazeExitRow = generated.exitRow,
+                mazePlayerCol = 0,
+                mazePlayerRow = generated.startRow,
+                mazeMoveTimer = 0f,
+                mazeMoveDuration = 0.11f,
+                mazeMoveFromCol = 0,
+                mazeMoveFromRow = generated.startRow,
+                mazeSeed = mazeSeed
+            ),
+            camera = state.camera.copy(shakeIntensity = 20f)
+        )
+    }
+
+    private fun handleCosmicMazeSwipe(dCol: Int, dRow: Int) {
+        val c = state.cosmic
+        if (!c.mazeActive || state.screenMode != ScreenMode.PLAYING) return
+        val cell = c.cellAt(c.mazePlayerCol, c.mazePlayerRow) ?: return
+
+        val blockedByRedWall = when {
+            dRow > 0 -> cell.wallTop
+            dRow < 0 -> cell.wallBottom
+            dCol > 0 -> cell.wallRight
+            dCol < 0 -> cell.wallLeft
+            else -> false
+        }
+
+        if (blockedByRedWall) {
+            // Touching ANY crimson maze rod = INSTANT DEFEAT!
+            val hitX = state.player.x + dCol * (c.mazeCellSize * 0.44f)
+            val hitY = state.player.y + dRow * (c.mazeCellSize * 0.44f)
+            emitSound(CombatSoundEvent.CosmicMazeZap)
+            emitSound(CombatSoundEvent.PlayerHurt)
+            spawnHitSparks(hitX, hitY + 56f, UnblockableRed, 36)
+            spawnBloodBurst(hitX, hitY + 56f, -dCol.toFloat().let { if (it == 0f) 1f else it }, count = 28, heavy = true)
+            spawnCallout("KIZIL DUVARA DOKUNDUN!", hitX, hitY + 130f, UnblockableRed, 1.32f)
+            state = state.copy(
+                screenMode = ScreenMode.DEFEAT,
+                player = state.player.copy(
+                    x = hitX,
+                    y = hitY,
+                    hp = 0,
+                    action = PlayerAction.DEAD,
+                    actionTimer = 0f,
+                    hurtFlashTimer = 0.5f
+                ),
+                playerDamageVignette = 1f,
+                camera = state.camera.copy(shakeIntensity = 26f)
+            )
+            return
+        }
+
+        val nextCol = c.mazePlayerCol + dCol
+        val nextRow = c.mazePlayerRow + dRow
+
+        // Reached the right-side Golden Exit Portal!
+        if (nextCol >= c.mazeCols || (nextCol == c.mazeCols - 1 && nextRow == c.mazeExitRow)) {
+            completeCosmicMazeAndStartPhase5()
+            return
+        }
+
+        if (nextCol !in 0 until c.mazeCols || nextRow !in 0 until c.mazeRows) return
+
+        emitSound(CombatSoundEvent.DodgeWhoosh)
+        state = state.copy(
+            player = state.player.copy(
+                facing = if (dCol != 0) dCol.toFloat() else state.player.facing,
+                action = when {
+                    dCol < 0 -> PlayerAction.DODGE_LEFT
+                    dCol > 0 -> PlayerAction.DODGE_RIGHT
+                    dRow > 0 -> PlayerAction.DODGE_UP
+                    else -> PlayerAction.DODGE_DOWN
+                },
+                actionTimer = 0f,
+                actionDuration = c.mazeMoveDuration
+            ),
+            cosmic = c.copy(
+                mazeMoveFromCol = c.mazePlayerCol,
+                mazeMoveFromRow = c.mazePlayerRow,
+                mazePlayerCol = nextCol,
+                mazePlayerRow = nextRow,
+                mazeMoveTimer = c.mazeMoveDuration
+            )
+        )
+    }
+
+    private fun updateBossCosmicMaze(dt: Float, nextHurtFlash: Float) {
+        val c = state.cosmic
+        if (!c.mazeActive) return
+
+        // Fixed Left Beam stays at c.mazeBeamWorldX; BOTH the maze AND Hero inside it drift LEFTWARD together!
+        val nextOriginX = c.mazeOriginX - c.mazeScrollSpeed * dt
+        val nextMoveTimer = max(0f, c.mazeMoveTimer - dt)
+        val t = if (nextMoveTimer <= 0f) 1f else 1f - (nextMoveTimer / c.mazeMoveDuration.coerceAtLeast(0.01f)).coerceIn(0f, 1f)
+        val easedT = 1f - (1f - t) * (1f - t)
+        val interpCol = c.mazeMoveFromCol + (c.mazePlayerCol - c.mazeMoveFromCol) * easedT
+        val interpRow = c.mazeMoveFromRow + (c.mazePlayerRow - c.mazeMoveFromRow) * easedT
+
+        val heroX = nextOriginX + (interpCol + 0.5f) * c.mazeCellSize
+        val heroY = c.mazeOriginY + (interpRow + 0.5f) * c.mazeCellSize - 56f
+
+        // Check Fixed Left Cosmic Beam lethal collision!
+        if (heroX <= c.mazeBeamWorldX + COSMIC_MAZE_BEAM_HALF_WIDTH) {
+            emitSound(CombatSoundEvent.CosmicMazeZap)
+            emitSound(CombatSoundEvent.PlayerHurt)
+            spawnHitSparks(heroX, heroY + 56f, UnblockableRed, 40)
+            spawnCallout("KOZMİK IŞINA YAKALANDIN!", heroX, heroY + 135f, UnblockableRed, 1.32f)
+            state = state.copy(
+                screenMode = ScreenMode.DEFEAT,
+                player = state.player.copy(
+                    x = heroX,
+                    y = heroY,
+                    hp = 0,
+                    action = PlayerAction.DEAD,
+                    actionTimer = 0f,
+                    hurtFlashTimer = 0.5f
+                ),
+                cosmic = c.copy(mazeOriginX = nextOriginX, mazeMoveTimer = 0f),
+                playerDamageVignette = 1f,
+                camera = state.camera.copy(shakeIntensity = 28f)
+            )
+            return
+        }
+
+        val nextAction = if (nextMoveTimer <= 0f) PlayerAction.IDLE else state.player.action
+        state = state.copy(
+            player = state.player.copy(
+                x = heroX,
+                y = heroY,
+                action = nextAction,
+                actionTimer = if (nextMoveTimer <= 0f) 0f else state.player.actionTimer + dt
+            ),
+            boss = state.boss.copy(
+                x = sin(state.worldTime * 1.4f) * 140f,
+                y = 665f + sin(state.worldTime * 2.8f) * 14f,
+                actionTimer = state.boss.actionTimer + dt,
+                hurtFlashTimer = nextHurtFlash
+            ),
+            cosmic = c.copy(
+                mazeOriginX = nextOriginX,
+                mazeMoveTimer = nextMoveTimer
+            )
+        )
+    }
+
+    private fun completeCosmicMazeAndStartPhase5() {
+        val b = state.boss
+        // Generate a fresh random sequence of 8..10 Dimensional Rift waves from random bosses & random phases every playthrough!
+        val pool = CosmicRiftAttackKind.entries.toMutableList()
+        pool.shuffle(rng)
+        val waveCount = rng.nextInt(COSMIC_RIFT_MIN_WAVES, COSMIC_RIFT_MAX_WAVES + 1).coerceAtMost(pool.size)
+        val riftQueue = pool.take(waveCount)
+        val phase5Hp = min(b.hp, (b.maxHp * (bossDef.phase5HpThresholdRatio ?: 0.20f)).toInt()).coerceAtLeast(180)
+
+        emitSound(CombatSoundEvent.CosmicRiftOpen)
+        spawnHitSparks(0f, 180f, SunsetGold, 36)
+        spawnHitSparks(0f, 180f, ArcaneViolet, 28)
+        spawnCallout("LABİRENT AŞILDI!", 0f, 240f, SunsetGold, 1.32f)
+
+        state = state.copy(
+            pendingImpacts = emptyList(),
+            shockwaves = emptyList(),
+            beam = ArcaneBeamState(),
+            twinClone = null,
+            flyingKickClones = emptyList(),
+            angel = AngelBossState(),
+            phase2BannerTimer = 3.2f,
+            phaseBannerTitle = "FAZ V — BOYUTLAR ARASI YARIK",
+            phaseBannerSubtitle = "RASTGELE BOSS ATAKLARINA DAYAN — SONUNDA 10s SERSEMLEYECEK!",
+            player = state.player.copy(
+                x = -165f,
+                y = 0f,
+                vx = 0f,
+                vy = 0f,
+                facing = 1f,
+                action = PlayerAction.IDLE,
+                actionTimer = 0f,
+                crouchHeld = false,
+                parryWindowTimer = 0f,
+                queuedAttack = false
+            ),
+            boss = b.copy(
+                hp = phase5Hp,
+                phase = 5,
+                x = 185f,
+                y = 0f,
+                vx = 0f,
+                vy = 0f,
+                facing = -1f,
+                action = BossAction.COSMIC_RIFT_GAUNTLET,
+                actionTimer = 0f,
+                actionDuration = COSMIC_RIFT_TRANSITION_SEC,
+                activePattern = null,
+                telegraphGlintAlpha = 0f,
+                dangerWarningAlpha = 0f
+            ),
+            cosmic = state.cosmic.copy(
+                giantScale = 1.0f,
+                mazeActive = false,
+                phase5Triggered = true,
+                phase5CompletedStagger = false,
+                riftActive = true,
+                riftQueue = riftQueue,
+                riftWaveIndex = 0,
+                riftPortalOpen = 0f,
+                riftPortalX = 185f,
+                riftPortalY = 115f,
+                riftTransitionTimer = COSMIC_RIFT_TRANSITION_SEC,
+                riftCurrentBoss = null,
+                riftCurrentKind = null
+            ),
+            camera = state.camera.copy(shakeIntensity = 22f)
+        )
+    }
+
+    private fun updateBossCosmicRiftGauntlet(dt: Float, nextHurtFlash: Float) {
+        val c = state.cosmic
+        if (!c.riftActive) return
+        val nextTrans = max(0f, c.riftTransitionTimer - dt)
+        val openProgress = (1f - nextTrans / COSMIC_RIFT_TRANSITION_SEC).coerceIn(0f, 1f)
+        val nextKind = c.riftQueue.getOrNull(c.riftWaveIndex)
+        if (nextKind == null) {
+            advanceCosmicRiftWave()
+            return
+        }
+
+        if (nextTrans <= 0f) {
+            launchCosmicRiftWave(nextKind)
+        } else {
+            state = state.copy(
+                boss = state.boss.copy(
+                    actionTimer = state.boss.actionTimer + dt,
+                    hurtFlashTimer = nextHurtFlash
+                ),
+                cosmic = c.copy(
+                    riftTransitionTimer = nextTrans,
+                    riftPortalOpen = openProgress,
+                    riftCurrentBoss = nextKind.sourceBoss,
+                    riftCurrentKind = nextKind
+                )
+            )
+        }
+    }
+
+    private fun launchCosmicRiftWave(kind: CosmicRiftAttackKind) {
+        val p = state.player
+        val c = state.cosmic
+        val side = if (rng.nextBoolean()) 1f else -1f
+        val idealX = (p.x + side * IDEAL_DUEL_DISTANCE).coerceIn(-ARENA_HALF_WIDTH + 50f, ARENA_HALF_WIDTH - 50f)
+        val portalX = if (abs(idealX - p.x) < 120f) {
+            (p.x - side * IDEAL_DUEL_DISTANCE).coerceIn(-ARENA_HALF_WIDTH + 50f, ARENA_HALF_WIDTH - 50f)
+        } else {
+            idealX
+        }
+        val dir = if (p.x >= portalX) 1f else -1f
+
+        emitSound(CombatSoundEvent.CosmicRiftOpen)
+        spawnHitSparks(portalX, 118f, ArcaneViolet, 24)
+        spawnCallout("YARIK ${c.riftWaveIndex + 1}/${c.riftQueue.size} • ${kind.displayLabel}", portalX, 232f, Color(0xFFA6F2FF), 1.06f)
+
+        // Reset wave state before dispatching the summoned boss's authentic attack
+        state = state.copy(
+            pendingImpacts = emptyList(),
+            shockwaves = emptyList(),
+            beam = ArcaneBeamState(),
+            twinClone = null,
+            twinCloneTrail = emptyList(),
+            flyingKickClones = emptyList(),
+            angel = AngelBossState(),
+            boss = state.boss.copy(
+                x = portalX,
+                y = 0f,
+                vx = 0f,
+                vy = 0f,
+                facing = dir,
+                comboParriedCount = 0
+            ),
+            cosmic = c.copy(
+                riftPortalOpen = 1f,
+                riftPortalX = portalX,
+                riftPortalY = 115f,
+                riftCurrentBoss = kind.sourceBoss,
+                riftCurrentKind = kind
+            )
+        )
+
+        when (kind) {
+            CosmicRiftAttackKind.KARAN_P1_SWORD -> {
+                val pat = CrimsonRoninBoss.patterns.first { it.id == CrimsonRoninBoss.ID_TRIPLE_FLURRY }
+                startBossPattern(pat)
+            }
+
+            CosmicRiftAttackKind.KARAN_P2_UNBLOCKABLE -> {
+                val pat = CrimsonRoninBoss.patterns.first { it.id == CrimsonRoninBoss.ID_UNBLOCKABLE_THRUST }
+                startBossPattern(pat)
+            }
+
+            CosmicRiftAttackKind.KARAN_P2_SKY_LEAP -> {
+                val pat = CrimsonRoninBoss.patterns.first { it.id == CrimsonRoninBoss.ID_SKY_LEAP_SLAM }
+                startBossPattern(pat)
+            }
+
+            CosmicRiftAttackKind.KARAN_P2_LONG_BEAM -> {
+                val pat = CrimsonRoninBoss.patterns.first { it.id == CrimsonRoninBoss.ID_ARCANE_BEAM }
+                startBossPattern(pat)
+            }
+
+            CosmicRiftAttackKind.KARAN_P3_MINI_FRENZY -> {
+                // Shortened Boss 1 final phase: 12 rapid frenzy clashes instead of 99!
+                emitSound(CombatSoundEvent.FrenzyStart)
+                state = state.copy(
+                    boss = state.boss.copy(
+                        action = BossAction.FRENZY_99,
+                        actionTimer = 0f,
+                        frenzyIntroActive = true,
+                        frenzyIntroTimer = 0.72f, // Short crisp 0.63s intro!
+                        frenzyHitIndex = 0,
+                        frenzyTotalHits = COSMIC_RIFT_MINI_FRENZY_HITS,
+                        frenzyHitTimer = 0f,
+                        frenzyCurrentStrikeDur = frenzyStrikeDuration(0),
+                        frenzyParriedCount = 0,
+                        hitEvaluated = false,
+                        dangerWarningAlpha = 1f
+                    )
+                )
+            }
+
+            CosmicRiftAttackKind.YUKINA_P1_SWORD -> {
+                val pat = WhiteShadowKunoichiBoss.patterns.first { it.id == WhiteShadowKunoichiBoss.ID_CRIMSON_SASH_TRIPLE }
+                startBossPattern(pat)
+            }
+
+            CosmicRiftAttackKind.YUKINA_P2_TWIN_PINCER -> {
+                val oppX = (p.x - dir * IDEAL_DUEL_DISTANCE).coerceIn(-ARENA_HALF_WIDTH + 40f, ARENA_HALF_WIDTH - 40f)
+                val oppFacing = if (p.x >= oppX) 1f else -1f
+                emitSound(CombatSoundEvent.ClonePoof)
+                state = state.copy(
+                    twinClone = TwinCloneState(
+                        active = true,
+                        x = oppX,
+                        y = 0f,
+                        facing = oppFacing,
+                        attackCooldown = 0f,
+                        splitOriginX = portalX,
+                        sash = List(7) { ScarfNode(oppX - oppFacing * it * 10f, 88f) }
+                    )
+                )
+                val pat = WhiteShadowKunoichiBoss.patterns.first { it.id == WhiteShadowKunoichiBoss.ID_PHASE2_THRUST_DOUBLE }
+                startBossPattern(pat)
+            }
+
+            CosmicRiftAttackKind.YUKINA_P3_MINI_CLONE_STORM -> {
+                // Shortened Boss 2 final phase: 10 flying kick clones instead of 100!
+                emitSound(CombatSoundEvent.ClonePoof)
+                cloneSpawnTimer = 0.08f
+                state = state.copy(
+                    cloneStormIntroActive = false,
+                    cloneStormIntroTimer = CLONE_STORM_INTRO_SEC,
+                    cloneStormMaterializedCount = COSMIC_RIFT_MINI_STORM_CLONES,
+                    cloneStormSpawnedCount = 0,
+                    cloneStormCompletedCount = 0,
+                    cloneStormTotal = COSMIC_RIFT_MINI_STORM_CLONES,
+                    flyingKickClones = emptyList(),
+                    boss = state.boss.copy(
+                        y = 640f,
+                        action = BossAction.CLONE_STORM_100,
+                        actionTimer = 0f,
+                        dangerWarningAlpha = 0f
+                    )
+                )
+            }
+
+            CosmicRiftAttackKind.YOMI_MIRROR_BLITZ -> {
+                // Shortened Boss 3 psychic mirror blitz: rapid 4-hit magnetic katana sequence!
+                val blitzPattern = BossPattern(
+                    id = "cosmic_rift_yomi_blitz",
+                    displayName = "Zihin Yankısı",
+                    category = AttackCategory.PARRYABLE_SWORD,
+                    hits = listOf(
+                        SwordHitSpec(0.42f, 0.12f, 10, SwordSwingStyle.DIAGONAL_DOWN, 36f),
+                        SwordHitSpec(0.38f, 0.12f, 10, SwordSwingStyle.HIGH_ARC_CLEAVE, 36f),
+                        SwordHitSpec(0.38f, 0.12f, 10, SwordSwingStyle.QUICK_THRUST, 40f),
+                        SwordHitSpec(0.44f, 0.13f, 10, SwordSwingStyle.HEAVY_FINISHER, 42f)
+                    ),
+                    recoverySec = 0.30f
+                )
+                startBossPattern(blitzPattern)
+            }
+
+            CosmicRiftAttackKind.SERAF_P1_FLIGHT_SWOOP -> {
+                startAngelFlightSwoop()
+            }
+
+            CosmicRiftAttackKind.SERAF_MINI_INVISIBLE_SWORD -> {
+                // Shortened Boss 4 invisible combo: 4 invisible lightsaber-cue strikes instead of 6-7!
+                val full = CelestialAngelBoss.patterns.first { it.id == CelestialAngelBoss.ID_SERAPH_SIX_HYMN }
+                val miniAngelPattern = full.copy(
+                    id = "cosmic_rift_seraf_mini_invis",
+                    hits = full.hits.take(4),
+                    recoverySec = 0.30f
+                )
+                emitSound(CombatSoundEvent.AngelVanish)
+                state = state.copy(
+                    angel = state.angel.copy(
+                        invisible = true,
+                        opacity = 0f,
+                        swordCuePlayedForHitIndex = -1
+                    )
+                )
+                startBossPattern(miniAngelPattern)
+            }
+        }
+    }
+
+    private fun advanceCosmicRiftWave() {
+        val c = state.cosmic
+        if (!c.riftActive) return
+        val nextIndex = c.riftWaveIndex + 1
+
+        if (nextIndex >= c.riftQueue.size) {
+            // Player survived the ENTIRE randomized Dimensional Rift Gauntlet -> 10 FULL SECONDS OF STAGGER!
+            val p = state.player
+            val landSide = if (p.x <= 0f) 1f else -1f
+            val landX = (p.x + landSide * IDEAL_DUEL_DISTANCE).coerceIn(-ARENA_HALF_WIDTH + 40f, ARENA_HALF_WIDTH - 40f)
+            emitSound(CombatSoundEvent.CosmicRiftOpen)
+            spawnHitSparks(landX, 130f, SunsetGold, 40)
+            spawnDustBurst(landX, 8f, 26)
+            state = state.copy(
+                pendingImpacts = emptyList(),
+                shockwaves = emptyList(),
+                beam = ArcaneBeamState(),
+                twinClone = null,
+                twinCloneTrail = emptyList(),
+                flyingKickClones = emptyList(),
+                angel = AngelBossState(),
+                boss = state.boss.copy(
+                    x = landX,
+                    y = 0f,
+                    facing = -landSide
+                ),
+                cosmic = c.copy(
+                    riftActive = false,
+                    phase5CompletedStagger = true,
+                    riftPortalOpen = 0f,
+                    riftCurrentBoss = null,
+                    riftCurrentKind = null
+                )
+            )
+            triggerBossStagger(
+                comboHitCount = c.riftQueue.size,
+                durationSec = BOSS_ULTIMATE_STAGGER_SEC,
+                customCallout = "BOYUTLAR ÇÖKTÜ — 10s SERSEMLEDİ!"
+            )
+        } else {
+            state = state.copy(
+                pendingImpacts = emptyList(),
+                shockwaves = emptyList(),
+                beam = ArcaneBeamState(),
+                twinClone = null,
+                twinCloneTrail = emptyList(),
+                flyingKickClones = emptyList(),
+                angel = AngelBossState(),
+                boss = state.boss.copy(
+                    y = 0f,
+                    action = BossAction.COSMIC_RIFT_GAUNTLET,
+                    actionTimer = 0f,
+                    actionDuration = COSMIC_RIFT_TRANSITION_SEC,
+                    activePattern = null,
+                    telegraphGlintAlpha = 0f,
+                    dangerWarningAlpha = 0f
+                ),
+                cosmic = c.copy(
+                    riftWaveIndex = nextIndex,
+                    riftTransitionTimer = COSMIC_RIFT_TRANSITION_SEC,
+                    riftPortalOpen = 0f,
+                    riftCurrentBoss = null,
+                    riftCurrentKind = null
+                )
+            )
+        }
+    }
+
     private fun startBossPattern(pattern: BossPattern) {
         // Boss 2 Phase 1: constantly shadow-step across Left <-> Right when initiating attacks!
         if (state.bossType == BossType.WHITE_KUNOICHI && state.boss.phase == 1) {
@@ -4957,14 +5942,14 @@ class CombatEngine(
                         actionTimer = 0f,
                         telegraphGlintAlpha = 0f
                     ),
-                    angel = if (state.bossType == BossType.CELESTIAL_ANGEL) {
+                    angel = if (effectiveAttackBossType() == BossType.CELESTIAL_ANGEL) {
                         state.angel.copy(swordCuePlayedForHitIndex = -1)
                     } else {
                         state.angel
                     }
                 )
-                // Boss 2 Phase 2 Twin Pincer: coordinate exact 8/8 alternating opposite-side clone slash!
-                if (state.bossType == BossType.WHITE_KUNOICHI && state.twinClone?.active == true) {
+                // Boss 2 Phase 2 Twin Pincer (and Boss 5 Rift Twin Pincer): coordinate exact 8/8 alternating opposite-side clone slash!
+                if (effectiveAttackBossType() == BossType.WHITE_KUNOICHI && state.twinClone?.active == true) {
                     scheduleCoordinatedCloneStrike(pattern)
                 }
             }
@@ -5063,22 +6048,33 @@ class CombatEngine(
             finishBossPattern(0.32f)
             return
         }
-        // Yukina stays locked at 1.00x across ALL phases; Angel matches exact Boss 1 Phase 1 sword speed!
-        val isYukina = state.bossType == BossType.WHITE_KUNOICHI
-        val isAngel = state.bossType == BossType.CELESTIAL_ANGEL
+        // Yukina stays locked at 1.00x; Angel & Cosmic Phase 1 match exact Boss 1 Phase 1 speed;
+        // Cosmic Phase 2 runs at exact 0.75 duration multiplier (very fast 10-hit galaxy combos)!
+        val effBoss = effectiveAttackBossType()
+        val isYukina = effBoss == BossType.WHITE_KUNOICHI
+        val isAngel = effBoss == BossType.CELESTIAL_ANGEL
+        val isCosmicOwn = state.bossType == BossType.COSMIC_ENTITY && !state.cosmic.riftActive
+        val isRiftYomi = state.bossType == BossType.COSMIC_ENTITY &&
+            state.cosmic.riftActive &&
+            state.cosmic.riftCurrentKind == CosmicRiftAttackKind.YOMI_MIRROR_BLITZ
         val isAngelInvisible = isAngel && state.angel.invisible
-        val inCloud = isAngel && state.angel.cloudArenaActive
+        val inCloud = state.bossType == BossType.CELESTIAL_ANGEL && state.angel.cloudArenaActive
         val preset = if (isYukina) AttackSpeedPreset.FLUID else state.attackSpeedPreset
         val effectiveSpeed = if (isYukina) YUKINA_ATTACK_SPEED else null
-        val effectivePhase = if (isYukina || isAngel) 1 else b.phase
+        val effectivePhase = if (isYukina || isAngel || isCosmicOwn || isRiftYomi) 1 else b.phase
+        val cosmicTimeMul = when {
+            isCosmicOwn && b.phase >= 2 -> COSMIC_PHASE2_TIME_MUL
+            isRiftYomi -> 0.62f
+            else -> 1.0f
+        }
         val speedMul = if (effectivePhase >= 2) 0.90f else 1.0f
         val hit = pattern.hits.getOrNull(b.currentHitIndex) ?: run {
             finishBossPattern(pattern.recoverySec * speedMul * 0.65f)
             return
         }
 
-        val windupDur = preset.windupDuration(hit, effectivePhase, effectiveSpeed)
-        val activeDur = preset.swingDuration(hit, effectivePhase, effectiveSpeed)
+        val windupDur = preset.windupDuration(hit, effectivePhase, effectiveSpeed) * cosmicTimeMul
+        val activeDur = preset.swingDuration(hit, effectivePhase, effectiveSpeed) * cosmicTimeMul
         val subTimer = b.hitSubTimer + dt
         val dir = if (p.x >= b.x) 1f else -1f
         val halfW = if (inCloud) CLOUD_ARENA_HALF_WIDTH else ARENA_HALF_WIDTH
@@ -5090,15 +6086,14 @@ class CombatEngine(
 
                 // Magnetic auto-spacing: smoothly positions Boss at crisp sword-clashing distance!
                 val idealBossX = (p.x - dir * IDEAL_DUEL_DISTANCE).coerceIn(-halfW, halfW)
-                val nextX = (b.x + (idealBossX - b.x) * (dt * 8.5f).coerceIn(0f, 1f)).coerceIn(-halfW, halfW)
+                val nextX = (b.x + (idealBossX - b.x) * (dt * (if (isRiftYomi) 22f else 8.5f)).coerceIn(0f, 1f)).coerceIn(-halfW, halfW)
                 val nextY = if (inCloud) {
                     (b.y + (p.y - b.y) * (dt * 9.5f).coerceIn(0f, 1f)).coerceIn(CLOUD_ARENA_MIN_Y, CLOUD_ARENA_MAX_Y)
                 } else {
                     b.y
                 }
 
-                // Boss 4 Celestial Angel: emit lightsaber-style sword cue EARLIER during WINDUP (at 25% progress)
-                // so the player gets crisp, comfortable audio lead time before the strike lands!
+                // Boss 4 Celestial Angel (and Cosmic Rift Seraf): emit lightsaber-style sword cue EARLIER during WINDUP (at 25% progress)
                 var nextAngel = state.angel
                 if (isAngel &&
                     nextAngel.swordCuePlayedForHitIndex != b.currentHitIndex &&
@@ -5118,6 +6113,8 @@ class CombatEngine(
                             swordCuePlayedForHitIndex = b.currentHitIndex,
                             distantFlickerTimer = 0f
                         )
+                    } else if (isCosmicOwn) {
+                        emitSound(CombatSoundEvent.CosmicSwordSwing)
                     }
                     state = state.copy(
                         boss = b.copy(
@@ -5630,6 +6627,10 @@ class CombatEngine(
     }
 
     private fun finishBossPattern(cooldownBase: Float) {
+        if (state.bossType == BossType.COSMIC_ENTITY && state.cosmic.riftActive) {
+            advanceCosmicRiftWave()
+            return
+        }
         val jitter = rng.nextFloat() * 0.06f
         state = state.copy(
             boss = state.boss.copy(
@@ -5652,18 +6653,20 @@ class CombatEngine(
         norm: Float,
         isPhase2: Boolean
     ) {
-        val isYukina = state.bossType == BossType.WHITE_KUNOICHI
-        val isAngel = state.bossType == BossType.CELESTIAL_ANGEL
-        val pivotX = bx + facing * (if (isYukina) 18f else 28f)
-        val pivotY = by + (if (isYukina) 112f else 136f)
+        val effBoss = effectiveAttackBossType()
+        val isYukina = effBoss == BossType.WHITE_KUNOICHI
+        val isAngel = effBoss == BossType.CELESTIAL_ANGEL
+        val isCosmic = effBoss == BossType.COSMIC_ENTITY
+        val pivotX = bx + facing * (if (isYukina) 18f else if (isCosmic) 34f else 28f)
+        val pivotY = by + (if (isYukina) 112f else if (isCosmic) 142f else 136f)
         val tipX: Float
         val tipY: Float
         val baseX: Float
         val baseY: Float
 
         if (style == SwordSwingStyle.QUICK_THRUST) {
-            val reach = if (isYukina) (34f + norm * 98f) else (52f + norm * 145f)
-            val bladeSpan = if (isYukina) 54f else 88f
+            val reach = if (isYukina) (34f + norm * 98f) else if (isCosmic) (68f + norm * 176f) else (52f + norm * 145f)
+            val bladeSpan = if (isYukina) 54f else if (isCosmic) 112f else 88f
             tipX = pivotX + facing * reach
             tipY = pivotY - (if (isYukina) 8f else 12f)
             baseX = pivotX + facing * max(12f, reach - bladeSpan)
@@ -5677,15 +6680,16 @@ class CombatEngine(
                 SwordSwingStyle.HORIZONTAL_SWEEP -> -0.7f + norm * 1.6f
                 SwordSwingStyle.QUICK_THRUST -> 0f
             }
-            val tipRad = if (isYukina) 106f else 168f
-            val baseRad = if (isYukina) 44f else 68f
+            val tipRad = if (isYukina) 106f else if (isCosmic) 204f else 168f
+            val baseRad = if (isYukina) 44f else if (isCosmic) 78f else 68f
             tipX = pivotX + facing * cos(angle) * tipRad
             tipY = pivotY - sin(angle) * tipRad
             baseX = pivotX + facing * cos(angle) * baseRad
             baseY = pivotY - sin(angle) * baseRad
         }
-        // Subtle, refined steel-crimson blade arc (and radiant white-gold for Celestial Angel!)
+        // Subtle, refined steel-crimson blade arc (radiant gold for Celestial Angel, cyan-indigo nebula for Cosmic Entity!)
         val color = when {
+            isCosmic -> Color(0xFF7BE8FF)
             isAngel -> Color(0xFFF5C842)
             state.boss.action == BossAction.FRENZY_99 -> Color(0xFFD63C4E)
             isPhase2 -> Color(0xFFB84C54)
@@ -5908,6 +6912,28 @@ class CombatEngine(
             return
         }
 
+        // Boss 5 (Cosmic Entity — Astralis): 5-Phase threshold state transitions!
+        if (state.bossType == BossType.COSMIC_ENTITY) {
+            val p3Threshold = phase3Threshold ?: (b.maxHp * 0.60f).toInt()
+            val p4Threshold = bossDef.phase4HpThresholdRatio?.let { (b.maxHp * it).toInt() } ?: (b.maxHp * 0.40f).toInt()
+            val p5Threshold = bossDef.phase5HpThresholdRatio?.let { (b.maxHp * it).toInt() } ?: (b.maxHp * 0.20f).toInt()
+            if (b.phase >= 2 && !state.cosmic.phase3Triggered && nextHp <= p3Threshold) {
+                state = state.copy(boss = b.copy(hp = p3Threshold, hurtFlashTimer = 0.24f))
+                startCosmicGiantGrow()
+                return
+            }
+            if (b.phase >= 3 && !state.cosmic.phase4Triggered && nextHp <= p4Threshold) {
+                state = state.copy(boss = b.copy(hp = p4Threshold, hurtFlashTimer = 0.24f))
+                startCosmicMazePhase()
+                return
+            }
+            if (b.phase >= 4 && !state.cosmic.phase5Triggered && nextHp <= p5Threshold) {
+                state = state.copy(boss = b.copy(hp = p5Threshold, hurtFlashTimer = 0.24f))
+                completeCosmicMazeAndStartPhase5()
+                return
+            }
+        }
+
         if (nextHp <= 0) {
             emitSound(CombatSoundEvent.SlowMoFinisher)
             spawnParrySparks(b.x, b.y + 120f, 38)
@@ -5921,6 +6947,7 @@ class CombatEngine(
                 twinCloneTrail = emptyList(),
                 flyingKickClones = emptyList(),
                 angel = state.angel.copy(invisible = false, opacity = 1f),
+                cosmic = state.cosmic.copy(mazeActive = false, riftActive = false, giantScale = 1f),
                 boss = b.copy(
                     hp = 0,
                     action = BossAction.DEFEATED,
@@ -5938,6 +6965,31 @@ class CombatEngine(
             if (state.bossType == BossType.CELESTIAL_ANGEL) {
                 state = state.copy(boss = b.copy(hp = nextHp, hurtFlashTimer = 0.26f))
                 startAngelVanishSlowMo()
+                return
+            }
+            if (state.bossType == BossType.COSMIC_ENTITY) {
+                emitSound(CombatSoundEvent.CosmicRiftOpen)
+                spawnHitSparks(b.x, 128f, Color(0xFF7BE8FF), 40)
+                spawnDustBurst(b.x, 6f, 22)
+                state = state.copy(
+                    pendingImpacts = emptyList(),
+                    beam = ArcaneBeamState(),
+                    phase2BannerTimer = 2.65f,
+                    phaseBannerTitle = "FAZ II — HIZLI GALAKSİ KILICI",
+                    phaseBannerSubtitle = "0.75 HIZDA 10 KOMBO — REFLEKSLERİNİ ZORLA!",
+                    boss = b.copy(
+                        hp = nextHp,
+                        phase = 2,
+                        action = BossAction.PHASE_TRANSITION,
+                        actionTimer = 0f,
+                        actionDuration = 1.05f,
+                        activePattern = null,
+                        hurtFlashTimer = 0.28f,
+                        telegraphGlintAlpha = 0f,
+                        dangerWarningAlpha = 0f
+                    ),
+                    camera = state.camera.copy(shakeIntensity = 22f)
+                )
                 return
             }
 
@@ -6003,9 +7055,13 @@ class CombatEngine(
     }
 
     private fun enforceArenaBoundsAndSeparation() {
+        val inCosmicMaze = state.bossType == BossType.COSMIC_ENTITY && state.cosmic.mazeActive
+        if (inCosmicMaze) return
         val inCloneStorm = state.boss.action == BossAction.CLONE_STORM_100
         val inCloud = state.angel.cloudArenaActive
+        val inCosmicGiant = state.bossType == BossType.COSMIC_ENTITY && state.cosmic.giantScale > 1.5f
         val halfW = when {
+            inCosmicGiant -> COSMIC_GIANT_ARENA_HALF_WIDTH
             inCloneStorm -> ZOOM_ARENA_HALF_WIDTH
             inCloud -> CLOUD_ARENA_HALF_WIDTH
             else -> ARENA_HALF_WIDTH
@@ -6015,10 +7071,13 @@ class CombatEngine(
 
         val skipSeparation = inCloneStorm ||
             inCloud ||
+            inCosmicGiant ||
             state.boss.slideDashTimer > 0f ||
             state.boss.action == BossAction.ANGEL_FLIGHT_SWOOP ||
             state.boss.action == BossAction.ANGEL_CLOUD_ASCENT ||
             state.boss.action == BossAction.ANGEL_CLOUD_FALL ||
+            state.boss.action == BossAction.COSMIC_GIANT_STOMP ||
+            state.boss.action == BossAction.COSMIC_RIFT_GAUNTLET ||
             state.player.action == PlayerAction.DODGE_LEFT ||
             state.player.action == PlayerAction.DODGE_RIGHT ||
             state.player.action == PlayerAction.DODGE_UP ||
@@ -6073,12 +7132,17 @@ class CombatEngine(
         val inCloud = state.angel.cloudArenaActive
         val inCloudAscent = b.action == BossAction.ANGEL_CLOUD_ASCENT
         val inCloudFall = b.action == BossAction.ANGEL_CLOUD_FALL
+        val inCosmicMaze = state.bossType == BossType.COSMIC_ENTITY && state.cosmic.mazeActive
+        val inCosmicGiant = state.bossType == BossType.COSMIC_ENTITY &&
+            (state.cosmic.giantScale > 1.25f || b.action == BossAction.COSMIC_GIANT_GROW || b.action == BossAction.COSMIC_GIANT_STOMP || b.action == BossAction.COSMIC_GIANT_BREATHER)
         val hasTwinClone = state.twinClone?.active == true
 
         val isKunoichiSplit = state.bossType == BossType.WHITE_KUNOICHI && b.action == BossAction.PHASE_TRANSITION
         val splitT = if (isKunoichiSplit) (b.actionTimer / b.actionDuration.coerceAtLeast(0.01f)).coerceIn(0f, 1f) else 0f
 
         val midX = when {
+            inCosmicMaze -> 0f
+            inCosmicGiant -> ((p.x * 0.55f + b.x * 0.45f)).coerceIn(-240f, 240f)
             inCloneStorm -> (p.x * 0.42f).coerceIn(-180f, 180f)
             inCloud -> ((p.x * 0.60f + b.x * 0.40f)).coerceIn(-210f, 210f)
             isKunoichiSplit && splitT < 0.36f -> ((p.x * 0.35f + b.x * 0.65f)).coerceIn(-210f, 210f)
@@ -6088,6 +7152,8 @@ class CombatEngine(
         val dist = abs(p.x - b.x)
 
         val targetZoom = when {
+            inCosmicMaze -> COSMIC_MAZE_ZOOM // Even deeper Phase 4 zoom-out (0.34x) framing the full crimson laser maze + left death beam!
+            inCosmicGiant -> COSMIC_GIANT_ZOOM // Deep Phase 3 zoom-out (0.44x) framing colossal Astralis stomps!
             inCloneStorm -> 0.56f // Panoramic zoom-out framing the multiplying 100-body amphitheater!
             inCloud -> CLOUD_ARENA_ZOOM // Deep panoramic sky zoom-out (0.48x) framing wide 4-way aerial dodging & flights!
             inCloudAscent -> 0.56f
@@ -6108,6 +7174,8 @@ class CombatEngine(
             else -> 0.93f
         }
         val targetY = when {
+            inCosmicMaze -> 305f
+            inCosmicGiant -> 190f
             inCloud -> (CLOUD_ARENA_CENTER_Y + (p.y - CLOUD_ARENA_CENTER_Y) * 0.45f).coerceIn(150f, 340f)
             inCloudAscent || inCloudFall -> (102f + p.y * 0.72f).coerceIn(102f, 290f)
             inCloneStorm -> 152f
@@ -6116,7 +7184,7 @@ class CombatEngine(
             else -> 102f
         }
 
-        val lerpRate = if (inCloneStorm || inCloud) 4.2f else 6.5f
+        val lerpRate = if (inCloneStorm || inCloud || inCosmicGiant || inCosmicMaze) 4.2f else 6.5f
         val lerpFactor = (realDt * lerpRate).coerceIn(0f, 1f)
         val nextX = cam.x + (midX - cam.x) * lerpFactor
         val nextY = cam.y + (targetY - cam.y) * lerpFactor

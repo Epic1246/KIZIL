@@ -163,6 +163,16 @@ class CombatSoundEngine(context: Context? = null) {
                 SoundSpec(R.raw.sfx_angel_vanish, 1.00f, 1.00f, 5)
             CombatSoundEvent.AngelUpdraft ->
                 SoundSpec(R.raw.sfx_angel_updraft, 1.00f, 1.00f, 5)
+            CombatSoundEvent.CosmicSwordSwing ->
+                SoundSpec(R.raw.sfx_angel_sword_cue, 0.96f, jitter(0.76f, 0.04f), 4)
+            CombatSoundEvent.CosmicGiantGrow ->
+                SoundSpec(R.raw.sfx_angel_updraft, 1.00f, 0.62f, 5)
+            CombatSoundEvent.CosmicGiantStomp ->
+                SoundSpec(R.raw.sfx_shockwave_slam, 1.00f, jitter(0.68f, 0.04f), 5)
+            CombatSoundEvent.CosmicMazeZap ->
+                SoundSpec(R.raw.sfx_beam_fire, 0.98f, 1.38f, 5)
+            CombatSoundEvent.CosmicRiftOpen ->
+                SoundSpec(R.raw.sfx_angel_vanish, 1.00f, jitter(0.80f, 0.04f), 5)
         }
 
         val sid = soundIds[resId] ?: return

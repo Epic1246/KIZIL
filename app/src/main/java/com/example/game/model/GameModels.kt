@@ -93,7 +93,8 @@ enum class BossType {
     CRIMSON_RONIN,
     WHITE_KUNOICHI,
     MIND_READER,
-    CELESTIAL_ANGEL
+    CELESTIAL_ANGEL,
+    COSMIC_ENTITY
 }
 
 enum class BossAction {
@@ -122,6 +123,11 @@ enum class BossAction {
     ANGEL_VANISH_SLOWMO,
     ANGEL_CLOUD_ASCENT,
     ANGEL_CLOUD_FALL,
+    COSMIC_GIANT_GROW,
+    COSMIC_GIANT_STOMP,
+    COSMIC_GIANT_BREATHER,
+    COSMIC_MAZE_ACTIVE,
+    COSMIC_RIFT_GAUNTLET,
     STAGGERED,
     DEFEATED
 }
@@ -544,6 +550,84 @@ data class AngelBossState(
     val cloudAttackToggle: Int = 0
 )
 
+data class CosmicMazeCell(
+    val col: Int,
+    val row: Int,
+    val wallTop: Boolean = true,
+    val wallRight: Boolean = true,
+    val wallBottom: Boolean = true,
+    val wallLeft: Boolean = true
+)
+
+enum class CosmicRiftAttackKind(
+    val sourceBoss: BossType,
+    val displayLabel: String,
+    val isFinalPhaseShortened: Boolean = false
+) {
+    KARAN_P1_SWORD(BossType.CRIMSON_RONIN, "KARAN • FAZ I"),
+    KARAN_P2_UNBLOCKABLE(BossType.CRIMSON_RONIN, "KARAN • KIZIL İNFAZ"),
+    KARAN_P2_SKY_LEAP(BossType.CRIMSON_RONIN, "KARAN • GÖK ÇÖKÜŞÜ"),
+    KARAN_P2_LONG_BEAM(BossType.CRIMSON_RONIN, "KARAN • KIZIL IŞIN"),
+    KARAN_P3_MINI_FRENZY(BossType.CRIMSON_RONIN, "KARAN • KISA HİDDET", isFinalPhaseShortened = true),
+    YUKINA_P1_SWORD(BossType.WHITE_KUNOICHI, "YUKİNA • FAZ I"),
+    YUKINA_P2_TWIN_PINCER(BossType.WHITE_KUNOICHI, "YUKİNA • İKİZ GÖLGE"),
+    YUKINA_P3_MINI_CLONE_STORM(BossType.WHITE_KUNOICHI, "YUKİNA • KISA KLON FIRTINASI", isFinalPhaseShortened = true),
+    YOMI_MIRROR_BLITZ(BossType.MIND_READER, "YOMİ • ZİHİN YANKISI", isFinalPhaseShortened = true),
+    SERAF_P1_FLIGHT_SWOOP(BossType.CELESTIAL_ANGEL, "SERAF • GÖK DALIŞI"),
+    SERAF_MINI_INVISIBLE_SWORD(BossType.CELESTIAL_ANGEL, "SERAF • KISA GÖRÜNMEZ İLAHİ", isFinalPhaseShortened = true)
+}
+
+data class CosmicEntityState(
+    val giantScale: Float = 1f,
+    val giantStompCount: Int = 0,
+    val giantStompsBeforeBreather: Int = 4,
+    val giantStompStage: SkyLeapStage = SkyLeapStage.CROUCH,
+    val giantTargetX: Float = 0f,
+    val giantStompHitPlayer: Boolean = false,
+    val phase3Triggered: Boolean = false,
+    val phase4Triggered: Boolean = false,
+    val phase5Triggered: Boolean = false,
+    val phase5CompletedStagger: Boolean = false,
+    val mazeActive: Boolean = false,
+    val mazeCols: Int = 9,
+    val mazeRows: Int = 5,
+    val mazeCellSize: Float = 110f,
+    val mazeOriginX: Float = -320f,
+    val mazeOriginY: Float = 65f,
+    val mazeBeamWorldX: Float = -680f,
+    val mazeScrollSpeed: Float = 48f,
+    val mazeCells: List<CosmicMazeCell> = emptyList(),
+    val mazeStartRow: Int = 2,
+    val mazeExitRow: Int = 2,
+    val mazePlayerCol: Int = 0,
+    val mazePlayerRow: Int = 2,
+    val mazeMoveTimer: Float = 0f,
+    val mazeMoveDuration: Float = 0.12f,
+    val mazeMoveFromCol: Int = 0,
+    val mazeMoveFromRow: Int = 2,
+    val mazeSeed: Long = 0L,
+    val riftActive: Boolean = false,
+    val riftQueue: List<CosmicRiftAttackKind> = emptyList(),
+    val riftWaveIndex: Int = 0,
+    val riftPortalOpen: Float = 0f,
+    val riftPortalX: Float = 185f,
+    val riftPortalY: Float = 110f,
+    val riftTransitionTimer: Float = 0f,
+    val riftCurrentBoss: BossType? = null,
+    val riftCurrentKind: CosmicRiftAttackKind? = null,
+    val riftHitCounter: Int = 0,
+    val riftHitTarget: Int = 0
+) {
+    fun cellAt(col: Int, row: Int): CosmicMazeCell? {
+        if (col !in 0 until mazeCols || row !in 0 until mazeRows) return null
+        val idx = row * mazeCols + col
+        return mazeCells.getOrNull(idx)
+    }
+
+    fun cellCenterX(col: Int): Float = mazeOriginX + (col + 0.5f) * mazeCellSize
+    fun cellCenterY(row: Int): Float = mazeOriginY + (row + 0.5f) * mazeCellSize
+}
+
 data class CombatSnapshot(
     val screenMode: ScreenMode = ScreenMode.TITLE,
     val bossType: BossType = BossType.CRIMSON_RONIN,
@@ -552,6 +636,8 @@ data class CombatSnapshot(
     val bossTotalPhases: Int = 3,
     val bossPhase2ThresholdRatio: Float = 0.56f,
     val bossPhase3ThresholdRatio: Float? = 0.18f,
+    val bossPhase4ThresholdRatio: Float? = null,
+    val bossPhase5ThresholdRatio: Float? = null,
     val player: PlayerState = PlayerState(),
     val boss: BossState = BossState(),
     val pendingImpacts: List<PendingImpact> = emptyList(),
@@ -566,6 +652,7 @@ data class CombatSnapshot(
     val cloneStormTotal: Int = 100,
     val mindReader: MindReaderState = MindReaderState(),
     val angel: AngelBossState = AngelBossState(),
+    val cosmic: CosmicEntityState = CosmicEntityState(),
     val shockwaves: List<Shockwave> = emptyList(),
     val beam: ArcaneBeamState = ArcaneBeamState(),
     val particles: List<Particle> = emptyList(),
@@ -623,4 +710,9 @@ sealed interface CombatSoundEvent {
     data object AngelFlightCue : CombatSoundEvent
     data object AngelVanish : CombatSoundEvent
     data object AngelUpdraft : CombatSoundEvent
+    data object CosmicSwordSwing : CombatSoundEvent
+    data object CosmicGiantGrow : CombatSoundEvent
+    data object CosmicGiantStomp : CombatSoundEvent
+    data object CosmicMazeZap : CombatSoundEvent
+    data object CosmicRiftOpen : CombatSoundEvent
 }

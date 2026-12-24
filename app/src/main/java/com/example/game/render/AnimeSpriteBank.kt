@@ -73,6 +73,15 @@ data class AnimeSpriteBank(
     val angelShin: ImageBitmap?,
     val angelBlade: ImageBitmap?,
 
+    // Boss 5 (Kozmik Varlık Astralis)
+    val cosmicHead: ImageBitmap?,
+    val cosmicTorso: ImageBitmap?,
+    val cosmicUpperArm: ImageBitmap?,
+    val cosmicForearm: ImageBitmap?,
+    val cosmicThigh: ImageBitmap?,
+    val cosmicShin: ImageBitmap?,
+    val cosmicBlade: ImageBitmap?,
+
     // Multi-Layer Parallax Anime Backgrounds (Yukina) + Boss-Specific Daylight Backdrops + Phase 3 Cloud Sea
     val bgSky: ImageBitmap?,
     val bgMountains: ImageBitmap?,
@@ -80,7 +89,8 @@ data class AnimeSpriteBank(
     val bgRonin: ImageBitmap?,
     val bgMindReader: ImageBitmap?,
     val bgAngelGround: ImageBitmap?,
-    val bgClouds: ImageBitmap?
+    val bgClouds: ImageBitmap?,
+    val bgCosmic: ImageBitmap?
 ) {
     val hasHeroRig: Boolean
         get() = heroHeadIdle != null && heroTorso != null && heroUpperArm != null &&
@@ -101,6 +111,10 @@ data class AnimeSpriteBank(
     val hasAngelRig: Boolean
         get() = angelHeadIdle != null && angelTorso != null && angelUpperArm != null &&
             angelForearm != null && angelThigh != null && angelShin != null && angelBlade != null
+
+    val hasCosmicRig: Boolean
+        get() = cosmicHead != null && cosmicTorso != null && cosmicUpperArm != null &&
+            cosmicForearm != null && cosmicThigh != null && cosmicShin != null && cosmicBlade != null
 
     val hasParallaxBackdrop: Boolean
         get() = bgSky != null && bgMountains != null && bgToriiMid != null
@@ -175,14 +189,24 @@ data class AnimeSpriteBank(
                 angelShin = decode(R.drawable.anime_angel_shin),
                 angelBlade = decode(R.drawable.anime_angel_blade),
 
-                // Parallax Backgrounds (Yukina) + Boss-Specific Daylight Backdrops + Phase 3 Cloud Sea
+                // Boss 5 Cosmic Entity (Astralis)
+                cosmicHead = decode(R.drawable.anime_cosmic_head),
+                cosmicTorso = decode(R.drawable.anime_cosmic_torso),
+                cosmicUpperArm = decode(R.drawable.anime_cosmic_upper_arm),
+                cosmicForearm = decode(R.drawable.anime_cosmic_forearm),
+                cosmicThigh = decode(R.drawable.anime_cosmic_thigh),
+                cosmicShin = decode(R.drawable.anime_cosmic_shin),
+                cosmicBlade = decode(R.drawable.anime_cosmic_blade),
+
+                // Parallax Backgrounds (Yukina) + Boss-Specific Daylight Backdrops + Phase 3 Cloud Sea + Cosmic Sky
                 bgSky = decode(R.drawable.anime_bg_sky),
                 bgMountains = decode(R.drawable.anime_bg_mountains),
                 bgToriiMid = decode(R.drawable.anime_bg_torii_mid),
                 bgRonin = decode(R.drawable.anime_bg_ronin),
                 bgMindReader = decode(R.drawable.anime_bg_mind_reader),
                 bgAngelGround = decode(R.drawable.anime_bg_angel_ground),
-                bgClouds = decode(R.drawable.anime_bg_clouds)
+                bgClouds = decode(R.drawable.anime_bg_clouds),
+                bgCosmic = decode(R.drawable.anime_bg_cosmic)
             )
         }
     }
