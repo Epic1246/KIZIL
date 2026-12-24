@@ -63,10 +63,21 @@ data class AnimeSpriteBank(
     val mindShin: ImageBitmap?,
     val mindBlade: ImageBitmap?,
 
-    // Multi-Layer Parallax Anime Backgrounds
+    // Boss 4 (Gök Meleği Seraf)
+    val angelHeadIdle: ImageBitmap?,
+    val angelTorso: ImageBitmap?,
+    val angelWing: ImageBitmap?,
+    val angelUpperArm: ImageBitmap?,
+    val angelForearm: ImageBitmap?,
+    val angelThigh: ImageBitmap?,
+    val angelShin: ImageBitmap?,
+    val angelBlade: ImageBitmap?,
+
+    // Multi-Layer Parallax Anime Backgrounds + Phase 3 Cloud Sea Backdrop
     val bgSky: ImageBitmap?,
     val bgMountains: ImageBitmap?,
-    val bgToriiMid: ImageBitmap?
+    val bgToriiMid: ImageBitmap?,
+    val bgClouds: ImageBitmap?
 ) {
     val hasHeroRig: Boolean
         get() = heroHeadIdle != null && heroTorso != null && heroUpperArm != null &&
@@ -83,6 +94,10 @@ data class AnimeSpriteBank(
     val hasMindReaderRig: Boolean
         get() = mindHeadIdle != null && mindTorso != null && mindUpperArm != null &&
             mindForearm != null && mindThigh != null && mindShin != null && mindBlade != null
+
+    val hasAngelRig: Boolean
+        get() = angelHeadIdle != null && angelTorso != null && angelUpperArm != null &&
+            angelForearm != null && angelThigh != null && angelShin != null && angelBlade != null
 
     val hasParallaxBackdrop: Boolean
         get() = bgSky != null && bgMountains != null && bgToriiMid != null
@@ -147,10 +162,21 @@ data class AnimeSpriteBank(
                 mindShin = decode(R.drawable.anime_mind_shin),
                 mindBlade = decode(R.drawable.anime_mind_blade),
 
-                // Parallax Backgrounds
+                // Boss 4 Celestial Angel
+                angelHeadIdle = decode(R.drawable.anime_angel_head_idle),
+                angelTorso = decode(R.drawable.anime_angel_torso),
+                angelWing = decode(R.drawable.anime_angel_wing),
+                angelUpperArm = decode(R.drawable.anime_angel_upper_arm),
+                angelForearm = decode(R.drawable.anime_angel_forearm),
+                angelThigh = decode(R.drawable.anime_angel_thigh),
+                angelShin = decode(R.drawable.anime_angel_shin),
+                angelBlade = decode(R.drawable.anime_angel_blade),
+
+                // Parallax Backgrounds + Phase 3 Cloud Sea
                 bgSky = decode(R.drawable.anime_bg_sky),
                 bgMountains = decode(R.drawable.anime_bg_mountains),
-                bgToriiMid = decode(R.drawable.anime_bg_torii_mid)
+                bgToriiMid = decode(R.drawable.anime_bg_torii_mid),
+                bgClouds = decode(R.drawable.anime_bg_clouds)
             )
         }
     }

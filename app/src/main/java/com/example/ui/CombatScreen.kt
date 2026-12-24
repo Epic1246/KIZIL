@@ -137,10 +137,11 @@ fun CombatScreen(
                     enabled = hud.screenMode == ScreenMode.PLAYING,
                     onLeftParryTap = { comp -> viewModel.onParryTap(comp) },
                     onRightAttackTap = { viewModel.onAttackTap() },
-                    onSwipeUp = { viewModel.onJumpSwipe() },
-                    onSwipeDown = { viewModel.onCrouchSwipe() },
-                    onSwipeLeft = { viewModel.onDodgeLeft() },
-                    onSwipeRight = { viewModel.onDodgeRight() }
+                    onSwipeUp = { viewModel.onJumpSwipe(hold = true) },
+                    onSwipeDown = { viewModel.onCrouchSwipe(hold = true) },
+                    onSwipeLeft = { viewModel.onDodgeLeft(hold = true) },
+                    onSwipeRight = { viewModel.onDodgeRight(hold = true) },
+                    onSwipeRelease = { input -> viewModel.onSwipeRelease(input) }
                 )
         ) {
             renderArena(
@@ -216,7 +217,8 @@ fun CombatScreen(
             val nextBossType = when (hud.bossType) {
                 BossType.CRIMSON_RONIN -> BossType.WHITE_KUNOICHI
                 BossType.WHITE_KUNOICHI -> BossType.MIND_READER
-                BossType.MIND_READER -> null
+                BossType.MIND_READER -> BossType.CELESTIAL_ANGEL
+                BossType.CELESTIAL_ANGEL -> null
             }
             DuelResultOverlay(
                 bossType = hud.bossType,
@@ -450,7 +452,10 @@ private fun CombatHudOverlay(
 
                 val isKunoichi = hud.bossType == BossType.WHITE_KUNOICHI
                 val isMindReader = hud.bossType == BossType.MIND_READER
+                val isAngel = hud.bossType == BossType.CELESTIAL_ANGEL
                 val bossFillColor = when {
+                    isAngel && hud.bossPhase >= 3 -> Color(0xFFD99A12)
+                    isAngel -> Color(0xFFC48E1A)
                     isMindReader && hud.bossPhase >= 2 -> Color(0xFF7A193F)
                     isMindReader -> Color(0xFF1F1828)
                     isKunoichi && hud.bossPhase >= 3 -> Color(0xFF9E1A2B)
@@ -517,6 +522,25 @@ private fun CombatHudOverlay(
                             fontFamily = MarcellusFontFamily,
                             fontSize = 10.sp,
                             letterSpacing = 1.6.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            shadow = hudTextHalo
+                        ),
+                        color = hudSumi
+                    )
+                }
+
+                if (isAngel && hud.screenMode == ScreenMode.PLAYING && (hud.angelCloudArenaActive || hud.angelInvisible)) {
+                    Spacer(modifier = Modifier.height(3.dp))
+                    val angelStatus = when {
+                        hud.angelCloudArenaActive -> "GÖK BULUTLARI  ·  ↑↓←→ KAÇIN  ·  SESTEN BLOK"
+                        else -> "GÖRÜNMEZ  ·  RUHANİ SESLERİ DİNLE"
+                    }
+                    Text(
+                        text = angelStatus,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = MarcellusFontFamily,
+                            fontSize = 10.sp,
+                            letterSpacing = 1.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             shadow = hudTextHalo
                         ),
@@ -672,6 +696,7 @@ private fun PhaseTransitionBanner(
             color = when (bossType) {
                 BossType.WHITE_KUNOICHI -> Color(0xFFFFF2F5)
                 BossType.MIND_READER -> Color(0xFFE7C6FF)
+                BossType.CELESTIAL_ANGEL -> Color(0xFFFFFBE8)
                 BossType.CRIMSON_RONIN -> BossPhase2Flame
             }
         )
@@ -682,6 +707,7 @@ private fun PhaseTransitionBanner(
             color = when (bossType) {
                 BossType.WHITE_KUNOICHI -> Color(0xFFFF6680)
                 BossType.MIND_READER -> Color(0xFFE02B8A)
+                BossType.CELESTIAL_ANGEL -> Color(0xFFF5C842)
                 BossType.CRIMSON_RONIN -> SunsetPaleGold
             }
         )
@@ -1120,6 +1146,15 @@ private fun TitleScreenOverlay(
                     onClick = { onSelectBoss(BossType.MIND_READER) },
                     modifier = Modifier.testTag("select_boss_3")
                 )
+                MinimalCreamBossItem(
+                    numeral = "IV",
+                    name = "GÖK MELEĞİ",
+                    selected = selectedBoss == BossType.CELESTIAL_ANGEL,
+                    inkColor = sumiBlack,
+                    mutedColor = mutedInk,
+                    onClick = { onSelectBoss(BossType.CELESTIAL_ANGEL) },
+                    modifier = Modifier.testTag("select_boss_4")
+                )
 
                 Spacer(modifier = Modifier.height(10.dp))
 
@@ -1154,7 +1189,7 @@ private fun TitleScreenOverlay(
 
             // Quiet bottom-left control guide
             Text(
-                text = "SOL: BLOK   ·   SAĞ: SALDIRI   ·   ↑ ZIPLA   ·   ↓ EĞİL   ·   ←/→ KAÇIN",
+                text = "SOL: BLOK   ·   SAĞ: SALDIRI   ·   ↑ ZIPLA   ·   ↓ TUT: EĞİL   ·   ←/→ KAÇIN",
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontFamily = MarcellusFontFamily,
                     fontSize = 10.5.sp,
@@ -1348,7 +1383,7 @@ private fun DuelResultOverlay(
     val accent = if (isVictory) SunsetGold else UnblockableRed
     val seconds = stats.elapsedSec.toInt()
     val formattedTime = "%02d:%02d".format(seconds / 60, seconds % 60)
-    val showNextBoss = isVictory && (bossType == BossType.CRIMSON_RONIN || bossType == BossType.WHITE_KUNOICHI)
+    val showNextBoss = isVictory && bossType != BossType.CELESTIAL_ANGEL
 
     Box(
         modifier = Modifier
@@ -1389,6 +1424,7 @@ private fun DuelResultOverlay(
             Text(
                 text = when {
                     !isVictory -> stringResource(R.string.defeat_subtitle)
+                    bossType == BossType.CELESTIAL_ANGEL -> stringResource(R.string.victory_boss4_subtitle)
                     bossType == BossType.MIND_READER -> stringResource(R.string.victory_boss3_subtitle)
                     bossType == BossType.WHITE_KUNOICHI -> stringResource(R.string.victory_boss2_subtitle)
                     else -> stringResource(R.string.victory_subtitle)
@@ -1417,12 +1453,16 @@ private fun DuelResultOverlay(
             Spacer(modifier = Modifier.height(18.dp))
 
             if (showNextBoss) {
-                val nextLabelRes = if (bossType == BossType.CRIMSON_RONIN) {
-                    R.string.btn_next_boss_yukina
-                } else {
-                    R.string.btn_next_boss_mind_reader
+                val nextLabelRes = when (bossType) {
+                    BossType.CRIMSON_RONIN -> R.string.btn_next_boss_yukina
+                    BossType.WHITE_KUNOICHI -> R.string.btn_next_boss_mind_reader
+                    else -> R.string.btn_next_boss_angel
                 }
-                val nextGlow = if (bossType == BossType.CRIMSON_RONIN) Color(0xFFFF3854) else Color(0xFFB54CFF)
+                val nextGlow = when (bossType) {
+                    BossType.CRIMSON_RONIN -> Color(0xFFFF3854)
+                    BossType.WHITE_KUNOICHI -> Color(0xFFB54CFF)
+                    else -> Color(0xFFF5C842)
+                }
                 MinimalMenuTextAction(
                     text = stringResource(nextLabelRes),
                     onClick = onNextBoss,

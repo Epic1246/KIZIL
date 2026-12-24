@@ -342,6 +342,43 @@ object StickmanRig {
                 val target = if (isForward) heroDodgeForward else heroDodgeBack
                 lerpPose(target, idle, if (t > 0.72f) (t - 0.72f) / 0.28f else 0f)
             }
+            PlayerAction.DODGE_UP -> {
+                val risePose = heroJumpRise.copy(
+                    torsoLeanDeg = -14f,
+                    headTiltDeg = -10f,
+                    frontShoulderDeg = 68f,
+                    frontElbowDeg = 104f,
+                    swordAngleDeg = 92f
+                )
+                lerpPose(risePose, idle, if (t > 0.72f) (t - 0.72f) / 0.28f else 0f)
+            }
+            PlayerAction.DODGE_DOWN -> {
+                val divePose = heroJumpFall.copy(
+                    torsoLeanDeg = 28f,
+                    headTiltDeg = 12f,
+                    frontShoulderDeg = -96f,
+                    frontElbowDeg = -126f,
+                    swordAngleDeg = -132f
+                )
+                lerpPose(divePose, idle, if (t > 0.72f) (t - 0.72f) / 0.28f else 0f)
+            }
+            PlayerAction.CLOUD_ASCENT -> {
+                val buffet = sin(worldTime * 22f)
+                heroHurt.copy(
+                    hipHeight = 84f + buffet * 4f,
+                    torsoLeanDeg = -18f + buffet * 6f,
+                    headTiltDeg = -14f + buffet * 5f,
+                    frontShoulderDeg = 46f + buffet * 14f,
+                    frontElbowDeg = 92f,
+                    backShoulderDeg = -134f - buffet * 12f,
+                    backElbowDeg = -102f,
+                    frontHipDeg = -46f + buffet * 10f,
+                    frontKneeDeg = -122f,
+                    backHipDeg = -114f - buffet * 10f,
+                    backKneeDeg = -146f,
+                    swordAngleDeg = 126f + buffet * 10f
+                )
+            }
             PlayerAction.ATTACK_1 -> {
                 // Sleek Iaijutsu low-hip flash draw: drops into crouched coil, then explodes across into a diagonal-horizontal lunge!
                 val coil = idle.copy(
@@ -668,6 +705,20 @@ object StickmanRig {
         swordAngleDeg = -34f
     )
 
+    private val angelIdleBase = StickPose(
+        hipHeight = 92f,
+        torsoLeanDeg = -4f,
+        frontShoulderDeg = -42f,
+        frontElbowDeg = -12f,
+        backShoulderDeg = -122f,
+        backElbowDeg = -86f,
+        frontHipDeg = -68f,
+        frontKneeDeg = -98f,
+        backHipDeg = -114f,
+        backKneeDeg = -128f,
+        swordAngleDeg = -28f
+    )
+
     fun computeBossPose(
         boss: BossState,
         worldTime: Float,
@@ -679,6 +730,7 @@ object StickmanRig {
         val template = when (bossType) {
             BossType.WHITE_KUNOICHI -> kunoichiIdleBase
             BossType.MIND_READER -> mindReaderIdleBase
+            BossType.CELESTIAL_ANGEL -> angelIdleBase
             BossType.CRIMSON_RONIN -> bossIdleBase
         }
         val idle = template.copy(
@@ -1061,6 +1113,75 @@ object StickmanRig {
                 }
             }
 
+            BossAction.ANGEL_FLIGHT_SWOOP -> {
+                // Sleek aerodynamic winged flight dash: torso tilted forward, legs swept back, blade trailing!
+                val flutter = sin(worldTime * 18f) * 3f
+                idle.copy(
+                    hipHeight = 96f,
+                    torsoLeanDeg = 46f + flutter,
+                    headTiltDeg = -18f,
+                    frontShoulderDeg = -142f,
+                    frontElbowDeg = -156f,
+                    backShoulderDeg = -156f,
+                    backElbowDeg = -164f,
+                    frontHipDeg = -132f,
+                    frontKneeDeg = -158f,
+                    backHipDeg = -148f,
+                    backKneeDeg = -168f,
+                    swordAngleDeg = -168f
+                )
+            }
+
+            BossAction.ANGEL_VANISH_SLOWMO -> {
+                // Ethereal serene floating pose with arms outspread as the Angel dissolves into golden light!
+                val t = (boss.actionTimer / boss.actionDuration.coerceAtLeast(0.01f)).coerceIn(0f, 1f)
+                val vanishPose = idle.copy(
+                    hipHeight = 104f + t * 14f,
+                    torsoLeanDeg = -10f,
+                    headTiltDeg = -8f,
+                    frontShoulderDeg = 28f,
+                    frontElbowDeg = 14f,
+                    backShoulderDeg = 152f,
+                    backElbowDeg = 166f,
+                    frontHipDeg = -76f,
+                    frontKneeDeg = -106f,
+                    backHipDeg = -104f,
+                    backKneeDeg = -124f,
+                    swordAngleDeg = -18f
+                )
+                lerpPose(idle, vanishPose, easeOutCubic((t * 2f).coerceIn(0f, 1f)))
+            }
+
+            BossAction.ANGEL_CLOUD_ASCENT -> {
+                // Majestic ascending seraph pose calling the updraft skyward!
+                idle.copy(
+                    hipHeight = 104f,
+                    torsoLeanDeg = -14f,
+                    headTiltDeg = -12f,
+                    frontShoulderDeg = 112f,
+                    frontElbowDeg = 128f,
+                    backShoulderDeg = 144f,
+                    backElbowDeg = 158f,
+                    frontHipDeg = -72f,
+                    frontKneeDeg = -114f,
+                    backHipDeg = -106f,
+                    backKneeDeg = -134f,
+                    swordAngleDeg = 96f
+                )
+            }
+
+            BossAction.ANGEL_CLOUD_FALL -> {
+                // Plummeting broken-wing fall back to the stone terrace!
+                bossStaggered.copy(
+                    hipHeight = 82f,
+                    torsoLeanDeg = -28f,
+                    headTiltDeg = -22f,
+                    frontShoulderDeg = 64f,
+                    frontElbowDeg = 110f,
+                    swordAngleDeg = 142f
+                )
+            }
+
             BossAction.STAGGERED -> {
                 val t = (boss.actionTimer / boss.actionDuration.coerceAtLeast(0.01f)).coerceIn(0f, 1f)
                 if (t < 0.75f) bossStaggered
@@ -1363,9 +1484,10 @@ object StickmanRig {
         val pattern = boss.activePattern ?: return idle
         val hit = pattern.hits.getOrNull(boss.currentHitIndex) ?: return idle
         val isYukina = bossType == BossType.WHITE_KUNOICHI
+        val isAngel = bossType == BossType.CELESTIAL_ANGEL
         val effectivePreset = if (isYukina) AttackSpeedPreset.FLUID else preset
         val effectiveSpeed = if (isYukina) 1.00f else null
-        val effectivePhase = if (isYukina) 1 else boss.phase
+        val effectivePhase = if (isYukina || isAngel) 1 else boss.phase
         val speedMul = if (effectivePhase >= 2) 0.90f else 1.0f
         val (windPose, strikePose) = swordStylePoses(hit.style, idle)
 

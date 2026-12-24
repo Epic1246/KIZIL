@@ -96,8 +96,14 @@ object ArenaRenderer {
             drawSlowMoBackdrop(snapshot.slowMoOverlayAlpha, snapshot.worldTime)
         }
 
-        // 5. Boss Telegraph Auras (Unblockable crimson ground surge / Sky-leap drop target / Frenzy 99 storm)
+        // 5. Boss Telegraph Auras (Unblockable crimson ground surge / Sky-leap drop target / Angel flight path & updraft)
         drawBossTelegraphAuras(snapshot, tr)
+        if (snapshot.bossType == BossType.CELESTIAL_ANGEL) {
+            with(AngelRenderer) {
+                drawUpdraftVortex(snapshot, tr)
+                drawAngelFlightTelegraph(snapshot, tr)
+            }
+        }
 
         // 5b. Boss 2 Phase 3 — 100-Clone Zoomed-Out Flying Kick Storm (background swarm + diving clones + telegraphs)
         if (snapshot.bossType == BossType.WHITE_KUNOICHI &&
@@ -155,7 +161,7 @@ object ArenaRenderer {
             }
         }
 
-        // 7b. Active Boss Rig (Boss 1: Karan / Boss 2: Yukina / Boss 3: Zihin Okuyan Yomi) — full native 60-120 FPS smoothness!
+        // 7b. Active Boss Rig (Boss 1: Karan / Boss 2: Yukina / Boss 3: Yomi / Boss 4: Seraf) — full 60-120 FPS smoothness!
         val bossPose = StickmanRig.computeBossPose(
             boss = snapshot.boss,
             worldTime = snapshot.worldTime,
@@ -199,6 +205,26 @@ object ArenaRenderer {
                         mind = snapshot.mindReader,
                         player = snapshot.player,
                         joints = mindJoints,
+                        tr = tr,
+                        worldTime = snapshot.worldTime,
+                        spriteBank = spriteBank
+                    )
+                }
+            }
+            BossType.CELESTIAL_ANGEL -> {
+                val angelJoints = StickmanRig.buildSkeleton(
+                    rootX = snapshot.boss.x,
+                    rootY = snapshot.boss.y,
+                    facing = snapshot.boss.facing,
+                    scale = AngelRenderer.ANGEL_SCALE,
+                    pose = bossPose,
+                    swordLength = AngelRenderer.ANGEL_SWORD_LEN
+                )
+                with(AngelRenderer) {
+                    drawAngelBoss(
+                        boss = snapshot.boss,
+                        angel = snapshot.angel,
+                        joints = angelJoints,
                         tr = tr,
                         worldTime = snapshot.worldTime,
                         spriteBank = spriteBank
@@ -441,9 +467,56 @@ object ArenaRenderer {
                 drawPath(reusableBoltPath, color = Color(0xFFFFE5EA).copy(alpha = 0.85f * boltAlpha), style = stroke2_6Round)
             }
         }
+
+        // Boss 4 Phase 3 — High-Altitude Celestial Cloud Sea Sky Backdrop!
+        val cloudBlend = snapshot.angel.cloudBlend.coerceIn(0f, 1f)
+        if (cloudBlend > 0.01f) {
+            val cloudBmp = spriteBank?.bgClouds
+            if (cloudBmp != null) {
+                val padX = (size.width * 0.14f).roundToInt()
+                val padY = (size.height * 0.08f).roundToInt()
+                val shiftX = (-snapshot.camera.x * 0.09f).roundToInt().coerceIn(-padX, padX)
+                val shiftY = ((snapshot.camera.y - 235f) * 0.14f).roundToInt().coerceIn(-padY, padY)
+                drawImage(
+                    image = cloudBmp,
+                    dstOffset = IntOffset(-padX + shiftX, -padY + shiftY),
+                    dstSize = IntSize(size.width.roundToInt() + padX * 2, size.height.roundToInt() + padY * 2),
+                    alpha = cloudBlend,
+                    filterQuality = FilterQuality.Low
+                )
+            } else {
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            Color(0xFF287CD4).copy(alpha = cloudBlend),
+                            Color(0xFF88D4FF).copy(alpha = cloudBlend),
+                            Color(0xFFFFF7E2).copy(alpha = cloudBlend)
+                        )
+                    )
+                )
+            }
+            // Gently drifting sunlit white-gold cloud wisps & sky wind lines in the clouds
+            val drift = (snapshot.worldTime * 34f) % (size.width + 240f)
+            for (c in 0..5) {
+                val cx = ((c * size.width * 0.24f - drift) % (size.width + 240f) + (size.width + 240f)) % (size.width + 240f) - 120f
+                val cy = size.height * (0.76f + (c % 3) * 0.09f)
+                val rw = size.width * (0.16f + (c % 2) * 0.08f)
+                val rh = size.height * (0.09f + (c % 2) * 0.04f)
+                drawOval(
+                    color = Color(0xFFFFFDF6).copy(alpha = 0.42f * cloudBlend),
+                    topLeft = Offset(cx - rw * 0.5f, cy - rh * 0.5f),
+                    size = Size(rw, rh)
+                )
+            }
+        }
     }
 
     private fun DrawScope.drawGroundFloor(snapshot: CombatSnapshot, tr: WorldTransform) {
+        // Hide ground terrace once ascended high into the Phase 3 Cloud Arena!
+        val cloudBlend = snapshot.angel.cloudBlend.coerceIn(0f, 1f)
+        if (cloudBlend >= 0.85f) return
+
+        val groundAlpha = (1f - cloudBlend * 1.18f).coerceIn(0f, 1f)
         val groundY = tr.groundScreenY
         val floorBrush = if (cachedFloorGroundY == groundY && cachedFloorHeight == size.height && cachedFloorBrush != null) {
             cachedFloorBrush!!
@@ -458,7 +531,8 @@ object ArenaRenderer {
         drawRect(
             brush = floorBrush,
             topLeft = Offset(0f, groundY),
-            size = Size(size.width, max(0f, size.height - groundY))
+            size = Size(size.width, max(0f, size.height - groundY)),
+            alpha = groundAlpha
         )
 
         // Bright sunlit warm-gold stone edge rim along the terrace
@@ -466,26 +540,34 @@ object ArenaRenderer {
             brush = if (snapshot.frenzyTerrorFactor > 0.25f) cachedRimTerrorBrush else cachedRimNormalBrush,
             start = Offset(0f, groundY),
             end = Offset(size.width, groundY),
-            strokeWidth = 3.2f
+            strokeWidth = 3.2f,
+            alpha = groundAlpha
         )
 
         // Persistent blood splatters resting on the stone terrace
-        if (snapshot.bloodStains.isNotEmpty()) {
+        if (snapshot.bloodStains.isNotEmpty() && cloudBlend < 0.2f) {
             drawBloodStains(snapshot.bloodStains, tr)
         }
 
-        // Contact shadows beneath Player, Boss & Phase 2 Twin Clone
-        drawContactShadow(tr.toScreen(snapshot.player.x, 0f), tr.len(42f), snapshot.player.y)
-        if (snapshot.boss.y < 380f) {
-            val bossShadowRadius = when (snapshot.bossType) {
-                BossType.WHITE_KUNOICHI -> 42f
-                else -> 54f
+        // Contact shadows beneath Player, Boss & Phase 2 Twin Clone (hidden when Angel is invisible!)
+        if (cloudBlend < 0.2f) {
+            drawContactShadow(tr.toScreen(snapshot.player.x, 0f), tr.len(42f), snapshot.player.y)
+            val bossShadowAlpha = if (snapshot.bossType == BossType.CELESTIAL_ANGEL) {
+                AngelRenderer.effectiveOpacity(snapshot.boss, snapshot.angel)
+            } else {
+                1f
             }
-            drawContactShadow(tr.toScreen(snapshot.boss.x, 0f), tr.len(bossShadowRadius), snapshot.boss.y)
-        }
-        snapshot.twinClone?.let { clone ->
-            if (clone.active) {
-                drawContactShadow(tr.toScreen(clone.x, 0f), tr.len(36f), clone.y)
+            if (snapshot.boss.y < 380f && bossShadowAlpha > 0.05f) {
+                val bossShadowRadius = when (snapshot.bossType) {
+                    BossType.WHITE_KUNOICHI -> 42f
+                    else -> 54f
+                }
+                drawContactShadow(tr.toScreen(snapshot.boss.x, 0f), tr.len(bossShadowRadius), snapshot.boss.y, bossShadowAlpha)
+            }
+            snapshot.twinClone?.let { clone ->
+                if (clone.active) {
+                    drawContactShadow(tr.toScreen(clone.x, 0f), tr.len(36f), clone.y)
+                }
             }
         }
     }
@@ -518,10 +600,15 @@ object ArenaRenderer {
         }
     }
 
-    private fun DrawScope.drawContactShadow(center: Offset, radiusX: Float, heightAboveGround: Float) {
+    private fun DrawScope.drawContactShadow(
+        center: Offset,
+        radiusX: Float,
+        heightAboveGround: Float,
+        opacityScale: Float = 1f
+    ) {
         val scale = (1f - heightAboveGround / 360f).coerceIn(0.25f, 1f)
         drawOval(
-            color = Color.Black.copy(alpha = 0.56f * scale),
+            color = Color.Black.copy(alpha = 0.56f * scale * opacityScale.coerceIn(0f, 1f)),
             topLeft = Offset(center.x - radiusX * scale, center.y - 6f * scale),
             size = Size(radiusX * 2f * scale, 12f * scale)
         )
@@ -707,24 +794,34 @@ object ArenaRenderer {
         if (!beam.charging && !beam.active) return
 
         val origin = tr.toScreen(beam.originX, beam.yCenter)
-        val endX = if (beam.direction < 0f) 0f else size.width
+        // Auto-aim beam ray straight through airborne player when they jump, else horizontal chest-level ray!
+        val beamEnd: Offset = if (beam.aimingAirborne) {
+            val aimScreen = tr.toScreen(beam.aimTargetX, beam.aimTargetY)
+            val dx = aimScreen.x - origin.x
+            val dy = aimScreen.y - origin.y
+            val len = hypot(dx, dy).coerceAtLeast(1f)
+            val span = hypot(size.width, size.height) * 1.15f
+            Offset(origin.x + (dx / len) * span, origin.y + (dy / len) * span)
+        } else {
+            Offset(if (beam.direction < 0f) 0f else size.width, origin.y)
+        }
 
         if (beam.charging) {
             val p = beam.chargeProgress
             val orbR = tr.len(16f + p * 26f)
 
-            // Thin horizontal targeting laser sightline showing exact beam height (duck below!)
+            // Thin targeting laser sightline showing exact beam trajectory (hold duck below!)
             val sightAlpha = (0.35f + 0.65f * p) * (0.65f + 0.35f * sin(worldTime * 42f))
             drawLine(
                 color = ArcaneViolet.copy(alpha = sightAlpha * 0.55f),
                 start = origin,
-                end = Offset(endX, origin.y),
+                end = beamEnd,
                 strokeWidth = tr.len(4f + p * 5f)
             )
             drawLine(
                 color = ArcaneCoreWhite.copy(alpha = sightAlpha),
                 start = origin,
-                end = Offset(endX, origin.y),
+                end = beamEnd,
                 strokeWidth = 2.5f
             )
 
@@ -759,31 +856,28 @@ object ArenaRenderer {
             val wobble = 1f + 0.09f * sin(worldTime * 68f)
             val halfH = tr.len(beam.halfThickness * wobble) * fade
 
-            val left = min(origin.x, endX)
-            val width = kotlin.math.abs(endX - origin.x)
-
-            // Outer violet-crimson plasma aura
-            drawRect(
-                brush = Brush.verticalGradient(
-                    colors = listOf(
-                        Color.Transparent,
-                        ArcaneViolet.copy(alpha = 0.72f * fade),
-                        SunsetGold.copy(alpha = 0.9f * fade),
-                        ArcaneViolet.copy(alpha = 0.72f * fade),
-                        Color.Transparent
-                    ),
-                    startY = origin.y - halfH * 1.55f,
-                    endY = origin.y + halfH * 1.55f
-                ),
-                topLeft = Offset(left, origin.y - halfH * 1.55f),
-                size = Size(width, halfH * 3.1f)
+            // Outer violet-crimson plasma aura (works seamlessly both horizontal and auto-aimed upward!)
+            drawLine(
+                color = ArcaneViolet.copy(alpha = 0.68f * fade),
+                start = origin,
+                end = beamEnd,
+                strokeWidth = halfH * 2.75f,
+                cap = StrokeCap.Round
             )
-
+            drawLine(
+                color = SunsetGold.copy(alpha = 0.88f * fade),
+                start = origin,
+                end = beamEnd,
+                strokeWidth = halfH * 1.55f,
+                cap = StrokeCap.Round
+            )
             // Blinding hot white core
-            drawRect(
+            drawLine(
                 color = ArcaneCoreWhite.copy(alpha = 0.96f * fade),
-                topLeft = Offset(left, origin.y - halfH * 0.42f),
-                size = Size(width, halfH * 0.84f)
+                start = origin,
+                end = beamEnd,
+                strokeWidth = halfH * 0.82f,
+                cap = StrokeCap.Round
             )
 
             // Origin blast flare

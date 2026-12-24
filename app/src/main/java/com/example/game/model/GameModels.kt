@@ -79,6 +79,9 @@ enum class PlayerAction {
     CROUCH,
     DODGE_LEFT,
     DODGE_RIGHT,
+    DODGE_UP,
+    DODGE_DOWN,
+    CLOUD_ASCENT,
     SLOWMO_COUNTER,
     HURT,
     KNOCKDOWN_STUN,
@@ -89,7 +92,8 @@ enum class PlayerAction {
 enum class BossType {
     CRIMSON_RONIN,
     WHITE_KUNOICHI,
-    MIND_READER
+    MIND_READER,
+    CELESTIAL_ANGEL
 }
 
 enum class BossAction {
@@ -114,6 +118,10 @@ enum class BossAction {
     MIND_REPLAY_INTRO,
     MIND_REPLAY_EXECUTE,
     MIND_CONTROL_INTRO,
+    ANGEL_FLIGHT_SWOOP,
+    ANGEL_VANISH_SLOWMO,
+    ANGEL_CLOUD_ASCENT,
+    ANGEL_CLOUD_FALL,
     STAGGERED,
     DEFEATED
 }
@@ -132,7 +140,8 @@ enum class AttackCategory {
     PARRYABLE_SWORD,
     UNBLOCKABLE,
     JUMP_SHOCKWAVE,
-    CROUCH_BEAM
+    CROUCH_BEAM,
+    ANGEL_FLIGHT_SWOOP
 }
 
 data class SwordHitSpec(
@@ -242,6 +251,9 @@ data class ArcaneBeamState(
     val originX: Float = 0f,
     val direction: Float = -1f,
     val yCenter: Float = 124f,
+    val aimTargetX: Float = 0f,
+    val aimTargetY: Float = 124f,
+    val aimingAirborne: Boolean = false,
     val halfThickness: Float = 30f,
     val chargeProgress: Float = 0f,
     val fireProgress: Float = 0f,
@@ -322,6 +334,7 @@ data class PlayerState(
     val action: PlayerAction = PlayerAction.IDLE,
     val actionTimer: Float = 0f,
     val actionDuration: Float = 0.01f,
+    val crouchHeld: Boolean = false,
     val parryWindowTimer: Float = 0f,
     val parryCooldownTimer: Float = 0f,
     val iFramesTimer: Float = 0f,
@@ -331,6 +344,8 @@ data class PlayerState(
     val queuedAttack: Boolean = false,
     val attackStartX: Float = -165f,
     val attackTargetX: Float = -165f,
+    val attackStartY: Float = 0f,
+    val attackTargetY: Float = 0f,
     val counterComboHits: Int = 0,
     val counterSlashStage: Int = 0,
     val counterStartX: Float = 0f,
@@ -491,6 +506,40 @@ data class MindReaderState(
     val lastPlayerInputWorldTime: Float = -10f
 )
 
+enum class AngelFlightPhase {
+    NONE,
+    WINDUP,
+    DASHING,
+    RECOVERY
+}
+
+data class AngelBossState(
+    val invisible: Boolean = false,
+    val opacity: Float = 1f,
+    val shimmerTimer: Float = 0f,
+    val cloudArenaActive: Boolean = false,
+    val cloudBlend: Float = 0f,
+    val updraftIntensity: Float = 0f,
+    val phase3Triggered: Boolean = false,
+    val cloudFallTriggered: Boolean = false,
+    val flightPhase: AngelFlightPhase = AngelFlightPhase.NONE,
+    val flightTimer: Float = 0f,
+    val flightTelegraphDur: Float = 0.44f,
+    val flightDashDur: Float = 0.34f,
+    val flightRecoveryDur: Float = 0.24f,
+    val flightStartX: Float = 0f,
+    val flightStartY: Float = 0f,
+    val flightTargetX: Float = 0f,
+    val flightTargetY: Float = 0f,
+    val flightAimX: Float = 0f,
+    val flightAimY: Float = 0f,
+    val flightHitPlayer: Boolean = false,
+    val flightDodgedByPlayer: Boolean = false,
+    val flightCuePlayed: Boolean = false,
+    val swordCuePlayedForHitIndex: Int = -1,
+    val cloudAttackToggle: Int = 0
+)
+
 data class CombatSnapshot(
     val screenMode: ScreenMode = ScreenMode.TITLE,
     val bossType: BossType = BossType.CRIMSON_RONIN,
@@ -512,6 +561,7 @@ data class CombatSnapshot(
     val cloneStormCompletedCount: Int = 0,
     val cloneStormTotal: Int = 100,
     val mindReader: MindReaderState = MindReaderState(),
+    val angel: AngelBossState = AngelBossState(),
     val shockwaves: List<Shockwave> = emptyList(),
     val beam: ArcaneBeamState = ArcaneBeamState(),
     val particles: List<Particle> = emptyList(),
@@ -565,4 +615,8 @@ sealed interface CombatSoundEvent {
     data object ClonePoof : CombatSoundEvent
     data object ClonePop : CombatSoundEvent
     data object FlyingKickWhoosh : CombatSoundEvent
+    data object AngelSwordCue : CombatSoundEvent
+    data object AngelFlightCue : CombatSoundEvent
+    data object AngelVanish : CombatSoundEvent
+    data object AngelUpdraft : CombatSoundEvent
 }

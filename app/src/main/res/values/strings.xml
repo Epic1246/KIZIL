@@ -20,7 +20,7 @@
     <string name="stat_max_streak">En İyi Blok Serisi</string>
     <string name="hint_left_parry">SOL DOKUN: BLOK (+5 CAN)</string>
     <string name="hint_right_attack">SAĞ DOKUN: SALDIRI</string>
-    <string name="hint_swipes">YUKARI: ZIPLA  •  AŞAĞI: EĞİL  •  SOL/SAĞ: KAÇIN</string>
+    <string name="hint_swipes">YUKARI: ZIPLA  •  AŞAĞI TUT: EĞİL  •  SOL/SAĞ: KAÇIN</string>
     <string name="callout_perfect_parry">MÜKEMMEL BLOK</string>
     <string name="callout_slowmo_counter">KIZIL KARŞI DARBE!</string>
     <string name="callout_unblockable">KAÇIN!</string>
@@ -45,6 +45,10 @@
     <string name="boss_3_title">ZİHİN OKUYAN</string>
     <string name="boss_3_name">YOMİ</string>
     <string name="btn_next_boss_mind_reader">SONRAKİ BOSS: ZİHİN OKUYAN</string>
-    <string name="victory_boss3_subtitle">Zihin Okuyan Yomi\'nin zihin kontrolü kırıldı. İraden kılıcın kadar keskin.</string>
+    <string name="victory_boss3_subtitle">Zihin Okuyan Yomi\'nin zihin kontrolü kırıldı. Gökyüzünden bir kanat sesi yükseliyor.</string>
     <string name="mind_control_active_badge">ZİHİN KONTROLÜ — TÜM KONTROLLER RASTGELE DEĞİŞTİ!</string>
+    <string name="boss_4_title">GÖK MELEĞİ</string>
+    <string name="boss_4_name">SERAF</string>
+    <string name="btn_next_boss_angel">SONRAKİ BOSS: GÖK MELEĞİ</string>
+    <string name="victory_boss4_subtitle">Gök Meleği Seraf bulutlardan yere indirildi. Kılıcın gökleri dahi yardı.</string>
 </resources>

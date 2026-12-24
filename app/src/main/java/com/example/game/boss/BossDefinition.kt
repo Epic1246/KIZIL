@@ -20,12 +20,18 @@ interface BossDefinition {
 }
 
 object BossCatalog {
-    val all: List<BossDefinition> = listOf(CrimsonRoninBoss, WhiteShadowKunoichiBoss, MindReaderBoss)
+    val all: List<BossDefinition> = listOf(
+        CrimsonRoninBoss,
+        WhiteShadowKunoichiBoss,
+        MindReaderBoss,
+        CelestialAngelBoss
+    )
 
     fun byType(type: BossType): BossDefinition = when (type) {
         BossType.CRIMSON_RONIN -> CrimsonRoninBoss
         BossType.WHITE_KUNOICHI -> WhiteShadowKunoichiBoss
         BossType.MIND_READER -> MindReaderBoss
+        BossType.CELESTIAL_ANGEL -> CelestialAngelBoss
     }
 }
 
@@ -543,4 +549,98 @@ object MindReaderBoss : BossDefinition {
     override val phase3HpThresholdRatio: Float? = null
     override val openingPatternId: String = "mind_reader_reactive"
     override val patterns: List<BossPattern> = emptyList()
+}
+
+/**
+ * Boss 4: Gök Meleği — Seraf (Winged White-and-Gold Ethereal Angelic Swordsman)
+ * - Equal 3-Phase HP split (1800 HP: Phase 1 = 1800->1200, Phase 2 = 1200->600, Phase 3 = 600->0)
+ * - Phase 1 (100% -> 66.7% HP): Frequent duck-requiring winged flight swoops (auto-aims upward if player jumps!)
+ *   and 6-7 hit sword combos at exact Boss 1 Phase 1 speed, each preceded by a unique short spiritual audio cue.
+ * - Phase 2 (66.7% -> 33.3% HP): Turns invisible in dramatic slow-motion; player must react purely by the
+ *   spiritual pre-sword and pre-flight sound cues!
+ * - Phase 3 (33.3% -> 0% HP): Ground updraft lifts both fighters into the clouds (Hero uses existing hurt/agony face),
+ *   camera zooms out with 4-way cardinal swipes (Up/Down/Left/Right, no diagonals). Aimed flight swoops require 4-way
+ *   evasion, invisible aerial 6-7 hit sword combos happen WITHOUT slow-motion (auto-facing Left/Right on parry like Yukina).
+ *   When HP drops low enough, both plummet back to the ground and Seraf is staggered for 10 seconds!
+ */
+object CelestialAngelBoss : BossDefinition {
+    override val id: String = "boss_4_celestial_angel"
+    override val bossType: BossType = BossType.CELESTIAL_ANGEL
+    override val title: String = "GÖK MELEĞİ"
+    override val name: String = "SERAF"
+    override val maxHp: Int = 1800
+    override val totalPhases: Int = 3
+    override val phase2HpThresholdRatio: Float = 2f / 3f
+    override val phase3HpThresholdRatio: Float = 1f / 3f
+
+    const val ID_SERAPH_SIX_HYMN = "angel_seraph_six_hymn"
+    const val ID_HALO_SEVEN_JUDGMENT = "angel_halo_seven_judgment"
+    const val ID_RADIANT_SIX_CASCADE = "angel_radiant_six_cascade"
+    const val ID_CELESTIAL_FLIGHT_SWOOP = "angel_celestial_flight_swoop"
+
+    override val openingPatternId: String = ID_SERAPH_SIX_HYMN
+
+    override val patterns: List<BossPattern> = listOf(
+        BossPattern(
+            id = ID_SERAPH_SIX_HYMN,
+            displayName = "Altılı Gök İlahisi",
+            category = AttackCategory.PARRYABLE_SWORD,
+            hits = listOf(
+                SwordHitSpec(windupSec = 0.52f, activeSec = 0.13f, damage = 10, style = SwordSwingStyle.DIAGONAL_DOWN, lungeDistance = 36f),
+                SwordHitSpec(windupSec = 0.43f, activeSec = 0.13f, damage = 10, style = SwordSwingStyle.HIGH_ARC_CLEAVE, lungeDistance = 34f),
+                SwordHitSpec(windupSec = 0.42f, activeSec = 0.13f, damage = 10, style = SwordSwingStyle.OVERHEAD_CHOP, lungeDistance = 34f),
+                SwordHitSpec(windupSec = 0.41f, activeSec = 0.12f, damage = 10, style = SwordSwingStyle.QUICK_THRUST, lungeDistance = 38f),
+                SwordHitSpec(windupSec = 0.43f, activeSec = 0.13f, damage = 10, style = SwordSwingStyle.DIAGONAL_DOWN, lungeDistance = 36f),
+                SwordHitSpec(windupSec = 0.49f, activeSec = 0.14f, damage = 10, style = SwordSwingStyle.HEAVY_FINISHER, lungeDistance = 42f, glintLeadSec = 0.24f)
+            ),
+            recoverySec = 0.36f,
+            minPhase = 1,
+            weightPhase1 = 2.6f,
+            weightPhase2 = 2.8f
+        ),
+        BossPattern(
+            id = ID_HALO_SEVEN_JUDGMENT,
+            displayName = "Yedili Nur Yargısı",
+            category = AttackCategory.PARRYABLE_SWORD,
+            hits = listOf(
+                SwordHitSpec(windupSec = 0.50f, activeSec = 0.13f, damage = 10, style = SwordSwingStyle.OVERHEAD_CHOP, lungeDistance = 36f),
+                SwordHitSpec(windupSec = 0.42f, activeSec = 0.13f, damage = 10, style = SwordSwingStyle.HORIZONTAL_SWEEP, lungeDistance = 34f),
+                SwordHitSpec(windupSec = 0.41f, activeSec = 0.13f, damage = 10, style = SwordSwingStyle.HIGH_ARC_CLEAVE, lungeDistance = 34f),
+                SwordHitSpec(windupSec = 0.40f, activeSec = 0.12f, damage = 10, style = SwordSwingStyle.QUICK_THRUST, lungeDistance = 38f),
+                SwordHitSpec(windupSec = 0.42f, activeSec = 0.13f, damage = 10, style = SwordSwingStyle.DIAGONAL_DOWN, lungeDistance = 34f),
+                SwordHitSpec(windupSec = 0.41f, activeSec = 0.12f, damage = 10, style = SwordSwingStyle.REVERSE_UP, lungeDistance = 32f),
+                SwordHitSpec(windupSec = 0.49f, activeSec = 0.15f, damage = 10, style = SwordSwingStyle.HEAVY_FINISHER, lungeDistance = 44f, glintLeadSec = 0.24f)
+            ),
+            recoverySec = 0.38f,
+            minPhase = 1,
+            weightPhase1 = 2.5f,
+            weightPhase2 = 2.8f
+        ),
+        BossPattern(
+            id = ID_RADIANT_SIX_CASCADE,
+            displayName = "Altılı Kanat Fırtınası",
+            category = AttackCategory.PARRYABLE_SWORD,
+            hits = listOf(
+                SwordHitSpec(windupSec = 0.50f, activeSec = 0.13f, damage = 10, style = SwordSwingStyle.HIGH_ARC_CLEAVE, lungeDistance = 36f),
+                SwordHitSpec(windupSec = 0.42f, activeSec = 0.12f, damage = 10, style = SwordSwingStyle.DIAGONAL_DOWN, lungeDistance = 34f),
+                SwordHitSpec(windupSec = 0.42f, activeSec = 0.13f, damage = 10, style = SwordSwingStyle.OVERHEAD_CHOP, lungeDistance = 36f),
+                SwordHitSpec(windupSec = 0.41f, activeSec = 0.13f, damage = 10, style = SwordSwingStyle.HORIZONTAL_SWEEP, lungeDistance = 34f),
+                SwordHitSpec(windupSec = 0.42f, activeSec = 0.12f, damage = 10, style = SwordSwingStyle.QUICK_THRUST, lungeDistance = 38f),
+                SwordHitSpec(windupSec = 0.48f, activeSec = 0.14f, damage = 10, style = SwordSwingStyle.HEAVY_FINISHER, lungeDistance = 42f, glintLeadSec = 0.24f)
+            ),
+            recoverySec = 0.36f,
+            minPhase = 1,
+            weightPhase1 = 2.2f,
+            weightPhase2 = 2.4f
+        ),
+        BossPattern(
+            id = ID_CELESTIAL_FLIGHT_SWOOP,
+            displayName = "Gök Kanadı Dalışı",
+            category = AttackCategory.ANGEL_FLIGHT_SWOOP,
+            recoverySec = 0.26f,
+            minPhase = 1,
+            weightPhase1 = 5.4f,
+            weightPhase2 = 4.2f
+        )
+    )
 }

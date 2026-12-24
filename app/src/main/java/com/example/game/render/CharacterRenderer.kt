@@ -135,9 +135,14 @@ internal object CharacterRenderer {
                 } else {
                     -player.vx * 0.025f * ghost
                 }
+                val offsetWorldY = if (player.action == PlayerAction.DODGE_UP || player.action == PlayerAction.DODGE_DOWN) {
+                    -player.vy * 0.025f * ghost
+                } else {
+                    0f
+                }
                 val gJoints = StickmanRig.buildSkeleton(
                     rootX = player.x + offsetWorldX,
-                    rootY = player.y,
+                    rootY = (player.y + offsetWorldY).coerceAtLeast(0f),
                     facing = player.facing,
                     scale = 1.0f,
                     pose = StickmanRig.computePlayerPose(player, worldTime, mindReader.mindControlStage),
@@ -225,7 +230,9 @@ internal object CharacterRenderer {
         // Hybrid Hand-Drawn 2D Anime Sprite Rig — consistent uniform scale across all strikes (no fire VFX / no size jumps)
         if (spriteBank != null && spriteBank.hasHeroRig) {
             val heroHeadBmp = when {
-                isHurt || isMindControlled || player.action == PlayerAction.HURT || player.action == PlayerAction.KNOCKDOWN_STUN || player.action == PlayerAction.DEAD ->
+                isHurt || isMindControlled || player.action == PlayerAction.CLOUD_ASCENT ||
+                    player.action == PlayerAction.HURT || player.action == PlayerAction.KNOCKDOWN_STUN ||
+                    player.action == PlayerAction.DEAD ->
                     spriteBank.heroHeadHurt ?: spriteBank.heroHeadIdle
                 player.action == PlayerAction.PARRY_STANCE || player.action == PlayerAction.PARRY_SUCCESS ->
                     spriteBank.heroHeadParry ?: spriteBank.heroHeadIdle

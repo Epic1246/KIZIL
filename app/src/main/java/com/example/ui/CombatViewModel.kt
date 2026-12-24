@@ -64,6 +64,8 @@ data class CombatHudState(
     val mindMovementLagPct: Int,
     val mindHitsTaken: Int,
     val mindHitsRequired: Int,
+    val angelInvisible: Boolean,
+    val angelCloudArenaActive: Boolean,
     val resultStats: CombatStats?
 ) {
     val controlHintAlpha: Float get() = controlHintStep / 20f
@@ -73,6 +75,7 @@ data class CombatHudState(
             val b = s.boss
             val p = s.player
             val m = s.mindReader
+            val a = s.angel
             val isPlaying = s.screenMode == ScreenMode.PLAYING
             val isResult = s.screenMode == ScreenMode.VICTORY || s.screenMode == ScreenMode.DEFEAT
             val urgency = when {
@@ -122,6 +125,8 @@ data class CombatHudState(
                 mindMovementLagPct = movPct,
                 mindHitsTaken = m.hitsTakenSinceReplay,
                 mindHitsRequired = m.hitsRequiredForReplay,
+                angelInvisible = isPlaying && s.bossType == BossType.CELESTIAL_ANGEL && a.invisible,
+                angelCloudArenaActive = isPlaying && s.bossType == BossType.CELESTIAL_ANGEL && a.cloudArenaActive,
                 resultStats = if (isResult) s.stats else null
             )
         }
@@ -209,23 +214,28 @@ class CombatViewModel(application: Application) : AndroidViewModel(application) 
         publish()
     }
 
-    fun onJumpSwipe() {
-        engine.onJumpSwipe()
+    fun onJumpSwipe(hold: Boolean = false) {
+        engine.onJumpSwipe(hold = hold)
         publish()
     }
 
-    fun onCrouchSwipe() {
-        engine.onCrouchSwipe()
+    fun onCrouchSwipe(hold: Boolean = false) {
+        engine.onCrouchSwipe(hold = hold)
         publish()
     }
 
-    fun onDodgeLeft() {
-        engine.onDodgeSwipe(-1f)
+    fun onDodgeLeft(hold: Boolean = false) {
+        engine.onDodgeSwipe(-1f, hold = hold)
         publish()
     }
 
-    fun onDodgeRight() {
-        engine.onDodgeSwipe(1f)
+    fun onDodgeRight(hold: Boolean = false) {
+        engine.onDodgeSwipe(1f, hold = hold)
+        publish()
+    }
+
+    fun onSwipeRelease(input: com.example.game.model.ControlInput) {
+        engine.onSwipeRelease(input)
         publish()
     }
 

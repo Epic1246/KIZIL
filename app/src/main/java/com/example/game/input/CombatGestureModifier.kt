@@ -5,20 +5,21 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
+import com.example.game.model.ControlInput
 import kotlin.math.abs
-import kotlin.math.hypot
 
 private data class ActivePointer(
     val startOffset: Offset,
     val downTimeNanos: Long,
-    var swipeTriggered: Boolean = false
+    var swipeTriggered: Boolean = false,
+    var swipeInput: ControlInput? = null
 )
 
 /**
- * Low-latency combat touch & 4-way swipe recognizer:
- * - Swipes trigger IMMEDIATELY once finger travel exceeds 26.dp (no waiting for finger lift).
- * - Taps on Left half trigger Parry/Defend with retroactive down-timestamp compensation
- *   so the -125ms/+125ms parry window feels instantaneous.
+ * Low-latency combat touch & 4-way cardinal swipe recognizer:
+ * - Swipes trigger IMMEDIATELY once finger travel exceeds 26.dp (strictly 4-way: Up/Down/Left/Right, no diagonals).
+ * - Keeping the finger held down after swiping maintains hold-to-crouch until pointer UP triggers [onSwipeRelease].
+ * - Taps on Left half trigger Parry/Defend with retroactive down-timestamp compensation.
  * - Taps on Right half trigger Attack.
  */
 fun Modifier.combatControls(
@@ -28,7 +29,8 @@ fun Modifier.combatControls(
     onSwipeUp: () -> Unit,
     onSwipeDown: () -> Unit,
     onSwipeLeft: () -> Unit,
-    onSwipeRight: () -> Unit
+    onSwipeRight: () -> Unit,
+    onSwipeRelease: (ControlInput) -> Unit = {}
 ): Modifier = this.pointerInput(enabled) {
     if (!enabled) return@pointerInput
     val swipeThresholdPx = 26.dp.toPx()
@@ -58,9 +60,21 @@ fun Modifier.combatControls(
                         if (dx * dx + dy * dy >= swipeThresholdSq) {
                             ptr.swipeTriggered = true
                             if (abs(dx) > abs(dy)) {
-                                if (dx < 0f) onSwipeLeft() else onSwipeRight()
+                                if (dx < 0f) {
+                                    ptr.swipeInput = ControlInput.SWIPE_LEFT
+                                    onSwipeLeft()
+                                } else {
+                                    ptr.swipeInput = ControlInput.SWIPE_RIGHT
+                                    onSwipeRight()
+                                }
                             } else {
-                                if (dy < 0f) onSwipeUp() else onSwipeDown()
+                                if (dy < 0f) {
+                                    ptr.swipeInput = ControlInput.SWIPE_UP
+                                    onSwipeUp()
+                                } else {
+                                    ptr.swipeInput = ControlInput.SWIPE_DOWN
+                                    onSwipeDown()
+                                }
                             }
                             change.consume()
                         }
@@ -77,6 +91,8 @@ fun Modifier.combatControls(
                         } else {
                             onRightAttackTap()
                         }
+                    } else {
+                        ptr.swipeInput?.let { onSwipeRelease(it) }
                     }
                     change.consume()
                 }

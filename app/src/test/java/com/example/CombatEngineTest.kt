@@ -318,7 +318,8 @@ class CombatEngineTest {
                 snap.pendingImpacts.isNotEmpty() -> engine.onParryInput()
                 snap.boss.action == BossAction.UNBLOCKABLE_THRUST && snap.boss.dangerWarningAlpha > 0.2f ->
                     engine.onDodgeSwipe(-1f)
-                snap.beam.charging || snap.beam.active -> engine.onCrouchSwipe()
+                snap.beam.charging || snap.beam.active -> if (snap.player.action != PlayerAction.CROUCH) engine.onCrouchSwipe(hold = true)
+                snap.player.crouchHeld -> engine.onCrouchRelease()
                 snap.shockwaves.isNotEmpty() && snap.player.y == 0f -> engine.onJumpSwipe()
                 snap.player.action == PlayerAction.IDLE && snap.boss.action == BossAction.STAGGERED ->
                     engine.onAttackInput()
@@ -743,9 +744,21 @@ class CombatEngineTest {
                 val overheadTarget = snap.flyingKickClones.firstOrNull {
                     it.kickType == FlyingKickType.OVERHEAD_DIVE &&
                         it.phase == FlyingKickPhase.DIVING &&
-                        abs(it.targetX - snap.player.x) < 42f
+                        abs(it.targetX - snap.player.x) < 48f
                 }
-                if (overheadTarget != null &&
+                val incomingSideRunner = snap.flyingKickClones.firstOrNull {
+                    it.kickType == FlyingKickType.SIDE_LOW_SWEEP &&
+                        it.phase == FlyingKickPhase.DIVING &&
+                        abs(it.x - snap.player.x) < 165f
+                }
+                if (verifiedSideSprintDamageAndStun &&
+                    !verifiedOverheadDamageOnly &&
+                    incomingSideRunner != null &&
+                    overheadTarget == null &&
+                    snap.player.y == 0f
+                ) {
+                    engine2.onJumpSwipe()
+                } else if (overheadTarget != null &&
                     !verifiedOverheadDamageOnly &&
                     snap.player.action == PlayerAction.IDLE &&
                     snap.player.iFramesTimer <= 0f
@@ -815,7 +828,8 @@ class CombatEngineTest {
                     snap.boss.action == BossAction.UNBLOCKABLE_THRUST && snap.boss.dangerWarningAlpha > 0.2f ->
                         engine1.onDodgeSwipe(if (snap.player.x < -220f) 1f else -1f)
                     snap.shockwaves.isNotEmpty() && snap.player.y == 0f -> engine1.onJumpSwipe()
-                    (snap.beam.charging || snap.beam.active) && snap.player.action != PlayerAction.CROUCH -> engine1.onCrouchSwipe()
+                    (snap.beam.charging || snap.beam.active) && snap.player.action != PlayerAction.CROUCH -> engine1.onCrouchSwipe(hold = true)
+                    !snap.beam.charging && !snap.beam.active && snap.player.crouchHeld -> engine1.onCrouchRelease()
                     snap.player.action == PlayerAction.IDLE && (snap.boss.action == BossAction.STAGGERED || snap.boss.action == BossAction.IDLE || snap.boss.action == BossAction.APPROACH) ->
                         engine1.onAttackInput()
                 }
@@ -870,12 +884,17 @@ class CombatEngineTest {
             if (snap.player.action == PlayerAction.KNOCKDOWN_STUN) {
                 sawKnockdownStun = true
                 assertEquals(CombatEngine.KNOCKDOWN_STUN_DURATION_SEC, snap.player.actionDuration, 0.001f)
-                // Advance frame-by-frame past knockdown stun duration and confirm recovery to IDLE
+                // Advance frame-by-frame past knockdown stun duration (+ hitstop) and confirm recovery out of KNOCKDOWN_STUN
                 var elapsed = 0f
-                while (elapsed < CombatEngine.KNOCKDOWN_STUN_DURATION_SEC + 0.25f) {
+                while (elapsed < CombatEngine.KNOCKDOWN_STUN_DURATION_SEC + 0.45f) {
+                    val cur = boss1Engine.getSnapshot()
+                    if (cur.pendingImpacts.isNotEmpty()) {
+                        boss1Engine.onParryInput()
+                    }
                     boss1Engine.tick(1f / 60f)
                     elapsed += 1f / 60f
-                    if (boss1Engine.getSnapshot().player.action == PlayerAction.IDLE) {
+                    val act = boss1Engine.getSnapshot().player.action
+                    if (act == PlayerAction.IDLE || act == PlayerAction.PARRY_STANCE || act == PlayerAction.PARRY_SUCCESS) {
                         recoveredFromKnockdown = true
                         break
                     }
@@ -953,7 +972,8 @@ class CombatEngineTest {
             when {
                 snap.pendingImpacts.isNotEmpty() -> engine.onParryInput()
                 snap.shockwaves.isNotEmpty() && snap.player.y == 0f -> engine.onJumpSwipe()
-                snap.beam.active && snap.player.action != PlayerAction.CROUCH -> engine.onCrouchSwipe()
+                (snap.beam.charging || snap.beam.active) && snap.player.action != PlayerAction.CROUCH -> engine.onCrouchSwipe(hold = true)
+                !snap.beam.charging && !snap.beam.active && snap.player.crouchHeld -> engine.onCrouchRelease()
             }
             engine.tick(1f / 60f)
         }
@@ -1333,6 +1353,214 @@ class CombatEngineTest {
             "Spamming left/right dodges during Boss 1 99-hit frenzy must still take full damage (start=$hpStart, end=${finalSnap.player.hp})",
             finalSnap.player.hp <= hpStart - 40 || finalSnap.screenMode == ScreenMode.DEFEAT
         )
+    }
+
+    @Test
+    fun `boss 1 arcane beam is always long, auto-aims airborne jumps, and requires holding crouch`() {
+        val beamPattern = CrimsonRoninBoss.patterns.first { it.id == CrimsonRoninBoss.ID_ARCANE_BEAM }
+        val startPatternMethod = CombatEngine::class.java.getDeclaredMethod(
+            "startBossPattern",
+            com.example.game.model.BossPattern::class.java
+        ).apply { isAccessible = true }
+
+        // 1. Jumping into mid-air during Arcane Beam MUST get auto-aimed and HIT!
+        val jumpEngine = CombatEngine()
+        jumpEngine.startBattleForBoss(BossType.CRIMSON_RONIN)
+        startPatternMethod.invoke(jumpEngine, beamPattern)
+        val beamStartSnap = jumpEngine.getSnapshot()
+        assertTrue("Boss 1 Arcane Beam must ALWAYS be extended/long", beamStartSnap.boss.beamExtended)
+        assertTrue("Boss 1 Arcane Beam fire duration must be long (>= 1.25s)", beamStartSnap.boss.beamFireDuration >= 1.25f)
+
+        advance(jumpEngine, CombatEngine.beamChargeDurSec(1) - 0.12f)
+        jumpEngine.onJumpSwipe()
+        assertEquals(PlayerAction.JUMP, jumpEngine.getSnapshot().player.action)
+        advance(jumpEngine, 0.25f)
+        val afterJumpSnap = jumpEngine.getSnapshot()
+        assertTrue("Arcane Beam must auto-aim airborne player when jumping", afterJumpSnap.beam.hasHitPlayer)
+        assertTrue("Jumping player must take 25 damage from auto-aimed Arcane Beam", afterJumpSnap.player.hp <= 75)
+
+        // 2. Quick non-held crouch tap MUST stand up early and get HIT by the long beam!
+        val tapEngine = CombatEngine()
+        tapEngine.startBattleForBoss(BossType.CRIMSON_RONIN)
+        startPatternMethod.invoke(tapEngine, beamPattern)
+        advance(tapEngine, CombatEngine.beamChargeDurSec(1) - 0.05f)
+        tapEngine.onCrouchSwipe(hold = false)
+        advance(tapEngine, 1.30f)
+        assertTrue(
+            "Quick unheld crouch must NOT survive the always-long Arcane Beam",
+            tapEngine.getSnapshot().player.hp <= 75
+        )
+
+        // 3. Holding crouch MUST safely survive the entire long beam with 0 damage and stand up on release!
+        val holdEngine = CombatEngine()
+        holdEngine.startBattleForBoss(BossType.CRIMSON_RONIN)
+        startPatternMethod.invoke(holdEngine, beamPattern)
+        advance(holdEngine, CombatEngine.beamChargeDurSec(1) - 0.05f)
+        holdEngine.onCrouchSwipe(hold = true)
+        advance(holdEngine, 1.50f)
+        assertEquals("Holding crouch must avoid all damage from the long Arcane Beam", 100, holdEngine.getSnapshot().player.hp)
+        assertEquals("Player must still be crouched while holding", PlayerAction.CROUCH, holdEngine.getSnapshot().player.action)
+        holdEngine.onCrouchRelease()
+        advance(holdEngine, 0.20f)
+        assertEquals("Releasing crouch hold must stand player back up to IDLE", PlayerAction.IDLE, holdEngine.getSnapshot().player.action)
+    }
+
+    @Test
+    fun `boss 4 celestial angel has equal 3-phase HP, 6-7 hit combos, spiritual cues, duck-only auto-aim flights, slow-mo P2 invisibility, and P3 cloud 4-way arena falling to 10s stagger`() {
+        val angelDef = com.example.game.boss.CelestialAngelBoss
+        assertEquals(3, angelDef.totalPhases)
+        assertEquals(2f / 3f, angelDef.phase2HpThresholdRatio, 0.005f)
+        assertEquals(1f / 3f, angelDef.phase3HpThresholdRatio, 0.005f)
+        val swordPatterns = angelDef.patterns.filter { it.category == AttackCategory.PARRYABLE_SWORD }
+        assertTrue("Angel must have sword combo patterns", swordPatterns.isNotEmpty())
+        assertTrue(
+            "Every Angel sword combo must have 6-7 hits with 10 damage each",
+            swordPatterns.all { pat -> pat.hits.size in 6..7 && pat.hits.all { it.damage == 10 } }
+        )
+
+        val sounds = mutableListOf<CombatSoundEvent>()
+        val engine = CombatEngine(onSoundEvent = { sounds.add(it) })
+        engine.startBattleForBoss(BossType.CELESTIAL_ANGEL)
+        assertEquals(BossType.CELESTIAL_ANGEL, engine.getSnapshot().bossType)
+        assertEquals(1800, engine.getSnapshot().boss.maxHp)
+
+        // 1. Verify Phase 1: AngelSwordCue plays before sword hits, and jumping during flight swoop gets auto-aimed & hit while crouching dodges!
+        val startFlightMethod = CombatEngine::class.java.getDeclaredMethod("startAngelFlightSwoop").apply { isAccessible = true }
+        startFlightMethod.invoke(engine)
+        assertTrue("Flight swoop must emit spiritual AngelFlightCue", sounds.contains(CombatSoundEvent.AngelFlightCue))
+        // Jump during flight swoop -> auto-aimed in mid-air & hit!
+        advance(engine, 0.36f)
+        engine.onJumpSwipe()
+        advance(engine, 0.42f)
+        assertTrue("Jumping during Angel flight swoop must get auto-aimed and take 25 damage", engine.getSnapshot().player.hp <= 75)
+
+        // Reset and duck during flight swoop -> 0 damage!
+        engine.startBattleForBoss(BossType.CELESTIAL_ANGEL)
+        sounds.clear()
+        startFlightMethod.invoke(engine)
+        advance(engine, 0.36f)
+        engine.onCrouchSwipe(hold = true)
+        advance(engine, 0.50f)
+        assertEquals("Crouching during Angel flight swoop must avoid all damage", 100, engine.getSnapshot().player.hp)
+        engine.onCrouchRelease()
+
+        // Verify AngelSwordCue plays during Phase 1 6-7 hit sword combo
+        val swordPat = swordPatterns.first()
+        val startPatternMethod = CombatEngine::class.java.getDeclaredMethod(
+            "startBossPattern",
+            com.example.game.model.BossPattern::class.java
+        ).apply { isAccessible = true }
+        startPatternMethod.invoke(engine, swordPat)
+        advance(engine, 0.35f)
+        assertTrue("Sword strike must emit spiritual AngelSwordCue", sounds.contains(CombatSoundEvent.AngelSwordCue))
+
+        // 2. Drive into Phase 2 (<= 1200 HP = 2/3) -> slow-mo vanish + full invisibility!
+        val snapField = CombatEngine::class.java.getDeclaredField("state").apply { isAccessible = true }
+        val dmgMethod = CombatEngine::class.java.getDeclaredMethod(
+            "applyDamageToBoss",
+            Int::class.javaPrimitiveType,
+            Boolean::class.javaPrimitiveType
+        ).apply { isAccessible = true }
+        val s1 = engine.getSnapshot()
+        snapField.set(engine, s1.copy(boss = s1.boss.copy(hp = 1210, phase = 1)))
+        dmgMethod.invoke(engine, 30, true)
+
+        val vanishSnap = engine.getSnapshot()
+        assertEquals(2, vanishSnap.boss.phase)
+        assertEquals(BossAction.ANGEL_VANISH_SLOWMO, vanishSnap.boss.action)
+        assertTrue("Phase 2 vanish must enter slow-motion (timeScale < 0.5)", vanishSnap.timeScale < 0.5f)
+        assertTrue("Phase 2 vanish must play AngelVanish sound", sounds.contains(CombatSoundEvent.AngelVanish))
+
+        advance(engine, CombatEngine.ANGEL_VANISH_SLOWMO_SEC + 0.12f)
+        val p2Snap = engine.getSnapshot()
+        assertTrue("Angel must be completely invisible after Phase 2 slow-mo vanish", p2Snap.angel.invisible && p2Snap.angel.opacity <= 0.01f)
+        assertEquals("Time scale must restore to 1.0 after Phase 2 vanish", 1.0f, p2Snap.timeScale, 0.01f)
+
+        // 3. Drive into Equal Phase 3 (<= 600 HP = 1/3) -> Ground Updraft Cloud Ascent!
+        val s2 = engine.getSnapshot()
+        snapField.set(engine, s2.copy(boss = s2.boss.copy(hp = 610, phase = 2)))
+        dmgMethod.invoke(engine, 30, true)
+
+        val ascentSnap = engine.getSnapshot()
+        assertEquals(3, ascentSnap.boss.phase)
+        assertEquals(BossAction.ANGEL_CLOUD_ASCENT, ascentSnap.boss.action)
+        assertEquals("Hero must enter CLOUD_ASCENT (using existing hurt/agony face)", PlayerAction.CLOUD_ASCENT, ascentSnap.player.action)
+        assertTrue("Phase 3 ascent must play AngelUpdraft sound", sounds.contains(CombatSoundEvent.AngelUpdraft))
+
+        advance(engine, CombatEngine.ANGEL_CLOUD_ASCENT_SEC + 0.15f)
+        val cloudSnap = engine.getSnapshot()
+        assertTrue("Cloud arena must be active after ascent", cloudSnap.angel.cloudArenaActive)
+        assertTrue("Camera must zoom out in clouds (zoom <= 0.72, was ${cloudSnap.camera.zoom})", cloudSnap.camera.zoom <= 0.72f)
+
+        // 4. Test strictly 4-way cardinal swipes in clouds (NO diagonals!)
+        engine.onJumpSwipe()
+        var dashSnap = engine.getSnapshot()
+        assertEquals(PlayerAction.DODGE_UP, dashSnap.player.action)
+        assertEquals("Up swipe in clouds must have vx = 0 (no diagonal)", 0f, dashSnap.player.vx, 0.001f)
+        assertTrue("Up swipe in clouds must move strictly upward (vy > 0)", dashSnap.player.vy > 0f)
+        advance(engine, CombatEngine.CLOUD_DASH_DURATION_SEC + 0.04f)
+
+        engine.onCrouchSwipe()
+        dashSnap = engine.getSnapshot()
+        assertEquals(PlayerAction.DODGE_DOWN, dashSnap.player.action)
+        assertEquals("Down swipe in clouds must have vx = 0 (no diagonal)", 0f, dashSnap.player.vx, 0.001f)
+        assertTrue("Down swipe in clouds must move strictly downward (vy < 0)", dashSnap.player.vy < 0f)
+        advance(engine, CombatEngine.CLOUD_DASH_DURATION_SEC + 0.04f)
+
+        engine.onDodgeSwipe(-1f)
+        dashSnap = engine.getSnapshot()
+        assertEquals(PlayerAction.DODGE_LEFT, dashSnap.player.action)
+        assertEquals("Left swipe in clouds must have vy = 0 (no diagonal)", 0f, dashSnap.player.vy, 0.001f)
+        assertTrue("Left swipe in clouds must move strictly left (vx < 0)", dashSnap.player.vx < 0f)
+        advance(engine, CombatEngine.CLOUD_DASH_DURATION_SEC + 0.04f)
+
+        engine.onDodgeSwipe(1f)
+        dashSnap = engine.getSnapshot()
+        assertEquals(PlayerAction.DODGE_RIGHT, dashSnap.player.action)
+        assertEquals("Right swipe in clouds must have vy = 0 (no diagonal)", 0f, dashSnap.player.vy, 0.001f)
+        assertTrue("Right swipe in clouds must move strictly right (vx > 0)", dashSnap.player.vx > 0f)
+        advance(engine, CombatEngine.CLOUD_DASH_DURATION_SEC + 0.04f)
+
+        // 5. Verify Phase 3 invisible aerial sword combo runs WITHOUT slow-motion and auto-faces Hero on parry!
+        var sawCloudInvisibleSwordNoSlowMo = false
+        var sawCloudAutoFaceParry = false
+        for (frame in 0 until 600) {
+            val snap = engine.getSnapshot()
+            if (snap.boss.action == BossAction.SWORD_COMBO && snap.angel.invisible) {
+                assertEquals("Phase 3 invisible sword combo must NOT enter slow-motion", 1.0f, snap.timeScale, 0.01f)
+                sawCloudInvisibleSwordNoSlowMo = true
+            }
+            if (snap.pendingImpacts.isNotEmpty()) {
+                val expectedFacing = if (snap.boss.x >= snap.player.x) 1f else -1f
+                engine.onParryInput()
+                if (engine.getSnapshot().player.facing == expectedFacing) {
+                    sawCloudAutoFaceParry = true
+                    break
+                }
+            }
+            engine.tick(1f / 60f)
+        }
+        assertTrue("Phase 3 must launch invisible aerial sword combos without slow-motion", sawCloudInvisibleSwordNoSlowMo)
+        assertTrue("Parrying invisible aerial sword in Phase 3 must auto-face Boss Left/Right", sawCloudAutoFaceParry)
+
+        // 6. Drop HP to low threshold in Phase 3 -> BOTH fall to ground and Angel staggers for 10 seconds!
+        val s3 = engine.getSnapshot()
+        snapField.set(engine, s3.copy(boss = s3.boss.copy(hp = CombatEngine.ANGEL_CLOUD_FALL_HP + 10)))
+        dmgMethod.invoke(engine, 40, true)
+        assertEquals("Low HP in clouds must trigger ANGEL_CLOUD_FALL", BossAction.ANGEL_CLOUD_FALL, engine.getSnapshot().boss.action)
+
+        advance(engine, CombatEngine.ANGEL_CLOUD_FALL_SEC + 0.12f)
+        val landedSnap = engine.getSnapshot()
+        assertEquals("Player must fall back to ground y = 0", 0f, landedSnap.player.y, 0.1f)
+        assertEquals("Boss must fall back to ground y = 0", 0f, landedSnap.boss.y, 0.1f)
+        assertEquals("Boss must enter STAGGERED after falling to the ground", BossAction.STAGGERED, landedSnap.boss.action)
+        assertEquals(
+            "Ground crash stagger must last 10.0 seconds",
+            CombatEngine.BOSS_ULTIMATE_STAGGER_SEC,
+            landedSnap.boss.actionDuration,
+            0.01f
+        )
+        assertTrue("Boss must be visible when staggered on the ground", !landedSnap.angel.invisible && landedSnap.angel.opacity >= 0.9f)
     }
 }
 

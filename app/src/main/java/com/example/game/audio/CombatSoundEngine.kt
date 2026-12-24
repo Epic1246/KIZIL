@@ -75,7 +75,11 @@ class CombatSoundEngine(context: Context? = null) {
                         R.raw.sfx_phase2_roar,
                         R.raw.sfx_clone_poof,
                         R.raw.sfx_clone_pop,
-                        R.raw.sfx_flying_kick
+                        R.raw.sfx_flying_kick,
+                        R.raw.sfx_angel_sword_cue,
+                        R.raw.sfx_angel_flight_cue,
+                        R.raw.sfx_angel_vanish,
+                        R.raw.sfx_angel_updraft
                     )
 
                     for (resId in rawResources) {
@@ -151,6 +155,14 @@ class CombatSoundEngine(context: Context? = null) {
                 SoundSpec(R.raw.sfx_clone_pop, 0.42f, jitter(1.06f, 0.14f), 1)
             CombatSoundEvent.FlyingKickWhoosh ->
                 SoundSpec(R.raw.sfx_flying_kick, 0.80f, jitter(1.00f, 0.08f), 2)
+            CombatSoundEvent.AngelSwordCue ->
+                SoundSpec(R.raw.sfx_angel_sword_cue, 0.98f, jitter(1.00f, 0.03f), 5)
+            CombatSoundEvent.AngelFlightCue ->
+                SoundSpec(R.raw.sfx_angel_flight_cue, 0.98f, jitter(1.00f, 0.03f), 5)
+            CombatSoundEvent.AngelVanish ->
+                SoundSpec(R.raw.sfx_angel_vanish, 1.00f, 1.00f, 5)
+            CombatSoundEvent.AngelUpdraft ->
+                SoundSpec(R.raw.sfx_angel_updraft, 1.00f, 1.00f, 5)
         }
 
         val sid = soundIds[resId] ?: return
