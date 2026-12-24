@@ -507,25 +507,6 @@ private fun CombatHudOverlay(
                         color = hudSumi
                     )
                 }
-
-                if (isAngel && hud.screenMode == ScreenMode.PLAYING && (hud.angelCloudArenaActive || hud.angelInvisible)) {
-                    Spacer(modifier = Modifier.height(3.dp))
-                    val angelStatus = when {
-                        hud.angelCloudArenaActive -> "GÖK BULUTLARI  ·  ↑↓←→ KAÇIN  ·  SESTEN BLOK"
-                        else -> "GÖRÜNMEZ  ·  RUHANİ SESLERİ DİNLE"
-                    }
-                    Text(
-                        text = angelStatus,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = MarcellusFontFamily,
-                            fontSize = 10.sp,
-                            letterSpacing = 1.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            shadow = hudTextHalo
-                        ),
-                        color = hudSumi
-                    )
-                }
             }
         }
 

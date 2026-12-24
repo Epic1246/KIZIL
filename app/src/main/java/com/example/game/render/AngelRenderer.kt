@@ -64,18 +64,19 @@ internal object AngelRenderer {
 
     fun effectiveOpacity(boss: BossState, angel: AngelBossState): Float {
         if (boss.action == BossAction.DEFEATED) return 1f
-        if (boss.action == BossAction.STAGGERED) {
-            return if (angel.invisible) 0.72f else 1f
-        }
         if (boss.action == BossAction.ANGEL_VANISH_SLOWMO) {
             return angel.opacity.coerceIn(0f, 1f)
         }
         if (angel.invisible) {
-            return if (angel.shimmerTimer > 0f) {
-                (angel.shimmerTimer / 0.18f).coerceIn(0f, 1f) * 0.34f
-            } else {
-                0f
+            // Strictly 100% invisible when attacking!
+            val isNonAttacking = boss.action == BossAction.IDLE || boss.action == BossAction.APPROACH
+            if (isNonAttacking && angel.distantFlickerTimer > 0f) {
+                val dur = angel.distantFlickerDuration.coerceAtLeast(0.01f)
+                val p = (1f - angel.distantFlickerTimer / dur).coerceIn(0f, 1f)
+                // Very faint ghostly silhouette that softly fades in and vanishes again from afar
+                return sin(p * PI.toFloat()).coerceIn(0f, 1f) * 0.24f
             }
+            return 0f
         }
         return angel.opacity.coerceIn(0f, 1f)
     }

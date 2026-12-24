@@ -246,11 +246,13 @@ object ArenaRenderer {
             }
         }
 
-        // 8. Hero Detailed Ronin Samurai Rig (+ Dodge / SlowMo afterimages + full native 60-120 FPS sword strikes!)
+        // 8. Hero Detailed Ronin Samurai Rig (+ Dodge / SlowMo afterimages + Cloud Arena flying legs + full native 60-120 FPS sword strikes!)
+        val heroInCloud = snapshot.bossType == BossType.CELESTIAL_ANGEL && snapshot.angel.cloudArenaActive
         val heroPose = StickmanRig.computePlayerPose(
             player = snapshot.player,
             worldTime = snapshot.worldTime,
-            mindControlStage = snapshot.mindReader.mindControlStage
+            mindControlStage = snapshot.mindReader.mindControlStage,
+            inCloudArena = heroInCloud
         )
         val heroJoints = StickmanRig.buildSkeleton(
             rootX = snapshot.player.x,
@@ -267,7 +269,8 @@ object ArenaRenderer {
                 tr = tr,
                 worldTime = snapshot.worldTime,
                 spriteBank = spriteBank,
-                mindReader = snapshot.mindReader
+                mindReader = snapshot.mindReader,
+                inCloudArena = heroInCloud
             )
         }
 
@@ -277,9 +280,12 @@ object ArenaRenderer {
         // 10. Arcane Beam (Charging Orb + Targeting Line + Roaring Laser)
         drawArcaneBeam(snapshot.beam, tr, snapshot.worldTime)
 
-        // 11. Pending -125ms Parry Grace Tension Rings (supports simultaneous Twin Clone strikes)
-        for (pending in snapshot.pendingImpacts) {
-            drawPendingImpactRing(pending, tr)
+        // 11. Pending -125ms Parry Grace Tension Rings (suppressed when Celestial Angel is invisible so player relies purely on audio!)
+        val suppressInvisibleRing = snapshot.bossType == BossType.CELESTIAL_ANGEL && snapshot.angel.invisible
+        if (!suppressInvisibleRing) {
+            for (pending in snapshot.pendingImpacts) {
+                drawPendingImpactRing(pending, tr)
+            }
         }
 
         // 12. Localized Metallic Gleam Flashes on Successful Parries
@@ -315,7 +321,25 @@ object ArenaRenderer {
         spriteBank: AnimeSpriteBank?,
         tr: WorldTransform
     ) {
-        if (spriteBank != null && spriteBank.hasParallaxBackdrop) {
+        val bossThemedBackdrop = when (snapshot.bossType) {
+            BossType.CRIMSON_RONIN -> spriteBank?.bgRonin
+            BossType.MIND_READER -> spriteBank?.bgMindReader
+            BossType.CELESTIAL_ANGEL -> spriteBank?.bgAngelGround
+            BossType.WHITE_KUNOICHI -> null // Yukina exclusively keeps the current sunlit cherry-blossom Torii parallax backdrop!
+        }
+
+        if (bossThemedBackdrop != null) {
+            val camX = snapshot.camera.x
+            val padX = (size.width * 0.14f).roundToInt()
+            val padY = (size.height * 0.06f).roundToInt()
+            val shiftX = (-camX * 0.12f).roundToInt().coerceIn(-padX, padX)
+            drawImage(
+                image = bossThemedBackdrop,
+                dstOffset = IntOffset(-padX + shiftX, -padY),
+                dstSize = IntSize(size.width.roundToInt() + padX * 2, size.height.roundToInt() + padY * 2),
+                filterQuality = FilterQuality.Low
+            )
+        } else if (spriteBank != null && spriteBank.hasParallaxBackdrop) {
             val camX = snapshot.camera.x
             val padX = (size.width * 0.14f).roundToInt()
             val padY = (size.height * 0.06f).roundToInt()

@@ -1427,32 +1427,44 @@ class CombatEngineTest {
         // 1. Verify Phase 1: AngelSwordCue plays before sword hits, and jumping during flight swoop gets auto-aimed & hit while crouching dodges!
         val startFlightMethod = CombatEngine::class.java.getDeclaredMethod("startAngelFlightSwoop").apply { isAccessible = true }
         startFlightMethod.invoke(engine)
-        assertTrue("Flight swoop must emit spiritual AngelFlightCue", sounds.contains(CombatSoundEvent.AngelFlightCue))
+        assertTrue("Flight swoop must emit AngelFlightCue", sounds.contains(CombatSoundEvent.AngelFlightCue))
+        assertTrue(
+            "Ground flight telegraph must be comfortably long (>= 0.72s)",
+            engine.getSnapshot().angel.flightTelegraphDur >= 0.72f
+        )
         // Jump during flight swoop -> auto-aimed in mid-air & hit!
-        advance(engine, 0.36f)
+        advance(engine, CombatEngine.ANGEL_FLIGHT_TELEGRAPH_GROUND_SEC - 0.08f)
         engine.onJumpSwipe()
-        advance(engine, 0.42f)
+        advance(engine, 0.52f)
         assertTrue("Jumping during Angel flight swoop must get auto-aimed and take 25 damage", engine.getSnapshot().player.hp <= 75)
 
         // Reset and duck during flight swoop -> 0 damage!
         engine.startBattleForBoss(BossType.CELESTIAL_ANGEL)
         sounds.clear()
         startFlightMethod.invoke(engine)
-        advance(engine, 0.36f)
+        advance(engine, CombatEngine.ANGEL_FLIGHT_TELEGRAPH_GROUND_SEC - 0.12f)
         engine.onCrouchSwipe(hold = true)
-        advance(engine, 0.50f)
+        advance(engine, 0.62f)
         assertEquals("Crouching during Angel flight swoop must avoid all damage", 100, engine.getSnapshot().player.hp)
         engine.onCrouchRelease()
 
-        // Verify AngelSwordCue plays during Phase 1 6-7 hit sword combo
+        // Verify AngelSwordCue plays EARLIER during HitSubPhase.WINDUP (before entering ACTIVE!)
         val swordPat = swordPatterns.first()
         val startPatternMethod = CombatEngine::class.java.getDeclaredMethod(
             "startBossPattern",
             com.example.game.model.BossPattern::class.java
         ).apply { isAccessible = true }
         startPatternMethod.invoke(engine, swordPat)
-        advance(engine, 0.35f)
-        assertTrue("Sword strike must emit spiritual AngelSwordCue", sounds.contains(CombatSoundEvent.AngelSwordCue))
+        var cuePlayedDuringWindup = false
+        for (i in 0 until 40) {
+            engine.tick(1f / 60f)
+            val s = engine.getSnapshot()
+            if (s.boss.hitSubPhase == HitSubPhase.WINDUP && sounds.contains(CombatSoundEvent.AngelSwordCue)) {
+                cuePlayedDuringWindup = true
+                break
+            }
+        }
+        assertTrue("Angel lightsaber sword cue must fire early during WINDUP before ACTIVE", cuePlayedDuringWindup)
 
         // 2. Drive into Phase 2 (<= 1200 HP = 2/3) -> slow-mo vanish + full invisibility!
         val snapField = CombatEngine::class.java.getDeclaredField("state").apply { isAccessible = true }
@@ -1476,6 +1488,18 @@ class CombatEngineTest {
         assertTrue("Angel must be completely invisible after Phase 2 slow-mo vanish", p2Snap.angel.invisible && p2Snap.angel.opacity <= 0.01f)
         assertEquals("Time scale must restore to 1.0 after Phase 2 vanish", 1.0f, p2Snap.timeScale, 0.01f)
 
+        // Phase 2 invisible duck flight swoop stays 100% invisible while attacking!
+        startFlightMethod.invoke(engine)
+        val p2FlightSnap = engine.getSnapshot()
+        assertEquals(BossAction.ANGEL_FLIGHT_SWOOP, p2FlightSnap.boss.action)
+        assertTrue("Phase 2 flight swoop must remain completely invisible", p2FlightSnap.angel.invisible)
+        assertEquals(
+            "Angel effective opacity must be strictly 0 while attacking invisibly",
+            0f,
+            com.example.game.render.AngelRenderer.effectiveOpacity(p2FlightSnap.boss, p2FlightSnap.angel),
+            0.001f
+        )
+
         // 3. Drive into Equal Phase 3 (<= 600 HP = 1/3) -> Ground Updraft Cloud Ascent!
         val s2 = engine.getSnapshot()
         snapField.set(engine, s2.copy(boss = s2.boss.copy(hp = 610, phase = 2)))
@@ -1487,10 +1511,16 @@ class CombatEngineTest {
         assertEquals("Hero must enter CLOUD_ASCENT (using existing hurt/agony face)", PlayerAction.CLOUD_ASCENT, ascentSnap.player.action)
         assertTrue("Phase 3 ascent must play AngelUpdraft sound", sounds.contains(CombatSoundEvent.AngelUpdraft))
 
-        advance(engine, CombatEngine.ANGEL_CLOUD_ASCENT_SEC + 0.15f)
+        advance(engine, CombatEngine.ANGEL_CLOUD_ASCENT_SEC + 0.60f)
         val cloudSnap = engine.getSnapshot()
         assertTrue("Cloud arena must be active after ascent", cloudSnap.angel.cloudArenaActive)
-        assertTrue("Camera must zoom out in clouds (zoom <= 0.72, was ${cloudSnap.camera.zoom})", cloudSnap.camera.zoom <= 0.72f)
+        assertTrue("Camera must zoom out deeply in clouds (zoom <= 0.55, was ${cloudSnap.camera.zoom})", cloudSnap.camera.zoom <= 0.55f)
+
+        // Verify Hero flying legs pose differs cleanly from grounded standing legs while preserving arm angles
+        val groundPose = com.example.game.render.StickmanRig.computePlayerPose(cloudSnap.player, 0.5f, 0, inCloudArena = false)
+        val flyingPose = com.example.game.render.StickmanRig.computePlayerPose(cloudSnap.player, 0.5f, 0, inCloudArena = true)
+        assertEquals("Cloud flying pose must preserve Hero arm angle", groundPose.frontShoulderDeg, flyingPose.frontShoulderDeg, 0.01f)
+        assertTrue("Cloud flying pose must tuck front knee higher than grounded stance", flyingPose.frontHipDeg > groundPose.frontHipDeg)
 
         // 4. Test strictly 4-way cardinal swipes in clouds (NO diagonals!)
         engine.onJumpSwipe()
@@ -1521,11 +1551,18 @@ class CombatEngineTest {
         assertTrue("Right swipe in clouds must move strictly right (vx > 0)", dashSnap.player.vx > 0f)
         advance(engine, CombatEngine.CLOUD_DASH_DURATION_SEC + 0.04f)
 
-        // 5. Verify Phase 3 invisible aerial sword combo runs WITHOUT slow-motion and auto-faces Hero on parry!
+        // 5. Verify Phase 3 visible cardinal flights (horizontal & vertical) + invisible aerial sword combo WITHOUT slow-mo!
+        var sawCloudVisibleHorizontalFlight = false
+        var sawCloudVisibleVerticalFlight = false
         var sawCloudInvisibleSwordNoSlowMo = false
         var sawCloudAutoFaceParry = false
-        for (frame in 0 until 600) {
+        for (frame in 0 until 1200) {
             val snap = engine.getSnapshot()
+            if (snap.boss.action == BossAction.ANGEL_FLIGHT_SWOOP) {
+                assertTrue("Phase 3 cloud flight swoop must be VISIBLE", !snap.angel.invisible)
+                if (snap.angel.flightAxisVertical) sawCloudVisibleVerticalFlight = true
+                else sawCloudVisibleHorizontalFlight = true
+            }
             if (snap.boss.action == BossAction.SWORD_COMBO && snap.angel.invisible) {
                 assertEquals("Phase 3 invisible sword combo must NOT enter slow-motion", 1.0f, snap.timeScale, 0.01f)
                 sawCloudInvisibleSwordNoSlowMo = true
@@ -1535,11 +1572,15 @@ class CombatEngineTest {
                 engine.onParryInput()
                 if (engine.getSnapshot().player.facing == expectedFacing) {
                     sawCloudAutoFaceParry = true
-                    break
                 }
+            }
+            if (sawCloudVisibleHorizontalFlight && sawCloudVisibleVerticalFlight && sawCloudInvisibleSwordNoSlowMo && sawCloudAutoFaceParry) {
+                break
             }
             engine.tick(1f / 60f)
         }
+        assertTrue("Phase 3 must launch visible horizontal cloud flight swoops", sawCloudVisibleHorizontalFlight)
+        assertTrue("Phase 3 must launch visible vertical cloud flight swoops", sawCloudVisibleVerticalFlight)
         assertTrue("Phase 3 must launch invisible aerial sword combos without slow-motion", sawCloudInvisibleSwordNoSlowMo)
         assertTrue("Parrying invisible aerial sword in Phase 3 must auto-face Boss Left/Right", sawCloudAutoFaceParry)
 
@@ -1560,7 +1601,126 @@ class CombatEngineTest {
             landedSnap.boss.actionDuration,
             0.01f
         )
-        assertTrue("Boss must be visible when staggered on the ground", !landedSnap.angel.invisible && landedSnap.angel.opacity >= 0.9f)
+    }
+
+    @Test
+    fun `mind reader final phase retains charged sword and movement lag much longer before decaying`() {
+        val snapField = CombatEngine::class.java.getDeclaredField("state").apply { isAccessible = true }
+
+        // 1. Phase 1 (normal): after 1.3s idle, charged attack/movement lag has decayed significantly
+        val p1Engine = CombatEngine()
+        p1Engine.startBattleForBoss(BossType.MIND_READER)
+        advance(p1Engine, CombatEngine.MIND_INTRO_THINK_SEC + 0.1f)
+        val s1 = p1Engine.getSnapshot()
+        snapField.set(
+            p1Engine,
+            s1.copy(
+                boss = s1.boss.copy(action = BossAction.MIND_READ_STANCE),
+                mindReader = s1.mindReader.copy(
+                    mindControlActive = false,
+                    attackLagSec = 0.10f,
+                    movementLagSec = 0.10f,
+                    hasMixupBeforeLag = true,
+                    lastPlayerInputWorldTime = s1.worldTime
+                )
+            )
+        )
+        advance(p1Engine, 1.35f)
+        val p1After = p1Engine.getSnapshot().mindReader
+        assertTrue(
+            "Phase 1 lag must decay after normal 0.75s hold window (was ${p1After.attackLagSec})",
+            p1After.attackLagSec < 0.08f && p1After.movementLagSec < 0.08f
+        )
+
+        // 2. Final Phase (mindControlActive = true): after 1.8s idle, BOTH sword & movement lag remain 100% charged!
+        val p2Engine = CombatEngine()
+        p2Engine.startBattleForBoss(BossType.MIND_READER)
+        advance(p2Engine, CombatEngine.MIND_INTRO_THINK_SEC + 0.1f)
+        val s2 = p2Engine.getSnapshot()
+        snapField.set(
+            p2Engine,
+            s2.copy(
+                boss = s2.boss.copy(action = BossAction.MIND_READ_STANCE),
+                mindReader = s2.mindReader.copy(
+                    mindControlActive = true,
+                    attackLagSec = 0.10f,
+                    movementLagSec = 0.10f,
+                    hasMixupBeforeLag = true,
+                    lastPlayerInputWorldTime = s2.worldTime
+                )
+            )
+        )
+        advance(p2Engine, 1.80f)
+        val p2After = p2Engine.getSnapshot().mindReader
+        assertEquals("Final phase sword lag must stay fully charged at 1.8s", 0.10f, p2After.attackLagSec, 0.001f)
+        assertEquals("Final phase movement lag must stay fully charged at 1.8s", 0.10f, p2After.movementLagSec, 0.001f)
+    }
+
+    @Test
+    fun `mind reader replay sword strikes magnetically snap beside dodging hero with 40 percent dodge chance`() {
+        assertEquals(0.40f, CombatEngine.MIND_REPLAY_DODGE_SUCCESS_CHANCE, 0.001f)
+        val snapField = CombatEngine::class.java.getDeclaredField("state").apply { isAccessible = true }
+        val launchMethod = CombatEngine::class.java.getDeclaredMethod(
+            "launchMindReplayMove",
+            com.example.game.model.MindMoveKind::class.java,
+            Int::class.javaPrimitiveType
+        ).apply { isAccessible = true }
+
+        val trials = 160
+        var dodgedCount = 0
+        var piercedCount = 0
+
+        for (t in 0 until trials) {
+            val engine = CombatEngine()
+            engine.startBattleForBoss(BossType.MIND_READER)
+            advance(engine, CombatEngine.MIND_INTRO_THINK_SEC + 0.05f)
+            val s = engine.getSnapshot()
+            // Put Hero far away on the left (-300) and Yomi far on the right (+280), actively dodging left with i-frames!
+            snapField.set(
+                engine,
+                s.copy(
+                    player = s.player.copy(
+                        x = -260f,
+                        y = 0f,
+                        action = PlayerAction.DODGE_LEFT,
+                        actionTimer = 0.05f,
+                        actionDuration = CombatEngine.DODGE_DURATION_SEC,
+                        iFramesTimer = 0.25f,
+                        vx = -CombatEngine.DODGE_SPEED
+                    ),
+                    boss = s.boss.copy(
+                        x = 280f,
+                        y = 0f,
+                        action = BossAction.MIND_REPLAY_EXECUTE
+                    ),
+                    mindReader = s.mindReader.copy(
+                        replayQueue = listOf(com.example.game.model.MindRecordedMove(com.example.game.model.MindMoveKind.ATTACK_1, 0f))
+                    )
+                )
+            )
+            launchMethod.invoke(engine, com.example.game.model.MindMoveKind.ATTACK_1, 0)
+            val snapped = engine.getSnapshot()
+            assertTrue(
+                "Mind Reader replay sword launch must magnetically snap right beside Hero (dist=${abs(snapped.boss.x - snapped.player.x)})",
+                abs(snapped.boss.x - snapped.player.x) <= CombatEngine.BOSS_SWORD_REACH
+            )
+
+            // Step through sword impact while Hero keeps dodging with i-frames
+            advance(engine, 0.30f)
+            val after = engine.getSnapshot()
+            if (after.stats.dodges > 0) {
+                dodgedCount++
+            } else if (after.pendingImpacts.isNotEmpty() || after.player.hp < 100) {
+                piercedCount++
+            }
+        }
+
+        assertEquals("Every replay strike must either dodge (40%) or require block/hit (60%)", trials, dodgedCount + piercedCount)
+        val dodgeRate = dodgedCount.toFloat() / trials.toFloat()
+        assertTrue(
+            "Mind Reader replay dodge rate must be around 40% (got ${(dodgeRate * 100).toInt()}%, dodged=$dodgedCount, pierced=$piercedCount)",
+            dodgeRate in 0.22f..0.58f
+        )
     }
 }
 

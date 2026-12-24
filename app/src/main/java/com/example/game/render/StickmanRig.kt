@@ -305,7 +305,8 @@ object StickmanRig {
     fun computePlayerPose(
         player: PlayerState,
         worldTime: Float,
-        mindControlStage: Int = 0
+        mindControlStage: Int = 0,
+        inCloudArena: Boolean = false
     ): StickPose {
         val breathe = sin(worldTime * 3.8f)
         val idle = heroIdleBase.copy(
@@ -317,7 +318,7 @@ object StickmanRig {
 
         val t = (player.actionTimer / player.actionDuration.coerceAtLeast(0.01f)).coerceIn(0f, 1f)
 
-        return when (player.action) {
+        val basePose = when (player.action) {
             PlayerAction.IDLE -> idle
             PlayerAction.PARRY_STANCE -> lerpPose(idle, heroParryGuard, easeOutCubic(t * 2.5f))
             PlayerAction.PARRY_SUCCESS -> lerpPose(heroParrySuccess, idle, easeInOutCubic(t))
@@ -623,6 +624,45 @@ object StickmanRig {
                 }
             }
             PlayerAction.DEAD -> lerpPose(heroHurt, heroDead, easeOutCubic((player.actionTimer / 0.55f).coerceIn(0f, 1f)))
+        }
+
+        if (!inCloudArena || player.action == PlayerAction.DEAD || player.action == PlayerAction.CLOUD_ASCENT) {
+            return basePose
+        }
+
+        // Phase 3 Cloud Arena: sleek anime hovering/flying legs (arms & sword animations stay 100% intact!)
+        val hoverWave = sin(worldTime * 4.4f)
+        val hoverHip = 92f + hoverWave * 5.0f
+        return when (player.action) {
+            PlayerAction.DODGE_UP -> basePose.copy(
+                hipHeight = hoverHip + 4f,
+                frontHipDeg = -84f,
+                frontKneeDeg = -104f,
+                backHipDeg = -98f,
+                backKneeDeg = -118f
+            )
+            PlayerAction.DODGE_DOWN -> basePose.copy(
+                hipHeight = hoverHip,
+                frontHipDeg = -54f,
+                frontKneeDeg = -126f,
+                backHipDeg = -124f,
+                backKneeDeg = -150f
+            )
+            PlayerAction.DODGE_LEFT, PlayerAction.DODGE_RIGHT -> basePose.copy(
+                hipHeight = hoverHip + 2f,
+                frontHipDeg = -114f,
+                frontKneeDeg = -142f,
+                backHipDeg = -132f,
+                backKneeDeg = -156f
+            )
+            else -> basePose.copy(
+                hipHeight = hoverHip,
+                torsoLeanDeg = basePose.torsoLeanDeg + 4f,
+                frontHipDeg = -46f + hoverWave * 4.5f,
+                frontKneeDeg = -114f + hoverWave * 5.0f,
+                backHipDeg = -114f - hoverWave * 4.0f,
+                backKneeDeg = -136f - hoverWave * 4.5f
+            )
         }
     }
 

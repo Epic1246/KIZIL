@@ -116,6 +116,11 @@ class CombatEngine(
         const val MIND_LAG_PER_MIXUP_SEC = 0.038f
         const val MIND_LAG_MAX_SEC = 0.260f
         const val MIND_LAG_DECAY_PER_SEC = 0.10f
+        const val MIND_NORMAL_LAG_HOLD_SEC = 0.75f
+        /** worldTime advances at 2*dt per frame (tick + updateAmbientWorld), so 5.20f == 2.60 full real seconds of hold! */
+        const val MIND_CONTROL_LAG_HOLD_SEC = 5.20f
+        const val MIND_CONTROL_LAG_DECAY_MUL = 0.28f
+        const val MIND_REPLAY_DODGE_SUCCESS_CHANCE = 0.40f
         const val MIND_BLOCK_PREP_SEC = 0.055f
 
         // Boss 4: Gök Meleği — Seraf (Winged Invisible Angel + Phase 3 Cloud Sky Arena)
@@ -123,13 +128,18 @@ class CombatEngine(
         const val ANGEL_CLOUD_ASCENT_SEC = 2.15f
         const val ANGEL_CLOUD_FALL_SEC = 0.92f
         const val ANGEL_CLOUD_FALL_HP = 160
-        const val CLOUD_ARENA_HALF_WIDTH = 520f
-        const val CLOUD_ARENA_MIN_Y = 70f
-        const val CLOUD_ARENA_MAX_Y = 430f
-        const val CLOUD_ARENA_CENTER_Y = 235f
-        const val CLOUD_DASH_SPEED = 940f
-        const val CLOUD_DASH_DURATION_SEC = 0.22f
-        const val CLOUD_DASH_IFRAMES_SEC = 0.19f
+        const val ANGEL_FLIGHT_TELEGRAPH_GROUND_SEC = 0.78f
+        const val ANGEL_FLIGHT_TELEGRAPH_CLOUD_SEC = 0.74f
+        const val ANGEL_DISTANT_FLICKER_MIN_DIST = 210f
+        const val ANGEL_CLOUD_MAGNET_CHANCE = 0.48f
+        const val CLOUD_ARENA_ZOOM = 0.48f
+        const val CLOUD_ARENA_HALF_WIDTH = 680f
+        const val CLOUD_ARENA_MIN_Y = 55f
+        const val CLOUD_ARENA_MAX_Y = 490f
+        const val CLOUD_ARENA_CENTER_Y = 260f
+        const val CLOUD_DASH_SPEED = 1080f
+        const val CLOUD_DASH_DURATION_SEC = 0.23f
+        const val CLOUD_DASH_IFRAMES_SEC = 0.20f
 
         data class CloneStormSlot(
             val x: Float,
@@ -680,14 +690,25 @@ class CombatEngine(
         val halfW = if (inCloud) CLOUD_ARENA_HALF_WIDTH else ARENA_HALF_WIDTH
         val dirToBoss = if (b.x >= p.x) 1f else -1f
 
-        // Magnetic ideal sword-duel positioning! Automatically adjusts to crisp blade-clashing spacing.
+        // Magnetic ideal sword-duel positioning! In Phase 3 clouds, occasionally triggers a strong 2D magnetic homing zip straight to Seraf!
+        val cloudMagnetAutoStrike = inCloud &&
+            b.action != BossAction.ANGEL_CLOUD_ASCENT &&
+            b.action != BossAction.ANGEL_CLOUD_FALL &&
+            (b.action != BossAction.ANGEL_FLIGHT_SWOOP || state.angel.flightPhase == AngelFlightPhase.RECOVERY) &&
+            rng.nextFloat() < ANGEL_CLOUD_MAGNET_CHANCE
+
         val rawIdealX = (b.x - dirToBoss * IDEAL_DUEL_DISTANCE).coerceIn(-halfW, halfW)
-        val maxPull = if (inCloud) 168f else 128f
-        val delta = (rawIdealX - p.x).coerceIn(-maxPull, maxPull)
+        val maxPullX = when {
+            cloudMagnetAutoStrike -> 640f
+            inCloud -> 175f
+            else -> 128f
+        }
+        val delta = (rawIdealX - p.x).coerceIn(-maxPullX, maxPullX)
         val magnetTargetX = (p.x + delta).coerceIn(-halfW, halfW)
 
         val magnetTargetY = if (inCloud) {
-            val deltaY = (b.y - p.y).coerceIn(-120f, 120f)
+            val maxPullY = if (cloudMagnetAutoStrike) 420f else 120f
+            val deltaY = (b.y - p.y).coerceIn(-maxPullY, maxPullY)
             (p.y + deltaY).coerceIn(CLOUD_ARENA_MIN_Y, CLOUD_ARENA_MAX_Y)
         } else {
             p.y
@@ -941,6 +962,42 @@ class CombatEngine(
         val targetTerror = if (isHighTensionClimax) 1f else 0f
         val nextTerror = state.frenzyTerrorFactor + (targetTerror - state.frenzyTerrorFactor) * (realDt * 3.8f).coerceIn(0f, 1f)
         val nextAngelShimmer = max(0f, state.angel.shimmerTimer - realDt)
+        val nextAngel = if (state.bossType == BossType.CELESTIAL_ANGEL && state.angel.invisible) {
+            val b = state.boss
+            val p = state.player
+            val isNonAttacking = b.action == BossAction.IDLE || b.action == BossAction.APPROACH
+            val dist2D = hypot(b.x - p.x, b.y - p.y)
+            if (!isNonAttacking || dist2D < ANGEL_DISTANT_FLICKER_MIN_DIST) {
+                // Strictly 100% invisible when attacking or close!
+                state.angel.copy(
+                    shimmerTimer = nextAngelShimmer,
+                    distantFlickerTimer = 0f
+                )
+            } else if (state.angel.distantFlickerTimer > 0f) {
+                state.angel.copy(
+                    shimmerTimer = nextAngelShimmer,
+                    distantFlickerTimer = max(0f, state.angel.distantFlickerTimer - realDt)
+                )
+            } else {
+                val nextCd = state.angel.distantFlickerCooldown - realDt
+                if (nextCd <= 0f) {
+                    val dur = 0.44f
+                    state.angel.copy(
+                        shimmerTimer = nextAngelShimmer,
+                        distantFlickerTimer = dur,
+                        distantFlickerDuration = dur,
+                        distantFlickerCooldown = 5.2f + rng.nextFloat() * 3.8f
+                    )
+                } else {
+                    state.angel.copy(
+                        shimmerTimer = nextAngelShimmer,
+                        distantFlickerCooldown = nextCd
+                    )
+                }
+            }
+        } else {
+            state.angel.copy(shimmerTimer = nextAngelShimmer, distantFlickerTimer = 0f)
+        }
 
         state = state.copy(
             worldTime = state.worldTime + dt,
@@ -949,7 +1006,7 @@ class CombatEngine(
             phase2BannerTimer = max(0f, state.phase2BannerTimer - realDt),
             eclipseFactor = if (state.boss.phase >= 2 && state.bossType != BossType.CELESTIAL_ANGEL) min(1f, state.eclipseFactor + realDt * 1.4f) else state.eclipseFactor,
             frenzyTerrorFactor = nextTerror,
-            angel = state.angel.copy(shimmerTimer = nextAngelShimmer)
+            angel = nextAngel
         )
 
         updatePendingImpact(realDt)
@@ -1119,11 +1176,6 @@ class CombatEngine(
                 parryRecoilTimer = standardRecoilDur,
                 parryRecoilDuration = standardRecoilDur
             ),
-            angel = if (state.bossType == BossType.CELESTIAL_ANGEL && state.angel.invisible) {
-                state.angel.copy(shimmerTimer = 0.12f)
-            } else {
-                state.angel
-            },
             stats = nextStats,
             parryFlashAlpha = if (isFullComboParry) 0.62f else 0.34f,
             camera = state.camera.copy(
@@ -2414,11 +2466,21 @@ class CombatEngine(
         else -> HERO_IMPACT_NORM
     }
 
+    private fun computeMindReplaySnapX(bossX: Float, playerX: Float): Float {
+        val side = if (bossX >= playerX) 1f else -1f
+        val primary = (playerX + side * IDEAL_DUEL_DISTANCE).coerceIn(-ARENA_HALF_WIDTH, ARENA_HALF_WIDTH)
+        return if (abs(primary - playerX) < 60f) {
+            (playerX - side * IDEAL_DUEL_DISTANCE).coerceIn(-ARENA_HALF_WIDTH, ARENA_HALF_WIDTH)
+        } else {
+            primary
+        }
+    }
+
     private fun launchMindReplayMove(move: MindMoveKind, index: Int) {
         val b = state.boss
         val p = state.player
-        val dir = if (p.x >= b.x) 1f else -1f
         val stepDur = mindReplayStepDuration(move)
+        var nextX = b.x
         var nextVx = 0f
         var nextVy = b.vy
         when (move) {
@@ -2442,11 +2504,20 @@ class CombatEngine(
                 spawnDustBurst(b.x, 4f, 6)
             }
             MindMoveKind.ATTACK_1, MindMoveKind.ATTACK_2, MindMoveKind.ATTACK_3, MindMoveKind.AIR_SLASH -> {
+                // Instant magnetic shadow-snap right beside the Hero so Left/Right dodging cannot run out of blade range!
+                val snappedX = computeMindReplaySnapX(b.x, p.x)
+                if (abs(snappedX - b.x) > 48f) {
+                    spawnDustBurst(b.x, 6f, 6)
+                    spawnHitSparks(snappedX, 112f, ArcaneViolet, 6)
+                }
+                nextX = snappedX
                 nextVx = 0f
             }
         }
+        val dir = if (p.x >= nextX) 1f else -1f
         state = state.copy(
             boss = b.copy(
+                x = nextX,
                 facing = dir,
                 vx = nextVx,
                 vy = nextVy,
@@ -2523,14 +2594,21 @@ class CombatEngine(
             BossAction.MIND_MIRROR_DODGE_LEFT,
             BossAction.MIND_MIRROR_DODGE_RIGHT -> {
                 // Decay BOTH independent sword & movement ms lag buckets gently when player pauses!
+                // Exclusive to Mind Reader's final Mind Control phase: charged buckets stay held much longer & decay far slower!
                 val idleGap = state.worldTime - m.lastPlayerInputWorldTime
-                val decayedAttackLag = if (idleGap > 0.75f) {
-                    max(0f, m.attackLagSec - MIND_LAG_DECAY_PER_SEC * dt)
+                val holdWindowSec = if (m.mindControlActive) MIND_CONTROL_LAG_HOLD_SEC else MIND_NORMAL_LAG_HOLD_SEC
+                val decayRate = if (m.mindControlActive) {
+                    MIND_LAG_DECAY_PER_SEC * MIND_CONTROL_LAG_DECAY_MUL
+                } else {
+                    MIND_LAG_DECAY_PER_SEC
+                }
+                val decayedAttackLag = if (idleGap > holdWindowSec) {
+                    max(0f, m.attackLagSec - decayRate * dt)
                 } else {
                     m.attackLagSec
                 }
-                val decayedMovementLag = if (idleGap > 0.75f) {
-                    max(0f, m.movementLagSec - MIND_LAG_DECAY_PER_SEC * dt)
+                val decayedMovementLag = if (idleGap > holdWindowSec) {
+                    max(0f, m.movementLagSec - decayRate * dt)
                 } else {
                     m.movementLagSec
                 }
@@ -2765,8 +2843,9 @@ class CombatEngine(
                 var glintAlpha = 0f
 
                 if (move.isAttack) {
-                    // Glide cleanly into sword-duel reach so replayed attacks always engage the Hero!
-                    nextX = magnetBossToIdealDistance(nextX, p.x, dt, rate = 8.5f)
+                    // Instant magnetic lock right beside the Hero even while dodging Left/Right — blocking is essential (40% dodge chance)!
+                    nextX = computeMindReplaySnapX(nextX, p.x)
+                    val strikeFacing = if (p.x >= nextX) 1f else -1f
                     val impactNorm = mindReplayImpactNorm(move)
                     glintAlpha = if (norm <= impactNorm) {
                         (0.38f + 0.62f * (norm / impactNorm)).coerceIn(0f, 1f)
@@ -2781,7 +2860,7 @@ class CombatEngine(
                             else -> SwordSwingStyle.DIAGONAL_DOWN
                         }
                         val curved = state.attackSpeedPreset.applyCurve(((norm - 0.28f) / 0.64f).coerceIn(0f, 1f))
-                        addBossSwordTrail(nextX, nextY, dirToPlayer, swingStyle, curved, isPhase2 = true)
+                        addBossSwordTrail(nextX, nextY, strikeFacing, swingStyle, curved, isPhase2 = true)
                     }
                     if (!evaluated && norm >= impactNorm) {
                         evaluated = true
@@ -2794,7 +2873,14 @@ class CombatEngine(
                             style = SwordSwingStyle.DIAGONAL_DOWN,
                             lungeDistance = 30f
                         )
-                        evaluateBossSwordImpact(nextX, dirToPlayer, hitSpec, attackIdx.coerceAtLeast(0), totalAttacks)
+                        evaluateBossSwordImpact(
+                            bossX = nextX,
+                            bossFacing = strikeFacing,
+                            hit = hitSpec,
+                            hitIndex = attackIdx.coerceAtLeast(0),
+                            totalHits = totalAttacks,
+                            dodgeSuccessChance = MIND_REPLAY_DODGE_SUCCESS_CHANCE
+                        )
                         if (state.screenMode != ScreenMode.PLAYING) return
                     }
                 }
@@ -4508,22 +4594,31 @@ class CombatEngine(
         emitSound(CombatSoundEvent.AngelFlightCue)
 
         if (inCloud) {
-            // Phase 3 Cloud Arena: position at a varied sky angle and aim straight at Hero's (x, y)!
-            val flankSign = if (rng.nextBoolean()) 1f else -1f
-            val vertOffset = when (rng.nextInt(3)) {
-                0 -> 145f
-                1 -> -125f
-                else -> (rng.nextFloat() - 0.5f) * 90f
+            // Phase 3 Cloud Arena: Seraf is VISIBLE during flight swoops and attacks strictly along a cardinal axis:
+            // - Horizontal flight (left/right) -> dodge UP or DOWN
+            // - Vertical flight (top/bottom) -> dodge LEFT or RIGHT
+            val isVertical = ((state.angel.cloudAttackToggle / 2) % 2 == 1)
+            val startX: Float
+            val startY: Float
+            val targetX: Float
+            val targetY: Float
+            val faceDir: Float
+
+            if (isVertical) {
+                val fromTop = p.y < CLOUD_ARENA_CENTER_Y + 40f
+                startX = p.x.coerceIn(-CLOUD_ARENA_HALF_WIDTH + 60f, CLOUD_ARENA_HALF_WIDTH - 60f)
+                startY = if (fromTop) CLOUD_ARENA_MAX_Y + 35f else CLOUD_ARENA_MIN_Y - 25f
+                targetX = startX
+                targetY = if (fromTop) CLOUD_ARENA_MIN_Y - 35f else CLOUD_ARENA_MAX_Y + 45f
+                faceDir = if (p.x >= b.x) 1f else -1f
+            } else {
+                val flankSign = if (p.x >= 0f) -1f else 1f
+                startX = (p.x + flankSign * 540f).coerceIn(-CLOUD_ARENA_HALF_WIDTH + 30f, CLOUD_ARENA_HALF_WIDTH - 30f)
+                startY = p.y.coerceIn(CLOUD_ARENA_MIN_Y + 12f, CLOUD_ARENA_MAX_Y - 12f)
+                targetX = (p.x - flankSign * 540f).coerceIn(-CLOUD_ARENA_HALF_WIDTH + 20f, CLOUD_ARENA_HALF_WIDTH - 20f)
+                targetY = startY
+                faceDir = if (targetX >= startX) 1f else -1f
             }
-            val startX = (p.x + flankSign * 365f).coerceIn(-CLOUD_ARENA_HALF_WIDTH + 30f, CLOUD_ARENA_HALF_WIDTH - 30f)
-            val startY = (p.y + vertOffset).coerceIn(CLOUD_ARENA_MIN_Y + 10f, CLOUD_ARENA_MAX_Y - 10f)
-            val dx = p.x - startX
-            val dy = p.y - startY
-            val dist = hypot(dx, dy).coerceAtLeast(1f)
-            val dashTravel = 680f
-            val targetX = (startX + (dx / dist) * dashTravel).coerceIn(-CLOUD_ARENA_HALF_WIDTH, CLOUD_ARENA_HALF_WIDTH)
-            val targetY = (startY + (dy / dist) * dashTravel).coerceIn(CLOUD_ARENA_MIN_Y - 20f, CLOUD_ARENA_MAX_Y + 20f)
-            val faceDir = if (dx >= 0f) 1f else -1f
 
             state = state.copy(
                 boss = b.copy(
@@ -4533,18 +4628,20 @@ class CombatEngine(
                     vx = 0f,
                     action = BossAction.ANGEL_FLIGHT_SWOOP,
                     actionTimer = 0f,
-                    actionDuration = 1.18f,
+                    actionDuration = ANGEL_FLIGHT_TELEGRAPH_CLOUD_SEC + 0.36f + 0.34f,
                     hitEvaluated = false,
                     lastSpecialId = CelestialAngelBoss.ID_CELESTIAL_FLIGHT_SWOOP
                 ),
                 angel = state.angel.copy(
                     invisible = false,
                     opacity = 1f,
+                    distantFlickerTimer = 0f,
                     flightPhase = AngelFlightPhase.WINDUP,
+                    flightAxisVertical = isVertical,
                     flightTimer = 0f,
-                    flightTelegraphDur = 0.48f,
-                    flightDashDur = 0.34f,
-                    flightRecoveryDur = 0.36f,
+                    flightTelegraphDur = ANGEL_FLIGHT_TELEGRAPH_CLOUD_SEC,
+                    flightDashDur = 0.36f,
+                    flightRecoveryDur = 0.34f,
                     flightStartX = startX,
                     flightStartY = startY,
                     flightTargetX = targetX,
@@ -4557,16 +4654,12 @@ class CombatEngine(
                 )
             )
         } else {
-            // Phase 1 (visible) & Phase 2 (invisible, audio-only!): duck-requiring flight swoop with mid-air auto-aim!
+            // Phase 1 (visible) & Phase 2 (strictly invisible, audio-only!): longer windup duck-requiring flight swoop with mid-air auto-aim!
             val side = if (b.x >= p.x) 1f else -1f
-            val startX = (p.x + side * max(255f, abs(b.x - p.x))).coerceIn(-ARENA_HALF_WIDTH + 20f, ARENA_HALF_WIDTH - 20f)
-            val targetX = (p.x - side * 245f).coerceIn(-ARENA_HALF_WIDTH + 24f, ARENA_HALF_WIDTH - 24f)
+            val startX = (p.x + side * max(265f, abs(b.x - p.x))).coerceIn(-ARENA_HALF_WIDTH + 20f, ARENA_HALF_WIDTH - 20f)
+            val targetX = (p.x - side * 255f).coerceIn(-ARENA_HALF_WIDTH + 24f, ARENA_HALF_WIDTH - 24f)
             val startY = 114f
             val faceDir = if (p.x >= startX) 1f else -1f
-
-            if (!keepInvisible) {
-                spawnCallout("EĞİL!", startX, 224f, Color(0xFFF5C842), 1.12f)
-            }
 
             state = state.copy(
                 boss = b.copy(
@@ -4576,18 +4669,20 @@ class CombatEngine(
                     vx = 0f,
                     action = BossAction.ANGEL_FLIGHT_SWOOP,
                     actionTimer = 0f,
-                    actionDuration = 1.00f,
+                    actionDuration = ANGEL_FLIGHT_TELEGRAPH_GROUND_SEC + 0.36f + 0.24f,
                     hitEvaluated = false,
                     lastSpecialId = CelestialAngelBoss.ID_CELESTIAL_FLIGHT_SWOOP
                 ),
                 angel = state.angel.copy(
                     invisible = keepInvisible,
                     opacity = if (keepInvisible) 0f else 1f,
+                    distantFlickerTimer = 0f,
                     flightPhase = AngelFlightPhase.WINDUP,
+                    flightAxisVertical = false,
                     flightTimer = 0f,
-                    flightTelegraphDur = 0.44f,
-                    flightDashDur = 0.34f,
-                    flightRecoveryDur = 0.22f,
+                    flightTelegraphDur = ANGEL_FLIGHT_TELEGRAPH_GROUND_SEC,
+                    flightDashDur = 0.36f,
+                    flightRecoveryDur = 0.24f,
                     flightStartX = startX,
                     flightStartY = startY,
                     flightTargetX = targetX,
@@ -4630,37 +4725,44 @@ class CombatEngine(
         when (a.flightPhase) {
             AngelFlightPhase.WINDUP -> {
                 val t = (timer / a.flightTelegraphDur.coerceAtLeast(0.01f)).coerceIn(0f, 1f)
-                val nextY = if (inCloud) a.flightStartY else (a.flightStartY * (1f - (1f - t) * (1f - t)))
+                var startX = a.flightStartX
+                var startY = a.flightStartY
                 var aimX = a.flightAimX
                 var aimY = a.flightAimY
                 var targetX = a.flightTargetX
                 var targetY = a.flightTargetY
 
-                if (inCloud && t < 0.65f) {
-                    // Continuously lock onto Hero's aerial position during early windup, then lock beam so 4-way dodge is fair!
+                if (inCloud && t < 0.52f) {
+                    // Track player along the perpendicular axis during early windup, then lock the cardinal corridor so 4-way dodge is fair!
                     aimX = p.x
                     aimY = p.y
-                    val dx = aimX - a.flightStartX
-                    val dy = aimY - a.flightStartY
-                    val dist = hypot(dx, dy).coerceAtLeast(1f)
-                    val travel = 680f
-                    targetX = (a.flightStartX + (dx / dist) * travel).coerceIn(-CLOUD_ARENA_HALF_WIDTH, CLOUD_ARENA_HALF_WIDTH)
-                    targetY = (a.flightStartY + (dy / dist) * travel).coerceIn(CLOUD_ARENA_MIN_Y - 20f, CLOUD_ARENA_MAX_Y + 20f)
+                    if (a.flightAxisVertical) {
+                        val alignedX = p.x.coerceIn(-CLOUD_ARENA_HALF_WIDTH + 60f, CLOUD_ARENA_HALF_WIDTH - 60f)
+                        startX = alignedX
+                        targetX = alignedX
+                    } else {
+                        val alignedY = p.y.coerceIn(CLOUD_ARENA_MIN_Y + 12f, CLOUD_ARENA_MAX_Y - 12f)
+                        startY = alignedY
+                        targetY = alignedY
+                    }
                 }
+                val nextY = if (inCloud) startY else (startY * (1f - (1f - t) * (1f - t)))
 
                 if (timer >= a.flightTelegraphDur) {
                     emitSound(CombatSoundEvent.FlyingKickWhoosh)
                     state = state.copy(
                         boss = b.copy(
-                            x = a.flightStartX,
-                            y = a.flightStartY,
-                            facing = if (targetX >= a.flightStartX) 1f else -1f,
+                            x = startX,
+                            y = startY,
+                            facing = if (a.flightAxisVertical) b.facing else if (targetX >= startX) 1f else -1f,
                             actionTimer = b.actionTimer + dt,
                             hurtFlashTimer = nextHurtFlash
                         ),
                         angel = a.copy(
                             flightPhase = AngelFlightPhase.DASHING,
                             flightTimer = 0f,
+                            flightStartX = startX,
+                            flightStartY = startY,
                             flightAimX = aimX,
                             flightAimY = aimY,
                             flightTargetX = targetX,
@@ -4670,14 +4772,16 @@ class CombatEngine(
                 } else {
                     state = state.copy(
                         boss = b.copy(
-                            x = a.flightStartX,
+                            x = startX,
                             y = nextY,
-                            facing = if (p.x >= a.flightStartX) 1f else -1f,
+                            facing = if (p.x >= startX) 1f else -1f,
                             actionTimer = b.actionTimer + dt,
                             hurtFlashTimer = nextHurtFlash
                         ),
                         angel = a.copy(
                             flightTimer = timer,
+                            flightStartX = startX,
+                            flightStartY = startY,
                             flightAimX = aimX,
                             flightAimY = aimY,
                             flightTargetX = targetX,
@@ -4710,7 +4814,7 @@ class CombatEngine(
 
                 if (!hitPlayer) {
                     if (inCloud) {
-                        // Phase 3 Cloud Arena: swept 2D segment collision — must evade via 4-way cardinal swipes!
+                        // Phase 3 Cloud Arena: Horizontal flight -> Up/Down dodge; Vertical flight -> Left/Right dodge!
                         val segDist = pointToSegmentDistance(
                             px = p.x,
                             py = p.y + 52f,
@@ -4719,8 +4823,13 @@ class CombatEngine(
                             bx = nextX,
                             by = nextY + 52f
                         )
-                        if (segDist <= 64f) {
-                            if (p.iFramesTimer > 0f) {
+                        if (segDist <= 62f) {
+                            val perpendicularDodge = if (a.flightAxisVertical) {
+                                p.action == PlayerAction.DODGE_LEFT || p.action == PlayerAction.DODGE_RIGHT
+                            } else {
+                                p.action == PlayerAction.DODGE_UP || p.action == PlayerAction.DODGE_DOWN
+                            }
+                            if (p.iFramesTimer > 0f && perpendicularDodge) {
                                 if (!dodged) {
                                     dodged = true
                                     spawnCallout("KAÇIŞ!", p.x, p.y + 188f, Color(0xFFFFF0A8), 1.05f)
@@ -4988,12 +5097,27 @@ class CombatEngine(
                     b.y
                 }
 
+                // Boss 4 Celestial Angel: emit lightsaber-style sword cue EARLIER during WINDUP (at 25% progress)
+                // so the player gets crisp, comfortable audio lead time before the strike lands!
+                var nextAngel = state.angel
+                if (isAngel &&
+                    nextAngel.swordCuePlayedForHitIndex != b.currentHitIndex &&
+                    progress >= 0.25f
+                ) {
+                    emitSound(CombatSoundEvent.AngelSwordCue)
+                    nextAngel = nextAngel.copy(
+                        swordCuePlayedForHitIndex = b.currentHitIndex,
+                        distantFlickerTimer = 0f
+                    )
+                }
+
                 if (subTimer >= windupDur) {
-                    // Boss 4 Celestial Angel: emit short ethereal spiritual chime RIGHT before every sword slash (~0.29s lead time!)
-                    var nextAngel = state.angel
                     if (isAngel && nextAngel.swordCuePlayedForHitIndex != b.currentHitIndex) {
                         emitSound(CombatSoundEvent.AngelSwordCue)
-                        nextAngel = nextAngel.copy(swordCuePlayedForHitIndex = b.currentHitIndex)
+                        nextAngel = nextAngel.copy(
+                            swordCuePlayedForHitIndex = b.currentHitIndex,
+                            distantFlickerTimer = 0f
+                        )
                     }
                     state = state.copy(
                         boss = b.copy(
@@ -5017,7 +5141,8 @@ class CombatEngine(
                             hitSubTimer = subTimer,
                             telegraphGlintAlpha = glint,
                             hurtFlashTimer = nextHurtFlash
-                        )
+                        ),
+                        angel = nextAngel
                     )
                 }
             }
@@ -5129,7 +5254,8 @@ class CombatEngine(
         bossFacing: Float,
         hit: SwordHitSpec,
         hitIndex: Int,
-        totalHits: Int
+        totalHits: Int,
+        dodgeSuccessChance: Float = 1.0f
     ) {
         val p = state.player
         val b = state.boss
@@ -5138,7 +5264,7 @@ class CombatEngine(
         val verticalMiss = if (inCloud) abs(p.y - b.y) > 140f else p.y > 125f
         if (dist > BOSS_SWORD_REACH || verticalMiss) return
 
-        if (p.iFramesTimer > 0f) {
+        if (p.iFramesTimer > 0f && (dodgeSuccessChance >= 1.0f || rng.nextFloat() < dodgeSuccessChance)) {
             spawnCallout("KAÇIŞ!", p.x, p.y + 190f, SunsetPaleGold, 0.95f)
             state = state.copy(stats = state.stats.copy(dodges = state.stats.dodges + 1))
             return
@@ -5870,11 +5996,6 @@ class CombatEngine(
                 hp = nextHp,
                 hurtFlashTimer = if (heavy) 0.20f else 0.12f
             ),
-            angel = if (state.bossType == BossType.CELESTIAL_ANGEL && state.angel.invisible) {
-                state.angel.copy(shimmerTimer = 0.18f)
-            } else {
-                state.angel
-            },
             camera = state.camera.copy(
                 shakeIntensity = max(state.camera.shakeIntensity, if (heavy) 10f else 4f)
             )
@@ -5968,8 +6089,8 @@ class CombatEngine(
 
         val targetZoom = when {
             inCloneStorm -> 0.56f // Panoramic zoom-out framing the multiplying 100-body amphitheater!
-            inCloud -> 0.62f // Wide sky zoom-out framing 4-way cardinal cloud dodging & aimed flight swoops!
-            inCloudAscent -> 0.68f
+            inCloud -> CLOUD_ARENA_ZOOM // Deep panoramic sky zoom-out (0.48x) framing wide 4-way aerial dodging & flights!
+            inCloudAscent -> 0.56f
             inCloudFall -> 0.88f
             b.action == BossAction.ANGEL_VANISH_SLOWMO -> 1.08f
             p.action == PlayerAction.SLOWMO_COUNTER -> 1.30f

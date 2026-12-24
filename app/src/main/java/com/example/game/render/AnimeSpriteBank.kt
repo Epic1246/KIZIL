@@ -73,10 +73,13 @@ data class AnimeSpriteBank(
     val angelShin: ImageBitmap?,
     val angelBlade: ImageBitmap?,
 
-    // Multi-Layer Parallax Anime Backgrounds + Phase 3 Cloud Sea Backdrop
+    // Multi-Layer Parallax Anime Backgrounds (Yukina) + Boss-Specific Daylight Backdrops + Phase 3 Cloud Sea
     val bgSky: ImageBitmap?,
     val bgMountains: ImageBitmap?,
     val bgToriiMid: ImageBitmap?,
+    val bgRonin: ImageBitmap?,
+    val bgMindReader: ImageBitmap?,
+    val bgAngelGround: ImageBitmap?,
     val bgClouds: ImageBitmap?
 ) {
     val hasHeroRig: Boolean
@@ -172,10 +175,13 @@ data class AnimeSpriteBank(
                 angelShin = decode(R.drawable.anime_angel_shin),
                 angelBlade = decode(R.drawable.anime_angel_blade),
 
-                // Parallax Backgrounds + Phase 3 Cloud Sea
+                // Parallax Backgrounds (Yukina) + Boss-Specific Daylight Backdrops + Phase 3 Cloud Sea
                 bgSky = decode(R.drawable.anime_bg_sky),
                 bgMountains = decode(R.drawable.anime_bg_mountains),
                 bgToriiMid = decode(R.drawable.anime_bg_torii_mid),
+                bgRonin = decode(R.drawable.anime_bg_ronin),
+                bgMindReader = decode(R.drawable.anime_bg_mind_reader),
+                bgAngelGround = decode(R.drawable.anime_bg_angel_ground),
                 bgClouds = decode(R.drawable.anime_bg_clouds)
             )
         }

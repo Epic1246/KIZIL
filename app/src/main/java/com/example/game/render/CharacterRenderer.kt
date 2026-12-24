@@ -52,7 +52,8 @@ internal object CharacterRenderer {
         tr: WorldTransform,
         worldTime: Float,
         spriteBank: AnimeSpriteBank? = null,
-        mindReader: MindReaderState = MindReaderState()
+        mindReader: MindReaderState = MindReaderState(),
+        inCloudArena: Boolean = false
     ) {
         val isMindControlled = player.action == PlayerAction.MIND_CONTROLLED
         val isMindAgonyStage = isMindControlled && mindReader.mindControlStage == 2
@@ -114,7 +115,7 @@ internal object CharacterRenderer {
                     rootY = (player.y + jy).coerceAtLeast(0f),
                     facing = player.facing,
                     scale = 1.0f,
-                    pose = StickmanRig.computePlayerPose(player, worldTime, mindReader.mindControlStage),
+                    pose = StickmanRig.computePlayerPose(player, worldTime, mindReader.mindControlStage, inCloudArena),
                     swordLength = HERO_SWORD_LEN
                 )
                 drawGhostSilhouette(
@@ -148,7 +149,7 @@ internal object CharacterRenderer {
                     rootY = (player.y + offsetWorldY).coerceAtLeast(0f),
                     facing = player.facing,
                     scale = 1.0f,
-                    pose = StickmanRig.computePlayerPose(player, worldTime, mindReader.mindControlStage),
+                    pose = StickmanRig.computePlayerPose(player, worldTime, mindReader.mindControlStage, inCloudArena),
                     swordLength = HERO_SWORD_LEN
                 )
                 drawGhostSilhouette(
