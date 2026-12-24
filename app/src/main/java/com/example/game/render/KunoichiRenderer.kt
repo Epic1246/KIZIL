@@ -1280,62 +1280,94 @@ internal object KunoichiRenderer {
             spriteBank.yukinaHeadIdle
         }
 
+        // Torso-aligned anatomical frame (neck -> pelvis down axis, facing-aligned forward perpendicular)
+        val spineDx = pPelvis.x - pNeck.x
+        val spineDy = pPelvis.y - pNeck.y
+        val spineLen = hypot(spineDx, spineDy).coerceAtLeast(1f)
+        val downX = spineDx / spineLen
+        val downY = spineDy / spineLen
+        val fwdX = downY * facing
+        val fwdY = -downX * facing
+
+        // Seat front shoulder right at the sleeveless shoulder cap cutout and back shoulder at the far edge
         val pFrontShoulder = Offset(
-            pNeck.x + (pPelvis.x - pNeck.x) * 0.10f - facing * tr.len(8f * scale),
-            pNeck.y + (pPelvis.y - pNeck.y) * 0.10f
+            pNeck.x + downX * (spineLen * 0.08f) - fwdX * tr.len(15.8f * scale),
+            pNeck.y + downY * (spineLen * 0.08f) - fwdY * tr.len(15.8f * scale)
         )
         val pBackShoulder = Offset(
-            pNeck.x + (pPelvis.x - pNeck.x) * 0.10f - facing * tr.len(4f * scale),
-            pNeck.y + (pPelvis.y - pNeck.y) * 0.10f
+            pNeck.x + downX * (spineLen * 0.11f) + fwdX * tr.len(7.5f * scale),
+            pNeck.y + downY * (spineLen * 0.11f) + fwdY * tr.len(7.5f * scale)
         )
         val frontDeltaX = pFrontShoulder.x - pNeck.x
         val frontDeltaY = pFrontShoulder.y - pNeck.y
         val backDeltaX = pBackShoulder.x - pNeck.x
         val backDeltaY = pBackShoulder.y - pNeck.y
 
-        // Keep back arm at full anatomical length (never squashed when pointing down-back!)
+        // Keep both upper arm and forearm at natural athletic proportions while seating cleanly into shoulder sockets
+        val pFElbowAdj = Offset(
+            pFElbow.x + frontDeltaX * 0.78f,
+            pFElbow.y + frontDeltaY * 0.78f
+        )
+        val pFHandAdj = Offset(
+            pFHand.x + frontDeltaX * 0.52f,
+            pFHand.y + frontDeltaY * 0.52f
+        )
+        val pSwordHiltAdj = Offset(
+            pSwordHilt.x + frontDeltaX * 0.52f,
+            pSwordHilt.y + frontDeltaY * 0.52f
+        )
+        val pSwordTipAdj = Offset(
+            pSwordTip.x + frontDeltaX * 0.52f,
+            pSwordTip.y + frontDeltaY * 0.52f
+        )
+
         val backHandOnSword = hypot(joints.backHand.x - joints.swordHilt.x, joints.backHand.y - joints.swordHilt.y) <= 22f * scale
         val pBElbowAdj = if (backHandOnSword) {
             Offset(pBElbow.x + backDeltaX * 0.50f, pBElbow.y + backDeltaY * 0.50f)
         } else {
-            Offset(pBElbow.x + backDeltaX, pBElbow.y + backDeltaY)
+            Offset(pBElbow.x + backDeltaX * 0.72f, pBElbow.y + backDeltaY * 0.72f)
         }
         val pBHandAdj = if (backHandOnSword) {
-            pBHand
+            Offset(pBHand.x + frontDeltaX * 0.52f, pBHand.y + frontDeltaY * 0.52f)
         } else {
-            Offset(pBHand.x + backDeltaX, pBHand.y + backDeltaY)
+            Offset(pBHand.x + backDeltaX * 0.55f, pBHand.y + backDeltaY * 0.55f)
         }
-        // Keep front arm balanced (prevents raised overhead front arm from ballooning relative to back arm)
-        val pFElbowAdj = Offset(
-            pFElbow.x + frontDeltaX * 0.65f,
-            pFElbow.y + frontDeltaY * 0.65f
+
+        // Tuck hip anchors slightly under the white tunic skirt hem so both thighs emerge seamlessly
+        val pBackHip = Offset(
+            pPelvis.x - downX * tr.len(2.0f * scale) - fwdX * tr.len(2.0f * scale),
+            pPelvis.y - downY * tr.len(2.0f * scale) - fwdY * tr.len(2.0f * scale)
+        )
+        val pFrontHip = Offset(
+            pPelvis.x - downX * tr.len(3.0f * scale) + fwdX * tr.len(2.0f * scale),
+            pPelvis.y - downY * tr.len(3.0f * scale) + fwdY * tr.len(2.0f * scale)
         )
 
         with(AnimeBoneDrawer) {
-            // 1. Back Leg
+            // 1. Back Leg (tucked naturally beneath the white tunic skirt)
             spriteBank.yukinaThigh?.let {
-                drawBoneSprite(it, pPelvis, pBKnee, facing, thicknessScale = 1.04f, overlapRatio = 0.16f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = backLimbDepthFilter)
+                drawBoneSprite(it, pBackHip, pBKnee, facing, thicknessScale = 1.04f, overlapRatio = 0.16f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = backLimbDepthFilter)
             }
             spriteBank.yukinaShin?.let {
                 drawBoneSprite(it, pBKnee, pBFoot, facing, thicknessScale = 1.02f, overlapRatio = 0.15f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = backLimbDepthFilter)
             }
-            // 2. Back Arm (full balanced athletic proportions matching front arm, anchored cleanly at shoulder)
-            spriteBank.yukinaUpperArm?.let {
-                drawBoneSprite(it, pBackShoulder, pBElbowAdj, facing, thicknessScale = 0.94f, overlapRatio = 0.15f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = backLimbDepthFilter)
-            }
-            spriteBank.yukinaForearm?.let {
-                drawBoneSprite(it, pBElbowAdj, pBHandAdj, facing, thicknessScale = 0.92f, overlapRatio = 0.13f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = backLimbDepthFilter)
-            }
-            // 3. Pearl-White Tunic + Vivid Crimson Obi Torso (fuller balanced silhouette matching Hero presence)
-            spriteBank.yukinaTorso?.let {
-                drawBoneSprite(it, pNeck, pPelvis, facing, thicknessScale = 1.24f, overlapRatio = 0.17f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = frontFilter)
-            }
-            // 4. Front Leg
+            // 2. Front Leg (drawn BEFORE torso so the white tunic skirt drapes cleanly OVER both thighs!)
             spriteBank.yukinaThigh?.let {
-                drawBoneSprite(it, pPelvis, pFKnee, facing, thicknessScale = 1.06f, overlapRatio = 0.16f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = frontFilter)
+                drawBoneSprite(it, pFrontHip, pFKnee, facing, thicknessScale = 1.06f, overlapRatio = 0.16f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = frontFilter)
             }
             spriteBank.yukinaShin?.let {
                 drawBoneSprite(it, pFKnee, pFFoot, facing, thicknessScale = 1.04f, overlapRatio = 0.15f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = frontFilter)
+            }
+            // 3. Back Arm (full balanced athletic proportions matching front arm, anchored cleanly at far shoulder)
+            spriteBank.yukinaUpperArm?.let {
+                drawBoneSprite(it, pBackShoulder, pBElbowAdj, facing, thicknessScale = 0.90f, overlapRatio = 0.15f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = backLimbDepthFilter)
+            }
+            spriteBank.yukinaForearm?.let {
+                drawBoneSprite(it, pBElbowAdj, pBHandAdj, facing, thicknessScale = 0.88f, overlapRatio = 0.13f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = backLimbDepthFilter)
+            }
+            // 4. Pearl-White Tunic + Vivid Crimson Obi Torso (drapes naturally over both thighs)
+            spriteBank.yukinaTorso?.let {
+                drawBoneSprite(it, pNeck, pPelvis, facing, thicknessScale = 1.24f, overlapRatio = 0.17f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = frontFilter)
             }
             // 5. Masked Kunoichi Head + Sweeping Obsidian High Ponytail (balanced 51f height so head never overwhelms body)
             headBmp?.let {
@@ -1357,8 +1389,8 @@ internal object KunoichiRenderer {
                 spriteBank.yukinaNinjato?.let {
                     drawBoneSprite(
                         bitmap = it,
-                        a = pSwordHilt,
-                        b = pSwordTip,
+                        a = pSwordHiltAdj,
+                        b = pSwordTipAdj,
                         facing = facing,
                         thicknessScale = 0.80f,
                         overlapRatio = 0.08f,
@@ -1370,12 +1402,12 @@ internal object KunoichiRenderer {
                     )
                 }
             }
-            // 7. Front Sword Arm (balanced athletic proportions anchored cleanly at near shoulder socket)
+            // 7. Front Sword Arm (anchored cleanly right inside the sleeveless near shoulder opening)
             spriteBank.yukinaUpperArm?.let {
-                drawBoneSprite(it, pFrontShoulder, pFElbowAdj, facing, thicknessScale = 0.84f, overlapRatio = 0.13f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = frontFilter)
+                drawBoneSprite(it, pFrontShoulder, pFElbowAdj, facing, thicknessScale = 0.92f, overlapRatio = 0.20f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = frontFilter)
             }
             spriteBank.yukinaForearm?.let {
-                drawBoneSprite(it, pFElbowAdj, pFHand, facing, thicknessScale = 0.84f, overlapRatio = 0.12f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = frontFilter)
+                drawBoneSprite(it, pFElbowAdj, pFHandAdj, facing, thicknessScale = 0.86f, overlapRatio = 0.13f, alpha = alpha, hurtFlash = hurtFlash, colorFilterOverride = frontFilter)
             }
         }
     }
