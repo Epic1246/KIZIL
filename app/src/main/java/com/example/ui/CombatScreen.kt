@@ -48,12 +48,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
 import com.example.game.model.BossAction
 import com.example.game.model.BossType
 import com.example.game.model.CombatSnapshot
+import com.example.game.model.CombatStats
 import com.example.game.model.ScreenMode
 import com.example.game.render.AnimeSpriteBank
 import com.example.game.render.ArenaRenderer.renderArena
@@ -69,7 +70,9 @@ import kotlin.math.sin
 fun CombatScreen(
     viewModel: CombatViewModel = viewModel()
 ) {
-    val snapshot by viewModel.snapshot.collectAsStateWithLifecycle()
+    // Diff-filtered HUD state: recomposes ONLY when actual UI values change (never 60Hz!)
+    val hud by viewModel.hudState.collectAsStateWithLifecycle()
+    val snapshotState = viewModel.snapshotState
     val context = LocalContext.current
 
     val backdropBitmap: ImageBitmap? by produceState<ImageBitmap?>(initialValue = null, key1 = context) {
@@ -89,7 +92,7 @@ fun CombatScreen(
         }
     }
 
-    // 60+ FPS frame-synced combat loop
+    // 60-120 FPS frame-synced combat loop
     LaunchedEffect(Unit) {
         var lastFrameNanos = 0L
         while (true) {
@@ -104,8 +107,8 @@ fun CombatScreen(
     }
 
     // Handle system Back button cleanly across sub-states
-    BackHandler(enabled = snapshot.screenMode != ScreenMode.TITLE) {
-        when (snapshot.screenMode) {
+    BackHandler(enabled = hud.screenMode != ScreenMode.TITLE) {
+        when (hud.screenMode) {
             ScreenMode.PLAYING -> viewModel.togglePause()
             ScreenMode.PAUSED -> viewModel.togglePause()
             ScreenMode.VICTORY, ScreenMode.DEFEAT -> viewModel.returnToTitle()
@@ -113,18 +116,21 @@ fun CombatScreen(
         }
     }
 
+    var containerSize by remember { mutableStateOf(IntSize.Zero) }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(DuskDeepVoid)
+            .onSizeChanged { containerSize = it }
     ) {
-        // 1. Live Interactive Sunset Silhouette Arena Canvas
+        // 1. Live Interactive Arena Canvas — reads snapshotState STRICTLY in Draw phase (0 recompositions/sec!)
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("combat_arena_canvas")
                 .combatControls(
-                    enabled = snapshot.screenMode == ScreenMode.PLAYING,
+                    enabled = hud.screenMode == ScreenMode.PLAYING,
                     onLeftParryTap = { comp -> viewModel.onParryTap(comp) },
                     onRightAttackTap = { viewModel.onAttackTap() },
                     onSwipeUp = { viewModel.onJumpSwipe() },
@@ -134,29 +140,28 @@ fun CombatScreen(
                 )
         ) {
             renderArena(
-                snapshot = snapshot,
+                snapshot = snapshotState.value,
                 backdropBitmap = backdropBitmap,
                 spriteBank = spriteBank
             )
         }
 
-        // 2. Floating World-Space Callouts + Compact Overhead Boss Combo Box (1/3) + 3s Stagger Bar
-        if (snapshot.screenMode != ScreenMode.TITLE) {
-            if (snapshot.boss.action == BossAction.SWORD_COMBO && snapshot.screenMode == ScreenMode.PLAYING) {
-                BossOverheadComboBadge(snapshot = snapshot)
-            }
-            if (snapshot.boss.action == BossAction.STAGGERED && snapshot.screenMode == ScreenMode.PLAYING) {
-                BossOverheadStaggerBadge(snapshot = snapshot)
-            }
-            if (snapshot.callouts.isNotEmpty()) {
-                FloatingCalloutsLayer(snapshot = snapshot)
-            }
+        // 2. Floating World-Space Overlays (zero BoxWithConstraints subcomposition!)
+        if (hud.showComboBadge && containerSize.width > 0) {
+            BossOverheadComboBadge(snapshotState = snapshotState, containerSize = containerSize)
+        }
+        if (hud.showStaggerBadge && containerSize.width > 0) {
+            BossOverheadStaggerBadge(snapshotState = snapshotState, containerSize = containerSize)
+        }
+        if (hud.hasCallouts && containerSize.width > 0) {
+            FloatingCalloutsLayer(snapshotState = snapshotState, containerSize = containerSize)
         }
 
-        // 3. In-Combat Cinematic HUD
-        if (snapshot.screenMode != ScreenMode.TITLE) {
+        // 3. In-Combat Cinematic HUD (recomposes ONLY on HP/phase/counter changes!)
+        if (hud.screenMode != ScreenMode.TITLE) {
             CombatHudOverlay(
-                snapshot = snapshot,
+                hud = hud,
+                snapshotState = snapshotState,
                 onPauseClick = { viewModel.togglePause() },
                 onSoundToggle = { viewModel.toggleSound() }
             )
@@ -164,28 +169,28 @@ fun CombatScreen(
 
         // 4. Dynamic Phase Transition Banner (Phase II / Phase III)
         AnimatedVisibility(
-            visible = snapshot.phase2BannerTimer > 0f && snapshot.screenMode == ScreenMode.PLAYING,
+            visible = hud.phaseBannerVisible,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.align(Alignment.Center)
         ) {
             PhaseTransitionBanner(
-                title = snapshot.phaseBannerTitle.ifBlank { stringResource(R.string.boss_1_phase2_banner) },
-                subtitle = snapshot.phaseBannerSubtitle.ifBlank { "KILIÇLAR HIZLANDI — DÖRTLÜ FIRTINA AÇILDI" },
-                isWhiteKunoichi = snapshot.bossType == BossType.WHITE_KUNOICHI
+                title = hud.phaseBannerTitle.ifBlank { stringResource(R.string.boss_1_phase2_banner) },
+                subtitle = hud.phaseBannerSubtitle.ifBlank { "KILIÇLAR HIZLANDI — DÖRTLÜ FIRTINA AÇILDI" },
+                isWhiteKunoichi = hud.bossType == BossType.WHITE_KUNOICHI
             )
         }
 
-        // 5. Title Overlay (Anime-Styled Boss I & Boss II Selector)
+        // 5. Title Overlay (Minimalist Luminous Typography — zero 60Hz recompositions!)
         AnimatedVisibility(
-            visible = snapshot.screenMode == ScreenMode.TITLE,
+            visible = hud.screenMode == ScreenMode.TITLE,
             enter = fadeIn(),
             exit = fadeOut()
         ) {
             TitleScreenOverlay(
-                selectedBoss = snapshot.bossType,
-                soundEnabled = snapshot.soundEnabled,
-                worldTime = snapshot.worldTime,
+                selectedBoss = hud.bossType,
+                soundEnabled = hud.soundEnabled,
+                snapshotState = snapshotState,
                 onSelectBoss = { viewModel.selectBoss(it) },
                 onStartBattle = { viewModel.startBattle() },
                 onToggleSound = { viewModel.toggleSound() }
@@ -194,7 +199,7 @@ fun CombatScreen(
 
         // 6. Pause Overlay
         AnimatedVisibility(
-            visible = snapshot.screenMode == ScreenMode.PAUSED,
+            visible = hud.screenMode == ScreenMode.PAUSED,
             enter = fadeIn(),
             exit = fadeOut()
         ) {
@@ -207,13 +212,14 @@ fun CombatScreen(
 
         // 7. Victory / Defeat Overlay
         AnimatedVisibility(
-            visible = snapshot.screenMode == ScreenMode.VICTORY || snapshot.screenMode == ScreenMode.DEFEAT,
+            visible = hud.screenMode == ScreenMode.VICTORY || hud.screenMode == ScreenMode.DEFEAT,
             enter = fadeIn(),
             exit = fadeOut()
         ) {
             DuelResultOverlay(
-                snapshot = snapshot,
-                isVictory = snapshot.screenMode == ScreenMode.VICTORY,
+                bossType = hud.bossType,
+                stats = hud.resultStats ?: CombatStats(),
+                isVictory = hud.screenMode == ScreenMode.VICTORY,
                 onRematch = { viewModel.startBattle() },
                 onNextBoss = { viewModel.startBattleForBoss(BossType.WHITE_KUNOICHI) },
                 onMainMenu = { viewModel.returnToTitle() }
@@ -223,135 +229,191 @@ fun CombatScreen(
 }
 
 @Composable
-private fun BossOverheadComboBadge(snapshot: CombatSnapshot) {
-    val activePattern = snapshot.boss.activePattern ?: return
-    val total = activePattern.hits.size
+private fun BossOverheadComboBadge(
+    snapshotState: State<CombatSnapshot>,
+    containerSize: IntSize
+) {
+    // Only recompose text/border when hit index or parried state changes; position updates in placement phase!
+    val badgeKey by remember {
+        derivedStateOf {
+            val s = snapshotState.value
+            val total = s.boss.activePattern?.hits?.size ?: 0
+            val cur = min(s.boss.currentHitIndex + 1, total)
+            val parried = s.boss.comboParriedCount >= cur
+            Triple(cur, total, parried)
+        }
+    }
+    val (currentNum, total, isParried) = badgeKey
     if (total <= 0) return
-    val currentNum = min(snapshot.boss.currentHitIndex + 1, total)
-    val isParried = snapshot.boss.comboParriedCount >= currentNum
-    val headOffsetY = if (snapshot.bossType == BossType.WHITE_KUNOICHI) 210f else 230f
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val wPx = constraints.maxWidth.toFloat()
-        val hPx = constraints.maxHeight.toFloat()
-        val cam = snapshot.camera
-        val baseScale = (hPx / 320f) * cam.zoom
-        val groundY = hPx * 0.82f + (cam.y - 102f) * baseScale * 0.45f
+    var badgeWidthPx by remember { mutableIntStateOf(0) }
+    var badgeHeightPx by remember { mutableIntStateOf(0) }
+    val wPx = containerSize.width.toFloat()
+    val hPx = containerSize.height.toFloat()
 
-        val rawSx = wPx * 0.5f + (snapshot.boss.x - cam.x) * baseScale
-        val rawSy = groundY - (snapshot.boss.y + headOffsetY) * baseScale
-        val clampedSx = rawSx.coerceIn(48f, (wPx - 48f).coerceAtLeast(48f))
-        val clampedSy = rawSy.coerceIn(60f, (hPx - 44f).coerceAtLeast(60f))
-
-        var badgeWidthPx by remember { mutableIntStateOf(0) }
-        var badgeHeightPx by remember { mutableIntStateOf(0) }
-
-        val borderAccent = if (isParried) ParryFlashGold else Color(0xFFFFD866)
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .onSizeChanged {
-                    badgeWidthPx = it.width
-                    badgeHeightPx = it.height
-                }
-                .offset {
-                    IntOffset(
-                        (clampedSx - badgeWidthPx * 0.5f).roundToInt(),
-                        (clampedSy - badgeHeightPx * 0.5f).roundToInt()
-                    )
-                }
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color(0xFF1A0710).copy(alpha = 0.96f),
-                            Color(0xFF0A050C).copy(alpha = 0.96f)
-                        )
-                    ),
-                    RoundedCornerShape(4.dp)
+    val borderAccent = if (isParried) ParryFlashGold else Color(0xFFFFD866)
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .onSizeChanged {
+                badgeWidthPx = it.width
+                badgeHeightPx = it.height
+            }
+            .offset {
+                val s = snapshotState.value
+                val headOffsetY = if (s.bossType == BossType.WHITE_KUNOICHI) 210f else 230f
+                val cam = s.camera
+                val baseScale = (hPx / 320f) * cam.zoom
+                val groundY = hPx * 0.82f + (cam.y - 102f) * baseScale * 0.45f
+                val rawSx = wPx * 0.5f + (s.boss.x - cam.x) * baseScale
+                val rawSy = groundY - (s.boss.y + headOffsetY) * baseScale
+                val clampedSx = rawSx.coerceIn(48f, (wPx - 48f).coerceAtLeast(48f))
+                val clampedSy = rawSy.coerceIn(60f, (hPx - 44f).coerceAtLeast(60f))
+                IntOffset(
+                    (clampedSx - badgeWidthPx * 0.5f).roundToInt(),
+                    (clampedSy - badgeHeightPx * 0.5f).roundToInt()
                 )
-                .border(1.5.dp, borderAccent, RoundedCornerShape(4.dp))
-                .padding(horizontal = 6.dp, vertical = 1.dp)
-                .testTag("boss_combo_counter")
-        ) {
-            Text(
-                text = "$currentNum/$total",
-                style = MaterialTheme.typography.labelLarge.copy(
-                    fontSize = 14.sp,
-                    lineHeight = 16.sp,
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = 0.5.sp,
-                    shadow = Shadow(
-                        color = if (isParried) ParryFlashGold else SunsetCrimson,
-                        offset = Offset(0f, 0f),
-                        blurRadius = 10f
+            }
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        Color(0xFF1A0710).copy(alpha = 0.96f),
+                        Color(0xFF0A050C).copy(alpha = 0.96f)
                     )
                 ),
-                color = if (isParried) ParryFlashGold else Color(0xFFFFFDF2)
+                RoundedCornerShape(4.dp)
+            )
+            .border(1.5.dp, borderAccent, RoundedCornerShape(4.dp))
+            .padding(horizontal = 6.dp, vertical = 1.dp)
+            .testTag("boss_combo_counter")
+    ) {
+        Text(
+            text = "$currentNum/$total",
+            style = MaterialTheme.typography.labelLarge.copy(
+                fontSize = 14.sp,
+                lineHeight = 16.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 0.5.sp,
+                shadow = Shadow(
+                    color = if (isParried) ParryFlashGold else SunsetCrimson,
+                    offset = Offset(0f, 0f),
+                    blurRadius = 10f
+                )
+            ),
+            color = if (isParried) ParryFlashGold else Color(0xFFFFFDF2)
+        )
+    }
+}
+
+@Composable
+private fun BossOverheadStaggerBadge(
+    snapshotState: State<CombatSnapshot>,
+    containerSize: IntSize
+) {
+    // Quantize countdown display to 0.1s (10 Hz instead of 60-120 Hz!) while offset tracks smoothly in placement phase
+    val tenthSec by remember {
+        derivedStateOf {
+            val b = snapshotState.value.boss
+            val rem = (b.actionDuration - b.actionTimer).coerceAtLeast(0f)
+            (rem * 10f).roundToInt() to b.actionDuration.coerceAtLeast(0.01f)
+        }
+    }
+    val remaining = tenthSec.first / 10f
+    val frac = (remaining / tenthSec.second).coerceIn(0f, 1f)
+
+    var badgeWidthPx by remember { mutableIntStateOf(0) }
+    var badgeHeightPx by remember { mutableIntStateOf(0) }
+    val wPx = containerSize.width.toFloat()
+    val hPx = containerSize.height.toFloat()
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .onSizeChanged {
+                badgeWidthPx = it.width
+                badgeHeightPx = it.height
+            }
+            .offset {
+                val s = snapshotState.value
+                val boss = s.boss
+                val cam = s.camera
+                val baseScale = (hPx / 320f) * cam.zoom
+                val groundY = hPx * 0.82f + (cam.y - 102f) * baseScale * 0.45f
+                val rawSx = wPx * 0.5f + (boss.x - cam.x) * baseScale
+                val rawSy = groundY - (boss.y + 238f) * baseScale
+                val clampedSx = rawSx.coerceIn(72f, (wPx - 72f).coerceAtLeast(72f))
+                val clampedSy = rawSy.coerceIn(66f, (hPx - 48f).coerceAtLeast(66f))
+                IntOffset(
+                    (clampedSx - badgeWidthPx * 0.5f).roundToInt(),
+                    (clampedSy - badgeHeightPx * 0.5f).roundToInt()
+                )
+            }
+            .background(DuskDeepVoid.copy(alpha = 0.82f), RoundedCornerShape(7.dp))
+            .border(1.dp, ParryFlashGold.copy(alpha = 0.85f), RoundedCornerShape(7.dp))
+            .padding(horizontal = 10.dp, vertical = 4.dp)
+            .testTag("boss_stagger_badge")
+    ) {
+        Text(
+            text = "SERSEMLEDİ ${String.format("%.1f", remaining)}s",
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = FontWeight.Black,
+                letterSpacing = 1.sp
+            ),
+            color = ParryFlashGold
+        )
+        Spacer(modifier = Modifier.height(3.dp))
+        Box(
+            modifier = Modifier
+                .width(78.dp)
+                .height(4.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(Color.Black.copy(alpha = 0.7f))
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(frac)
+                    .background(Brush.horizontalGradient(listOf(SunsetEmberOrange, ParryFlashGold)))
             )
         }
     }
 }
 
 @Composable
-private fun BossOverheadStaggerBadge(snapshot: CombatSnapshot) {
-    val boss = snapshot.boss
-    val remaining = (boss.actionDuration - boss.actionTimer).coerceAtLeast(0f)
-    val frac = (remaining / boss.actionDuration.coerceAtLeast(0.01f)).coerceIn(0f, 1f)
+private fun FloatingCalloutsLayer(
+    snapshotState: State<CombatSnapshot>,
+    containerSize: IntSize
+) {
+    val snapshot = snapshotState.value
+    val wPx = containerSize.width.toFloat()
+    val hPx = containerSize.height.toFloat()
+    val cam = snapshot.camera
+    val baseScale = (hPx / 320f) * cam.zoom
+    val groundY = hPx * 0.82f + (cam.y - 102f) * baseScale * 0.45f
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val wPx = constraints.maxWidth.toFloat()
-        val hPx = constraints.maxHeight.toFloat()
-        val cam = snapshot.camera
-        val baseScale = (hPx / 320f) * cam.zoom
-        val groundY = hPx * 0.82f + (cam.y - 102f) * baseScale * 0.45f
+    Box(modifier = Modifier.fillMaxSize()) {
+        for (c in snapshot.callouts) {
+            key(c.id) {
+                val sx = wPx * 0.5f + (c.x - cam.x) * baseScale
+                val sy = groundY - c.y * baseScale
+                val alphaVal = (c.life / c.maxLife).coerceIn(0f, 1f)
 
-        val rawSx = wPx * 0.5f + (boss.x - cam.x) * baseScale
-        val rawSy = groundY - (boss.y + 238f) * baseScale
-        val clampedSx = rawSx.coerceIn(72f, (wPx - 72f).coerceAtLeast(72f))
-        val clampedSy = rawSy.coerceIn(66f, (hPx - 48f).coerceAtLeast(66f))
-
-        var badgeWidthPx by remember { mutableIntStateOf(0) }
-        var badgeHeightPx by remember { mutableIntStateOf(0) }
-
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier
-                .onSizeChanged {
-                    badgeWidthPx = it.width
-                    badgeHeightPx = it.height
-                }
-                .offset {
-                    IntOffset(
-                        (clampedSx - badgeWidthPx * 0.5f).roundToInt(),
-                        (clampedSy - badgeHeightPx * 0.5f).roundToInt()
-                    )
-                }
-                .background(DuskDeepVoid.copy(alpha = 0.82f), RoundedCornerShape(7.dp))
-                .border(1.dp, ParryFlashGold.copy(alpha = 0.85f), RoundedCornerShape(7.dp))
-                .padding(horizontal = 10.dp, vertical = 4.dp)
-                .testTag("boss_stagger_badge")
-        ) {
-            Text(
-                text = "SERSEMLEDİ ${String.format("%.1f", remaining)}s",
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = 1.sp
-                ),
-                color = ParryFlashGold
-            )
-            Spacer(modifier = Modifier.height(3.dp))
-            Box(
-                modifier = Modifier
-                    .width(78.dp)
-                    .height(4.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(Color.Black.copy(alpha = 0.7f))
-            ) {
-                Box(
+                Text(
+                    text = c.text,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontSize = (16f * c.scale).sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 2.sp
+                    ),
+                    color = c.color,
                     modifier = Modifier
-                        .fillMaxHeight()
-                        .fillMaxWidth(frac)
-                        .background(Brush.horizontalGradient(listOf(SunsetEmberOrange, ParryFlashGold)))
+                        .graphicsLayer {
+                            translationX = sx - 90f
+                            translationY = sy - 18f
+                            alpha = alphaVal
+                        }
+                        .widthIn(min = 180.dp),
+                    textAlign = TextAlign.Center
                 )
             }
         }
@@ -359,40 +421,9 @@ private fun BossOverheadStaggerBadge(snapshot: CombatSnapshot) {
 }
 
 @Composable
-private fun FloatingCalloutsLayer(snapshot: CombatSnapshot) {
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val wPx = constraints.maxWidth.toFloat()
-        val hPx = constraints.maxHeight.toFloat()
-        val cam = snapshot.camera
-        val baseScale = (hPx / 320f) * cam.zoom
-        val groundY = hPx * 0.82f + (cam.y - 102f) * baseScale * 0.45f
-
-        for (c in snapshot.callouts) {
-            val sx = wPx * 0.5f + (c.x - cam.x) * baseScale
-            val sy = groundY - c.y * baseScale
-            val alpha = (c.life / c.maxLife).coerceIn(0f, 1f)
-
-            Text(
-                text = c.text,
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontSize = (16f * c.scale).sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = 2.sp
-                ),
-                color = c.color.copy(alpha = alpha),
-                modifier = Modifier
-                    .offset { IntOffset((sx - 90f).roundToInt(), (sy - 18f).roundToInt()) }
-                    .widthIn(min = 180.dp)
-                    .alpha(alpha),
-                textAlign = TextAlign.Center
-            )
-        }
-    }
-}
-
-@Composable
 private fun CombatHudOverlay(
-    snapshot: CombatSnapshot,
+    hud: CombatHudState,
+    snapshotState: State<CombatSnapshot>,
     onPauseClick: () -> Unit,
     onSoundToggle: () -> Unit
 ) {
@@ -402,7 +433,7 @@ private fun CombatHudOverlay(
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(horizontal = 16.dp, vertical = 10.dp)
     ) {
-        // TOP BAR: Player HP (Left) + Boss 1 HP & Combo Parry Pips (Right) + Utility Buttons
+        // TOP BAR: Player HP (Left) + Boss HP (Right) + Utility Buttons
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -438,7 +469,7 @@ private fun CombatHudOverlay(
                         .border(1.dp, SunsetGold.copy(alpha = 0.35f), CircleShape)
                 ) {
                     Icon(
-                        imageVector = if (snapshot.soundEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
+                        imageVector = if (hud.soundEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
                         contentDescription = stringResource(R.string.cd_sound_toggle),
                         tint = SunsetGold,
                         modifier = Modifier.size(20.dp)
@@ -462,7 +493,7 @@ private fun CombatHudOverlay(
                             horizontalArrangement = Arrangement.spacedBy(5.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            if (snapshot.player.healFlashTimer > 0.02f) {
+                            if (hud.playerHealGlow) {
                                 Text(
                                     text = "+5",
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
@@ -470,7 +501,7 @@ private fun CombatHudOverlay(
                                 )
                             }
                             Text(
-                                text = "${snapshot.player.hp}/${snapshot.player.maxHp}",
+                                text = "${hud.playerHp}/${hud.playerMaxHp}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = SunsetCreamText
                             )
@@ -485,18 +516,18 @@ private fun CombatHudOverlay(
                             .background(DuskDeepVoid.copy(alpha = 0.85f))
                             .border(
                                 1.dp,
-                                if (snapshot.player.healFlashTimer > 0.05f) Color(0xFF5CF2A0) else SunsetGold.copy(alpha = 0.55f),
+                                if (hud.playerHealGlow) Color(0xFF5CF2A0) else SunsetGold.copy(alpha = 0.55f),
                                 RoundedCornerShape(3.dp)
                             )
                     ) {
-                        val ratio = (snapshot.player.hp.toFloat() / snapshot.player.maxHp).coerceIn(0f, 1f)
+                        val ratio = (hud.playerHp.toFloat() / hud.playerMaxHp).coerceIn(0f, 1f)
                         Box(
                             modifier = Modifier
                                 .fillMaxHeight()
                                 .fillMaxWidth(ratio)
                                 .background(
                                     Brush.horizontalGradient(
-                                        if (snapshot.player.healFlashTimer > 0.05f) {
+                                        if (hud.playerHealGlow) {
                                             listOf(Color(0xFF1F9D63), Color(0xFF5CF2A0), SunsetPaleGold)
                                         } else {
                                             listOf(SunsetCrimsonDark, PlayerHpCrimson, SunsetEmberOrange)
@@ -508,7 +539,7 @@ private fun CombatHudOverlay(
                 }
             }
 
-            // Right: Boss Nameplate, Multi-Phase Health Bar (2-Phase or 3-Phase), and Twin Clone Badge
+            // Right: Boss Nameplate, Multi-Phase Health Bar, and Twin Clone Badge
             Column(
                 modifier = Modifier.widthIn(min = 250.dp, max = 360.dp),
                 horizontalAlignment = Alignment.End
@@ -517,10 +548,10 @@ private fun CombatHudOverlay(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    if (snapshot.boss.phase >= 2) {
-                        val phaseLabel = if (snapshot.boss.phase >= 3) "FAZ III" else "FAZ II"
-                        val badgeBg = if (snapshot.boss.phase >= 3) Color(0xFFFFEDF1) else BossPhase2Flame
-                        val badgeFg = if (snapshot.boss.phase >= 3) Color(0xFF960018) else DuskDeepVoid
+                    if (hud.bossPhase >= 2) {
+                        val phaseLabel = if (hud.bossPhase >= 3) "FAZ III" else "FAZ II"
+                        val badgeBg = if (hud.bossPhase >= 3) Color(0xFFFFEDF1) else BossPhase2Flame
+                        val badgeFg = if (hud.bossPhase >= 3) Color(0xFF960018) else DuskDeepVoid
                         Text(
                             text = phaseLabel,
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Black),
@@ -531,16 +562,15 @@ private fun CombatHudOverlay(
                         )
                     }
                     Text(
-                        text = "${snapshot.bossTitle} — ${snapshot.bossName}",
+                        text = "${hud.bossTitle} — ${hud.bossName}",
                         style = MaterialTheme.typography.titleMedium,
-                        color = if (snapshot.bossType == BossType.WHITE_KUNOICHI) Color(0xFFF6F9FF) else SunsetPaleGold
+                        color = if (hud.bossType == BossType.WHITE_KUNOICHI) Color(0xFFF6F9FF) else SunsetPaleGold
                     )
                 }
 
                 Spacer(modifier = Modifier.height(5.dp))
 
-                // Boss HP Bar with Phase Threshold Notches (1 notch at 50% for Boss 1, 2 notches at 66% & 33% for Boss 2)
-                val isKunoichi = snapshot.bossType == BossType.WHITE_KUNOICHI
+                val isKunoichi = hud.bossType == BossType.WHITE_KUNOICHI
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -550,15 +580,15 @@ private fun CombatHudOverlay(
                         .border(
                             1.dp,
                             when {
-                                isKunoichi && snapshot.boss.phase >= 3 -> Color(0xFFFFD8E2)
+                                isKunoichi && hud.bossPhase >= 3 -> Color(0xFFFFD8E2)
                                 isKunoichi -> Color(0xFFE6334D)
-                                snapshot.boss.phase >= 2 -> BossPhase2Flame
+                                hud.bossPhase >= 2 -> BossPhase2Flame
                                 else -> SunsetGold.copy(alpha = 0.65f)
                             },
                             RoundedCornerShape(4.dp)
                         )
                 ) {
-                    val bossRatio = (snapshot.boss.hp.toFloat() / snapshot.boss.maxHp).coerceIn(0f, 1f)
+                    val bossRatio = (hud.bossHp.toFloat() / hud.bossMaxHp).coerceIn(0f, 1f)
                     Box(
                         modifier = Modifier
                             .fillMaxHeight()
@@ -567,18 +597,17 @@ private fun CombatHudOverlay(
                             .background(
                                 Brush.horizontalGradient(
                                     when {
-                                        isKunoichi && snapshot.boss.phase >= 3 -> listOf(Color(0xFFFFFFFF), Color(0xFFFF4D6B), Color(0xFF8C041A))
+                                        isKunoichi && hud.bossPhase >= 3 -> listOf(Color(0xFFFFFFFF), Color(0xFFFF4D6B), Color(0xFF8C041A))
                                         isKunoichi -> listOf(Color(0xFFF3F7FF), Color(0xFFE52242), Color(0xFF8F061D))
-                                        snapshot.boss.phase >= 2 -> listOf(SunsetGold, BossPhase2Flame, SunsetCrimson)
+                                        hud.bossPhase >= 2 -> listOf(SunsetGold, BossPhase2Flame, SunsetCrimson)
                                         else -> listOf(SunsetEmberOrange, BossHpCrimson, SunsetCrimsonDark)
                                     }
                                 )
                             )
                     )
-                    if (snapshot.bossTotalPhases >= 3 && snapshot.bossPhase3ThresholdRatio != null) {
-                        // Exact 3-phase notches aligned to right-to-left Boss HP bar (Phase II & low-HP Phase III!)
-                        val p2 = snapshot.bossPhase2ThresholdRatio.coerceIn(0.25f, 0.85f)
-                        val p3 = snapshot.bossPhase3ThresholdRatio.coerceIn(0.05f, p2 - 0.05f)
+                    if (hud.bossTotalPhases >= 3 && hud.bossPhase3ThresholdRatio != null) {
+                        val p2 = hud.bossPhase2ThresholdRatio.coerceIn(0.25f, 0.85f)
+                        val p3 = hud.bossPhase3ThresholdRatio.coerceIn(0.05f, p2 - 0.05f)
                         Row(modifier = Modifier.fillMaxSize()) {
                             Spacer(modifier = Modifier.weight((1f - p2).coerceAtLeast(0.01f)))
                             Box(
@@ -597,7 +626,6 @@ private fun CombatHudOverlay(
                             Spacer(modifier = Modifier.weight(p3.coerceAtLeast(0.01f)))
                         }
                     } else {
-                        // 50% Phase II threshold notch
                         Box(
                             modifier = Modifier
                                 .align(Alignment.Center)
@@ -608,7 +636,7 @@ private fun CombatHudOverlay(
                     }
                 }
 
-                if (snapshot.twinClone?.active == true && snapshot.screenMode == ScreenMode.PLAYING) {
+                if (hud.twinCloneActive) {
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = stringResource(R.string.twin_clone_active_badge),
@@ -623,11 +651,12 @@ private fun CombatHudOverlay(
             }
         }
 
-        // TERRIFYING 99-HIT FRENZY TYPOGRAPHY OVERLAY — HUGE & dynamically placed on Boss's side!
-        if (snapshot.boss.action == BossAction.FRENZY_99 && snapshot.screenMode == ScreenMode.PLAYING) {
-            val bossOnRight = snapshot.boss.x >= snapshot.player.x
+        // TERRIFYING 99-HIT FRENZY TYPOGRAPHY OVERLAY — shake runs strictly in graphicsLayer!
+        if (hud.bossAction == BossAction.FRENZY_99 && hud.screenMode == ScreenMode.PLAYING) {
+            val bossOnRight = hud.frenzyBossOnRight
             Frenzy99TerrorOverlay(
-                snapshot = snapshot,
+                hud = hud,
+                snapshotState = snapshotState,
                 isRightSide = bossOnRight,
                 modifier = Modifier
                     .align(if (bossOnRight) Alignment.CenterEnd else Alignment.CenterStart)
@@ -639,23 +668,23 @@ private fun CombatHudOverlay(
             )
         }
 
-        // BOSS 2 PHASE 3 — 100-CLONE FLYING KICK STORM COUNTER (top-center, clear of zoomed-out arena)
-        if (snapshot.boss.action == BossAction.CLONE_STORM_100 && snapshot.screenMode == ScreenMode.PLAYING) {
+        // BOSS 2 PHASE 3 — 100-CLONE FLYING KICK STORM COUNTER
+        if (hud.bossAction == BossAction.CLONE_STORM_100 && hud.screenMode == ScreenMode.PLAYING) {
             CloneStorm100Overlay(
-                snapshot = snapshot,
+                hud = hud,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .padding(top = 48.dp)
             )
         }
 
-        // BOTTOM FADING SPLIT-ZONE & SWIPE HINTS (fades away cleanly after opening seconds)
-        if (snapshot.controlHintAlpha > 0.02f) {
+        // BOTTOM FADING SPLIT-ZONE & SWIPE HINTS
+        if (hud.controlHintAlpha > 0.02f) {
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .alpha(snapshot.controlHintAlpha * 0.85f),
+                    .alpha(hud.controlHintAlpha * 0.85f),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Row(
@@ -738,13 +767,13 @@ private fun PhaseTransitionBanner(
 
 @Composable
 private fun CloneStorm100Overlay(
-    snapshot: CombatSnapshot,
+    hud: CombatHudState,
     modifier: Modifier = Modifier
 ) {
-    val total = snapshot.cloneStormTotal.coerceAtLeast(1)
-    val completed = snapshot.cloneStormCompletedCount.coerceIn(0, total)
-    val materialized = snapshot.cloneStormMaterializedCount.coerceIn(0, total)
-    val progress = if (snapshot.cloneStormIntroActive) {
+    val total = hud.cloneStormTotal.coerceAtLeast(1)
+    val completed = hud.cloneStormCompletedCount.coerceIn(0, total)
+    val materialized = hud.cloneStormMaterializedCount.coerceIn(0, total)
+    val progress = if (hud.cloneStormIntroActive) {
         (materialized.toFloat() / total.toFloat()).coerceIn(0f, 1f)
     } else {
         (completed.toFloat() / total.toFloat()).coerceIn(0f, 1f)
@@ -772,7 +801,7 @@ private fun CloneStorm100Overlay(
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
-                text = if (snapshot.cloneStormIntroActive) "$materialized / $total" else "$completed / $total",
+                text = if (hud.cloneStormIntroActive) "$materialized / $total" else "$completed / $total",
                 style = MaterialTheme.typography.titleLarge.copy(
                     fontFamily = CinzelFontFamily,
                     fontWeight = FontWeight.Black,
@@ -814,29 +843,25 @@ private fun CloneStorm100Overlay(
 
 @Composable
 private fun Frenzy99TerrorOverlay(
-    snapshot: CombatSnapshot,
+    hud: CombatHudState,
+    snapshotState: State<CombatSnapshot>,
     isRightSide: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val boss = snapshot.boss
-    val t = snapshot.worldTime
-    val progress = if (boss.frenzyIntroActive) 0f else (boss.frenzyHitIndex.toFloat() / boss.frenzyTotalHits.toFloat()).coerceIn(0f, 1f)
-    val shakeAmp = if (boss.frenzyIntroActive) 7.5f else (3.5f + progress * 9.0f)
-    val shakeX = (sin(t * 96f) * shakeAmp).roundToInt()
-    val shakeY = (cos(t * 124f) * shakeAmp * 0.62f).roundToInt()
-    val ghostShiftX = (sin(t * 72f) * (5.0f + progress * 6.5f)).roundToInt()
+    val progress = if (hud.frenzyIntroActive) 0f else (hud.frenzyHitIndex.toFloat() / hud.frenzyTotalHits.toFloat()).coerceIn(0f, 1f)
+    val shakeAmp = if (hud.frenzyIntroActive) 7.5f else (3.5f + progress * 9.0f)
 
-    val primaryNum = if (boss.frenzyIntroActive) {
+    val primaryNum = if (hud.frenzyIntroActive) {
         "99"
     } else {
-        "${min(boss.frenzyHitIndex + 1, boss.frenzyTotalHits)}"
+        "${min(hud.frenzyHitIndex + 1, hud.frenzyTotalHits)}"
     }
-    val secondaryTag = if (boss.frenzyIntroActive) "VURUŞ" else "/ ${boss.frenzyTotalHits}"
+    val secondaryTag = if (hud.frenzyIntroActive) "VURUŞ" else "/ ${hud.frenzyTotalHits}"
 
-    val urgencyText = when {
-        boss.frenzyIntroActive -> "HAZIRLAN!!"
-        boss.frenzyCurrentStrikeDur < 0.16f -> "DURMA!! SPAMLA!!"
-        boss.frenzyCurrentStrikeDur < 0.28f -> "HIZLANIYOR!"
+    val urgencyText = when (hud.frenzyUrgencyTier) {
+        0 -> "HAZIRLAN!!"
+        3 -> "DURMA!! SPAMLA!!"
+        2 -> "HIZLANIYOR!"
         else -> "RİTMİ YAKALA..."
     }
 
@@ -862,7 +887,11 @@ private fun Frenzy99TerrorOverlay(
     Column(
         modifier = modifier
             .testTag("frenzy_99_terror_overlay")
-            .offset { IntOffset(shakeX, shakeY) }
+            .graphicsLayer {
+                val t = snapshotState.value.worldTime
+                translationX = sin(t * 96f) * shakeAmp
+                translationY = cos(t * 124f) * shakeAmp * 0.62f
+            }
             .background(Brush.horizontalGradient(panelColors), panelShape)
             .padding(
                 start = if (isRightSide) 26.dp else 12.dp,
@@ -894,7 +923,7 @@ private fun Frenzy99TerrorOverlay(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Box(contentAlignment = if (isRightSide) Alignment.CenterEnd else Alignment.CenterStart) {
-                // Deep dark crimson horror echo layer
+                // Deep dark crimson horror echo layer (animated strictly in graphicsLayer!)
                 Text(
                     text = primaryNum,
                     style = MaterialTheme.typography.displayLarge.copy(
@@ -905,7 +934,11 @@ private fun Frenzy99TerrorOverlay(
                         letterSpacing = 2.sp
                     ),
                     color = Color(0xFF8C0014).copy(alpha = 0.65f),
-                    modifier = Modifier.offset { IntOffset(-ghostShiftX, -3) }
+                    modifier = Modifier.graphicsLayer {
+                        val t = snapshotState.value.worldTime
+                        translationX = -(sin(t * 72f) * (5.0f + progress * 6.5f))
+                        translationY = -3f
+                    }
                 )
                 // Bright blood-scarlet chromatic aberration ghost
                 Text(
@@ -918,7 +951,11 @@ private fun Frenzy99TerrorOverlay(
                         letterSpacing = 2.sp
                     ),
                     color = UnblockableRed.copy(alpha = 0.72f),
-                    modifier = Modifier.offset { IntOffset(ghostShiftX, 4) }
+                    modifier = Modifier.graphicsLayer {
+                        val t = snapshotState.value.worldTime
+                        translationX = sin(t * 72f) * (5.0f + progress * 6.5f)
+                        translationY = 4f
+                    }
                 )
                 // Searing incandescent bone-white core numeral
                 Text(
@@ -942,7 +979,7 @@ private fun Frenzy99TerrorOverlay(
                 text = secondaryTag,
                 style = MaterialTheme.typography.headlineSmall.copy(
                     fontFamily = CinzelFontFamily,
-                    fontSize = if (boss.frenzyIntroActive) 28.sp else 36.sp,
+                    fontSize = if (hud.frenzyIntroActive) 28.sp else 36.sp,
                     fontWeight = FontWeight.Black,
                     letterSpacing = 2.5.sp,
                     shadow = Shadow(
@@ -970,7 +1007,7 @@ private fun Frenzy99TerrorOverlay(
             Box(
                 modifier = Modifier
                     .fillMaxHeight()
-                    .fillMaxWidth(if (boss.frenzyIntroActive) (boss.frenzyIntroTimer / 1.35f).coerceIn(0f, 1f) else progress)
+                    .fillMaxWidth(if (hud.frenzyIntroActive) 1f else progress)
                     .background(
                         Brush.horizontalGradient(
                             listOf(SunsetCrimsonDark, UnblockableRed, Color(0xFFFFD8DF))
@@ -988,7 +1025,7 @@ private fun Frenzy99TerrorOverlay(
                 letterSpacing = 2.8.sp,
                 fontWeight = FontWeight.Black
             ),
-            color = if (boss.frenzyCurrentStrikeDur < 0.20f) ParryFlashGold else Color(0xFFFFB5C0)
+            color = if (hud.frenzyUrgencyTier >= 3) ParryFlashGold else Color(0xFFFFB5C0)
         )
     }
 }
@@ -1057,31 +1094,30 @@ private fun MinimalMenuTextAction(
 private fun TitleScreenOverlay(
     selectedBoss: BossType,
     soundEnabled: Boolean,
-    worldTime: Float,
+    snapshotState: State<CombatSnapshot>,
     onSelectBoss: (BossType) -> Unit,
     onStartBattle: () -> Unit,
     onToggleSound: () -> Unit
 ) {
     val isYukina = selectedBoss == BossType.WHITE_KUNOICHI
     val themeGlow = if (isYukina) Color(0xFFFF4D6B) else SunsetCrimson
-    val pulse = 0.88f + 0.12f * sin(worldTime * 2.2f)
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.radialGradient(
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Subtle sunlit luminous backdrop & breathing bloom — rendered STRICTLY in Draw phase (0 recompositions!)
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val pulse = 0.88f + 0.12f * sin(snapshotState.value.worldTime * 2.2f)
+            val center = Offset(size.width * 0.5f, size.height * 0.45f)
+            drawRect(
+                brush = Brush.radialGradient(
                     colors = listOf(
                         themeGlow.copy(alpha = 0.24f * pulse),
                         Color(0xFF140812).copy(alpha = 0.56f),
                         Color(0xFF07030A).copy(alpha = 0.78f)
-                    )
+                    ),
+                    center = Offset(size.width * 0.5f, size.height * 0.5f),
+                    radius = size.maxDimension * 0.65f
                 )
             )
-    ) {
-        // Subtle sunlit luminous bloom behind the center typography (no boxes!)
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val center = Offset(size.width * 0.5f, size.height * 0.45f)
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
@@ -1353,16 +1389,17 @@ private fun PauseOverlay(
 
 @Composable
 private fun DuelResultOverlay(
-    snapshot: CombatSnapshot,
+    bossType: BossType,
+    stats: CombatStats,
     isVictory: Boolean,
     onRematch: () -> Unit,
     onNextBoss: () -> Unit,
     onMainMenu: () -> Unit
 ) {
     val accent = if (isVictory) SunsetGold else UnblockableRed
-    val seconds = snapshot.stats.elapsedSec.toInt()
+    val seconds = stats.elapsedSec.toInt()
     val formattedTime = "%02d:%02d".format(seconds / 60, seconds % 60)
-    val showNextBoss = isVictory && snapshot.bossType == BossType.CRIMSON_RONIN
+    val showNextBoss = isVictory && bossType == BossType.CRIMSON_RONIN
 
     Box(
         modifier = Modifier
@@ -1403,7 +1440,7 @@ private fun DuelResultOverlay(
             Text(
                 text = when {
                     !isVictory -> stringResource(R.string.defeat_subtitle)
-                    snapshot.bossType == BossType.WHITE_KUNOICHI -> stringResource(R.string.victory_boss2_subtitle)
+                    bossType == BossType.WHITE_KUNOICHI -> stringResource(R.string.victory_boss2_subtitle)
                     else -> stringResource(R.string.victory_subtitle)
                 },
                 style = MaterialTheme.typography.bodyMedium.copy(
@@ -1422,9 +1459,9 @@ private fun DuelResultOverlay(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 MinimalStatItem(stringResource(R.string.stat_duration), formattedTime)
-                MinimalStatItem(stringResource(R.string.stat_parries), snapshot.stats.perfectParries.toString())
-                MinimalStatItem(stringResource(R.string.stat_counters), snapshot.stats.slowMoCounters.toString())
-                MinimalStatItem(stringResource(R.string.stat_max_streak), snapshot.stats.maxParryStreak.toString())
+                MinimalStatItem(stringResource(R.string.stat_parries), stats.perfectParries.toString())
+                MinimalStatItem(stringResource(R.string.stat_counters), stats.slowMoCounters.toString())
+                MinimalStatItem(stringResource(R.string.stat_max_streak), stats.maxParryStreak.toString())
             }
 
             Spacer(modifier = Modifier.height(18.dp))

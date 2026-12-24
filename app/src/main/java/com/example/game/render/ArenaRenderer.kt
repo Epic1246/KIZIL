@@ -22,6 +22,62 @@ object ArenaRenderer {
 
     private const val ON_TWOS_FPS = 16f
 
+    // Reusable native Skia Paths & static Strokes/Color lists to eliminate 60-120 FPS GC churn
+    private val reusableRayPath = Path()
+    private val reusableBoltPath = Path()
+    private val reusableSlashPath = Path()
+    private val reusableShockwavePath = Path()
+
+    private val stroke2_6Round = Stroke(width = 2.6f, cap = StrokeCap.Round)
+    private val stroke3 = Stroke(width = 3f)
+    private val stroke3_2 = Stroke(width = 3.2f)
+    private val stroke3_5 = Stroke(width = 3.5f)
+    private val stroke4 = Stroke(width = 4f)
+    private val stroke4_2 = Stroke(width = 4.2f)
+    private val stroke4_5 = Stroke(width = 4.5f)
+    private val stroke6 = Stroke(width = 6.0f)
+    private val stroke8Round = Stroke(width = 8f, cap = StrokeCap.Round)
+
+    private val sunColors = listOf(
+        Color(0xFFFFFFFF).copy(alpha = 0.90f),
+        Color(0xFFFFFCE2).copy(alpha = 0.62f),
+        Color(0xFFFFE79A).copy(alpha = 0.28f),
+        Color.Transparent
+    )
+    private val godRayColors = listOf(
+        Color(0xFFFFFCE8).copy(alpha = 0.15f),
+        Color(0xFFFFF5C8).copy(alpha = 0.08f),
+        Color.Transparent
+    )
+    private val groundFloorColors = listOf(
+        Color(0xFF252832).copy(alpha = 0.94f),
+        Color(0xFF13151D)
+    )
+    private val groundRimNormalColors = listOf(
+        Color(0xFF9AC9E8).copy(alpha = 0.45f),
+        Color(0xFFFFF4CC).copy(alpha = 0.92f),
+        SunsetGold.copy(alpha = 0.80f),
+        Color(0xFF9AC9E8).copy(alpha = 0.45f)
+    )
+    private val groundRimTerrorColors = listOf(
+        Color(0xFF9AC9E8).copy(alpha = 0.45f),
+        UnblockableRed.copy(alpha = 0.92f),
+        SunsetGold.copy(alpha = 0.80f),
+        Color(0xFF9AC9E8).copy(alpha = 0.45f)
+    )
+    private val fallbackSkyColors = listOf(Color(0xFF39A8F6), Color(0xFF8CD7FF), Color(0xFFFFF5D4))
+    private val beamOrbColors = listOf(ArcaneCoreWhite, ArcaneViolet, Color.Transparent)
+    private val skyLeapBeamColors = listOf(Color.Transparent, SunsetEmberOrange.copy(alpha = 0.55f), SunsetGold.copy(alpha = 0.85f))
+
+    // Geometry-keyed cached Brushes (rebuilt only when groundY/dimensions actually shift)
+    private var cachedGodRayGroundY = Float.NaN
+    private var cachedGodRayBrush: Brush? = null
+    private var cachedFloorGroundY = Float.NaN
+    private var cachedFloorHeight = Float.NaN
+    private var cachedFloorBrush: Brush? = null
+    private val cachedRimNormalBrush = Brush.horizontalGradient(colors = groundRimNormalColors)
+    private val cachedRimTerrorBrush = Brush.horizontalGradient(colors = groundRimTerrorColors)
+
     private fun quantizeOnTwos(t: Float): Float = floor(t * ON_TWOS_FPS) / ON_TWOS_FPS
 
     fun DrawScope.renderArena(
@@ -206,7 +262,7 @@ object ArenaRenderer {
         drawParticles(snapshot.particles, tr, alphaScale = 1f)
 
         // 14. Full-Screen Cinematic Flashes, 2-Frame B&W Anime Impact Frame, Damage Vignette & Zone Feedback
-        drawScreenOverlays(snapshot)
+        drawScreenOverlays(snapshot, tr)
     }
 
     /**
@@ -244,7 +300,7 @@ object ArenaRenderer {
                     image = sky,
                     dstOffset = IntOffset(-padX + skyShift, -padY),
                     dstSize = IntSize(dstW, dstH),
-                    filterQuality = FilterQuality.Medium
+                    filterQuality = FilterQuality.Low
                 )
             }
 
@@ -255,7 +311,7 @@ object ArenaRenderer {
                     image = mountains,
                     dstOffset = IntOffset(-padX + mtnShift, -padY),
                     dstSize = IntSize(dstW, dstH),
-                    filterQuality = FilterQuality.Medium
+                    filterQuality = FilterQuality.Low
                 )
             }
 
@@ -267,7 +323,7 @@ object ArenaRenderer {
                     image = torii,
                     dstOffset = IntOffset(-toriiPadX + toriiShift, -padY),
                     dstSize = IntSize(size.width.roundToInt() + toriiPadX * 2, dstH),
-                    filterQuality = FilterQuality.Medium
+                    filterQuality = FilterQuality.Low
                 )
             }
         } else if (backdropBitmap != null) {
@@ -278,7 +334,8 @@ object ArenaRenderer {
                 image = backdropBitmap,
                 dstOffset = IntOffset(-padX + parallaxX, -padY),
                 dstSize = IntSize(size.width.toInt() + padX * 2, size.height.toInt() + padY * 2),
-                colorFilter = sunnyDaylightFilter
+                colorFilter = sunnyDaylightFilter,
+                filterQuality = FilterQuality.Low
             )
             // Crisp sunny azure sky wash so fallback also reads as a bright sunny day
             drawRect(
@@ -293,9 +350,7 @@ object ArenaRenderer {
             )
         } else {
             drawRect(
-                brush = Brush.verticalGradient(
-                    colors = listOf(Color(0xFF39A8F6), Color(0xFF8CD7FF), Color(0xFFFFF5D4))
-                )
+                brush = Brush.verticalGradient(colors = fallbackSkyColors)
             )
         }
 
@@ -303,12 +358,7 @@ object ArenaRenderer {
         val sunCenter = Offset(size.width * 0.50f - snapshot.camera.x * 0.08f, size.height * 0.21f)
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(
-                    Color(0xFFFFFFFF).copy(alpha = 0.90f),
-                    Color(0xFFFFFCE2).copy(alpha = 0.62f),
-                    Color(0xFFFFE79A).copy(alpha = 0.28f),
-                    Color.Transparent
-                ),
+                colors = sunColors,
                 center = sunCenter,
                 radius = size.height * 0.52f
             ),
@@ -316,30 +366,26 @@ object ArenaRenderer {
             center = sunCenter
         )
 
-        // Diagonal sunlit god-rays slanting across the mountain arena
+        // Diagonal sunlit god-rays slanting across the mountain arena (reusing Path + cached Brush!)
+        val godRayBrush = if (cachedGodRayGroundY == tr.groundScreenY && cachedGodRayBrush != null) {
+            cachedGodRayBrush!!
+        } else {
+            Brush.verticalGradient(colors = godRayColors, startY = 0f, endY = tr.groundScreenY).also {
+                cachedGodRayGroundY = tr.groundScreenY
+                cachedGodRayBrush = it
+            }
+        }
         val rayDrift = sin(snapshot.worldTime * 0.45f) * size.width * 0.018f
         for (i in 0 until 4) {
             val baseX = sunCenter.x - size.width * 0.16f + i * size.width * 0.13f + rayDrift
             val rayWidth = size.width * (0.055f + (i % 2) * 0.025f)
-            val rayPath = Path().apply {
-                moveTo(baseX, 0f)
-                lineTo(baseX + rayWidth, 0f)
-                lineTo(baseX + rayWidth * 2.5f + size.width * 0.12f, tr.groundScreenY)
-                lineTo(baseX + size.width * 0.10f, tr.groundScreenY)
-                close()
-            }
-            drawPath(
-                path = rayPath,
-                brush = Brush.verticalGradient(
-                    colors = listOf(
-                        Color(0xFFFFFCE8).copy(alpha = 0.15f),
-                        Color(0xFFFFF5C8).copy(alpha = 0.08f),
-                        Color.Transparent
-                    ),
-                    startY = 0f,
-                    endY = tr.groundScreenY
-                )
-            )
+            reusableRayPath.rewind()
+            reusableRayPath.moveTo(baseX, 0f)
+            reusableRayPath.lineTo(baseX + rayWidth, 0f)
+            reusableRayPath.lineTo(baseX + rayWidth * 2.5f + size.width * 0.12f, tr.groundScreenY)
+            reusableRayPath.lineTo(baseX + size.width * 0.10f, tr.groundScreenY)
+            reusableRayPath.close()
+            drawPath(path = reusableRayPath, brush = godRayBrush)
         }
 
         // Phase 2 blazing solar tension heat-haze (stays bright & readable in daytime)
@@ -359,7 +405,7 @@ object ArenaRenderer {
                 color = BossPhase2Flame.copy(alpha = 0.45f * eclipse),
                 radius = size.height * 0.14f,
                 center = sunCenter,
-                style = Stroke(width = 4f)
+                style = stroke4
             )
         }
 
@@ -382,46 +428,39 @@ object ArenaRenderer {
             if (boltCycle < 0.28f) {
                 val boltAlpha = (1f - boltCycle / 0.28f) * terror
                 val boltX = size.width * (0.22f + ((snapshot.worldTime * 1.7f).toInt() % 5) * 0.14f)
-                val boltPath = Path().apply {
-                    moveTo(boltX, 0f)
-                    lineTo(boltX - 24f, size.height * 0.22f)
-                    lineTo(boltX + 18f, size.height * 0.44f)
-                    lineTo(boltX - 30f, size.height * 0.68f)
-                    lineTo(boltX + 8f, tr.groundScreenY)
-                }
-                drawPath(boltPath, color = UnblockableRed.copy(alpha = 0.55f * boltAlpha), style = Stroke(width = 8f, cap = StrokeCap.Round))
-                drawPath(boltPath, color = Color(0xFFFFE5EA).copy(alpha = 0.85f * boltAlpha), style = Stroke(width = 2.6f, cap = StrokeCap.Round))
+                reusableBoltPath.rewind()
+                reusableBoltPath.moveTo(boltX, 0f)
+                reusableBoltPath.lineTo(boltX - 24f, size.height * 0.22f)
+                reusableBoltPath.lineTo(boltX + 18f, size.height * 0.44f)
+                reusableBoltPath.lineTo(boltX - 30f, size.height * 0.68f)
+                reusableBoltPath.lineTo(boltX + 8f, tr.groundScreenY)
+                drawPath(reusableBoltPath, color = UnblockableRed.copy(alpha = 0.55f * boltAlpha), style = stroke8Round)
+                drawPath(reusableBoltPath, color = Color(0xFFFFE5EA).copy(alpha = 0.85f * boltAlpha), style = stroke2_6Round)
             }
         }
     }
 
     private fun DrawScope.drawGroundFloor(snapshot: CombatSnapshot, tr: WorldTransform) {
         val groundY = tr.groundScreenY
+        val floorBrush = if (cachedFloorGroundY == groundY && cachedFloorHeight == size.height && cachedFloorBrush != null) {
+            cachedFloorBrush!!
+        } else {
+            Brush.verticalGradient(colors = groundFloorColors, startY = groundY, endY = size.height).also {
+                cachedFloorGroundY = groundY
+                cachedFloorHeight = size.height
+                cachedFloorBrush = it
+            }
+        }
         // Crisp sunlit dark-slate stone terrace floor so character footing pops sharply
         drawRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(
-                    Color(0xFF252832).copy(alpha = 0.94f),
-                    Color(0xFF13151D)
-                ),
-                startY = groundY,
-                endY = size.height
-            ),
+            brush = floorBrush,
             topLeft = Offset(0f, groundY),
             size = Size(size.width, max(0f, size.height - groundY))
         )
 
         // Bright sunlit warm-gold stone edge rim along the terrace
-        val rimMid = if (snapshot.frenzyTerrorFactor > 0.25f) UnblockableRed else Color(0xFFFFF4CC)
         drawLine(
-            brush = Brush.horizontalGradient(
-                colors = listOf(
-                    Color(0xFF9AC9E8).copy(alpha = 0.45f),
-                    rimMid.copy(alpha = 0.92f),
-                    SunsetGold.copy(alpha = 0.80f),
-                    Color(0xFF9AC9E8).copy(alpha = 0.45f)
-                )
-            ),
+            brush = if (snapshot.frenzyTerrorFactor > 0.25f) cachedRimTerrorBrush else cachedRimNormalBrush,
             start = Offset(0f, groundY),
             end = Offset(size.width, groundY),
             strokeWidth = 3.2f
@@ -535,14 +574,13 @@ object ArenaRenderer {
             val b1 = tr.toScreen(prev.baseX, prev.baseY)
             val b2 = tr.toScreen(cur.baseX, cur.baseY)
 
-            val quad = Path().apply {
-                moveTo(p1.x, p1.y)
-                lineTo(p2.x, p2.y)
-                lineTo(b2.x, b2.y)
-                lineTo(b1.x, b1.y)
-                close()
-            }
-            drawPath(quad, color = cur.color.copy(alpha = alpha * 0.62f * opacityScale))
+            reusableSlashPath.rewind()
+            reusableSlashPath.moveTo(p1.x, p1.y)
+            reusableSlashPath.lineTo(p2.x, p2.y)
+            reusableSlashPath.lineTo(b2.x, b2.y)
+            reusableSlashPath.lineTo(b1.x, b1.y)
+            reusableSlashPath.close()
+            drawPath(reusableSlashPath, color = cur.color.copy(alpha = alpha * 0.62f * opacityScale))
             drawLine(
                 color = SunsetPaleGold.copy(alpha = alpha * 0.88f * edgeAlphaScale),
                 start = p1,
@@ -561,7 +599,7 @@ object ArenaRenderer {
             val floor = tr.toScreen(b.x, 0f)
             drawLine(
                 brush = Brush.verticalGradient(
-                    colors = listOf(Color.Transparent, SunsetEmberOrange.copy(alpha = 0.55f), SunsetGold.copy(alpha = 0.85f)),
+                    colors = skyLeapBeamColors,
                     startY = top.y,
                     endY = floor.y
                 ),
@@ -573,7 +611,7 @@ object ArenaRenderer {
                 color = SunsetEmberOrange.copy(alpha = 0.55f),
                 topLeft = Offset(floor.x - tr.len(54f), floor.y - tr.len(8f)),
                 size = Size(tr.len(108f), tr.len(16f)),
-                style = Stroke(width = 3f)
+                style = stroke3
             )
         }
 
@@ -615,7 +653,7 @@ object ArenaRenderer {
                 color = UnblockableRed.copy(alpha = 0.55f * a),
                 topLeft = Offset(zoneFloor.x - halfW, zoneFloor.y - tr.len(8f)),
                 size = Size(halfW * 2f, tr.len(16f)),
-                style = Stroke(width = 3.2f)
+                style = stroke3_2
             )
         }
     }
@@ -628,15 +666,14 @@ object ArenaRenderer {
             val w = tr.len(wave.width)
             val alpha = (wave.life / 0.35f).coerceIn(0f, 1f)
 
-            // Jagged fiery crescent shockwave surging along the floor
-            val path = Path().apply {
-                moveTo(base.x - dir * w * 0.8f, base.y)
-                quadraticTo(base.x + dir * w * 0.2f, base.y - h * 0.35f, base.x + dir * w * 0.65f, base.y - h)
-                quadraticTo(base.x + dir * w * 0.95f, base.y - h * 0.45f, base.x + dir * w * 0.5f, base.y)
-                close()
-            }
+            // Jagged fiery crescent shockwave surging along the floor (reusing Path!)
+            reusableShockwavePath.rewind()
+            reusableShockwavePath.moveTo(base.x - dir * w * 0.8f, base.y)
+            reusableShockwavePath.quadraticTo(base.x + dir * w * 0.2f, base.y - h * 0.35f, base.x + dir * w * 0.65f, base.y - h)
+            reusableShockwavePath.quadraticTo(base.x + dir * w * 0.95f, base.y - h * 0.45f, base.x + dir * w * 0.5f, base.y)
+            reusableShockwavePath.close()
             drawPath(
-                path = path,
+                path = reusableShockwavePath,
                 brush = Brush.verticalGradient(
                     colors = listOf(SunsetPaleGold.copy(alpha = alpha), SunsetEmberOrange.copy(alpha = alpha), SunsetCrimson.copy(alpha = alpha)),
                     startY = base.y - h,
@@ -644,7 +681,7 @@ object ArenaRenderer {
                 )
             )
             // Outer energy crest
-            drawPath(path, color = SunsetGold.copy(alpha = alpha), style = Stroke(width = 3.5f))
+            drawPath(reusableShockwavePath, color = SunsetGold.copy(alpha = alpha), style = stroke3_5)
 
             // Secondary flame ripple behind crest
             val pulse = 0.7f + 0.3f * sin(worldTime * 35f + wave.id)
@@ -688,7 +725,7 @@ object ArenaRenderer {
             // Swirling Arcane Magic Circle + Charging Orb at Boss's outstretched palm
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(ArcaneCoreWhite, ArcaneViolet, Color.Transparent),
+                    colors = beamOrbColors,
                     center = origin,
                     radius = orbR * 1.55f
                 ),
@@ -701,7 +738,7 @@ object ArenaRenderer {
                 color = SunsetGold.copy(alpha = 0.85f),
                 radius = ringR,
                 center = origin,
-                style = Stroke(width = 3f)
+                style = stroke3
             )
             for (k in 0 until 6) {
                 val a = worldTime * 5.5f + k * (PI.toFloat() / 3f)
@@ -746,7 +783,7 @@ object ArenaRenderer {
             // Origin blast flare
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(ArcaneCoreWhite, ArcaneViolet, Color.Transparent),
+                    colors = beamOrbColors,
                     center = origin,
                     radius = halfH * 2.1f
                 ),
@@ -758,13 +795,13 @@ object ArenaRenderer {
 
     private fun DrawScope.drawPendingImpactRing(pending: PendingImpact, tr: WorldTransform) {
         val pos = tr.toScreen(pending.contactX, pending.contactY)
-        val norm = (pending.remainingSec / 0.100f).coerceIn(0f, 1f)
+        val norm = (pending.remainingSec / 0.120f).coerceIn(0f, 1f)
         val radius = tr.len(16f + (1f - norm) * 28f)
         drawCircle(
             color = ParryFlashGold.copy(alpha = norm * 0.9f),
             radius = radius,
             center = pos,
-            style = Stroke(width = 4.5f)
+            style = stroke4_5
         )
     }
 
@@ -924,7 +961,7 @@ object ArenaRenderer {
         }
     }
 
-    private fun DrawScope.drawScreenOverlays(snapshot: CombatSnapshot) {
+    private fun DrawScope.drawScreenOverlays(snapshot: CombatSnapshot, tr: WorldTransform) {
         // 2-Frame (~0.032s) High-Contrast Black-and-White Anime Impact Frame (Sakuga Hitstop Flash)
         val freshParryFlash = snapshot.parryFlashes.firstOrNull {
             it.scale >= 1.05f && (it.maxLife - it.life) in 0f..0.022f
@@ -941,10 +978,8 @@ object ArenaRenderer {
             drawAnimeImpactFrame(
                 elapsedSec = impactFrameElapsed,
                 worldTime = snapshot.worldTime,
-                impactCenter = freshParryFlash?.let {
-                    val tr = WorldTransform(size.width, size.height, snapshot.camera)
-                    tr.toScreen(it.x, it.y)
-                } ?: Offset(size.width * 0.5f, size.height * 0.48f)
+                impactCenter = freshParryFlash?.let { tr.toScreen(it.x, it.y) }
+                    ?: Offset(size.width * 0.5f, size.height * 0.48f)
             )
         }
 
@@ -1033,7 +1068,7 @@ object ArenaRenderer {
             color = accentRingColor,
             radius = innerR * 0.85f,
             center = impactCenter,
-            style = Stroke(width = if (isFrame1) 6.0f else 4.2f)
+            style = if (isFrame1) stroke6 else stroke4_2
         )
     }
 }

@@ -32,6 +32,7 @@ fun Modifier.combatControls(
 ): Modifier = this.pointerInput(enabled) {
     if (!enabled) return@pointerInput
     val swipeThresholdPx = 26.dp.toPx()
+    val swipeThresholdSq = swipeThresholdPx * swipeThresholdPx
     val tracked = HashMap<PointerId, ActivePointer>()
 
     awaitPointerEventScope {
@@ -54,8 +55,7 @@ fun Modifier.combatControls(
                     if (!ptr.swipeTriggered) {
                         val dx = change.position.x - ptr.startOffset.x
                         val dy = change.position.y - ptr.startOffset.y
-                        val dist = hypot(dx, dy)
-                        if (dist >= swipeThresholdPx) {
+                        if (dx * dx + dy * dy >= swipeThresholdSq) {
                             ptr.swipeTriggered = true
                             if (abs(dx) > abs(dy)) {
                                 if (dx < 0f) onSwipeLeft() else onSwipeRight()

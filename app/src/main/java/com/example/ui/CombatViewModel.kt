@@ -1,15 +1,117 @@
 package com.example.ui
 
 import android.app.Application
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.AndroidViewModel
 import com.example.game.audio.CombatSoundEngine
 import com.example.game.engine.CombatEngine
 import com.example.game.model.AttackSpeedPreset
+import com.example.game.model.BossAction
 import com.example.game.model.BossType
 import com.example.game.model.CombatSnapshot
+import com.example.game.model.CombatStats
+import com.example.game.model.ScreenMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlin.math.roundToInt
+
+/**
+ * Lightweight, diff-friendly HUD slice derived from [CombatSnapshot].
+ * Only changes when actual UI-visible values change (HP, phase, counters, banners, menus),
+ * preventing 60-120 FPS full-tree Compose recompositions during combat while the Canvas
+ * reads [CombatViewModel.snapshotState] strictly in the Draw phase.
+ */
+@Immutable
+data class CombatHudState(
+    val screenMode: ScreenMode,
+    val bossType: BossType,
+    val bossTitle: String,
+    val bossName: String,
+    val bossTotalPhases: Int,
+    val bossPhase2ThresholdRatio: Float,
+    val bossPhase3ThresholdRatio: Float?,
+    val playerHp: Int,
+    val playerMaxHp: Int,
+    val playerHealGlow: Boolean,
+    val bossHp: Int,
+    val bossMaxHp: Int,
+    val bossPhase: Int,
+    val bossAction: BossAction,
+    val twinCloneActive: Boolean,
+    val phaseBannerVisible: Boolean,
+    val phaseBannerTitle: String,
+    val phaseBannerSubtitle: String,
+    val controlHintStep: Int, // 0..20 quantized to avoid 60Hz recomposition during 2s fade
+    val soundEnabled: Boolean,
+    val cloneStormIntroActive: Boolean,
+    val cloneStormMaterializedCount: Int,
+    val cloneStormCompletedCount: Int,
+    val cloneStormTotal: Int,
+    val frenzyIntroActive: Boolean,
+    val frenzyHitIndex: Int,
+    val frenzyTotalHits: Int,
+    val frenzyUrgencyTier: Int,
+    val frenzyBossOnRight: Boolean,
+    val showComboBadge: Boolean,
+    val showStaggerBadge: Boolean,
+    val hasCallouts: Boolean,
+    val resultStats: CombatStats?
+) {
+    val controlHintAlpha: Float get() = controlHintStep / 20f
+
+    companion object {
+        fun from(s: CombatSnapshot): CombatHudState {
+            val b = s.boss
+            val p = s.player
+            val isPlaying = s.screenMode == ScreenMode.PLAYING
+            val isResult = s.screenMode == ScreenMode.VICTORY || s.screenMode == ScreenMode.DEFEAT
+            val urgency = when {
+                b.frenzyIntroActive -> 0
+                b.frenzyCurrentStrikeDur < 0.16f -> 3
+                b.frenzyCurrentStrikeDur < 0.28f -> 2
+                else -> 1
+            }
+            return CombatHudState(
+                screenMode = s.screenMode,
+                bossType = s.bossType,
+                bossTitle = s.bossTitle,
+                bossName = s.bossName,
+                bossTotalPhases = s.bossTotalPhases,
+                bossPhase2ThresholdRatio = s.bossPhase2ThresholdRatio,
+                bossPhase3ThresholdRatio = s.bossPhase3ThresholdRatio,
+                playerHp = p.hp,
+                playerMaxHp = p.maxHp,
+                playerHealGlow = p.healFlashTimer > 0.05f,
+                bossHp = b.hp,
+                bossMaxHp = b.maxHp,
+                bossPhase = b.phase,
+                bossAction = b.action,
+                twinCloneActive = isPlaying && s.twinClone?.active == true,
+                phaseBannerVisible = isPlaying && s.phase2BannerTimer > 0f,
+                phaseBannerTitle = s.phaseBannerTitle,
+                phaseBannerSubtitle = s.phaseBannerSubtitle,
+                controlHintStep = (s.controlHintAlpha.coerceIn(0f, 1f) * 20f).roundToInt(),
+                soundEnabled = s.soundEnabled,
+                cloneStormIntroActive = s.cloneStormIntroActive,
+                cloneStormMaterializedCount = s.cloneStormMaterializedCount,
+                cloneStormCompletedCount = s.cloneStormCompletedCount,
+                cloneStormTotal = s.cloneStormTotal,
+                frenzyIntroActive = b.frenzyIntroActive,
+                frenzyHitIndex = b.frenzyHitIndex,
+                frenzyTotalHits = b.frenzyTotalHits,
+                frenzyUrgencyTier = urgency,
+                frenzyBossOnRight = b.x >= p.x,
+                showComboBadge = isPlaying && b.action == BossAction.SWORD_COMBO && b.activePattern != null,
+                showStaggerBadge = isPlaying && b.action == BossAction.STAGGERED,
+                hasCallouts = s.screenMode != ScreenMode.TITLE && s.callouts.isNotEmpty(),
+                resultStats = if (isResult) s.stats else null
+            )
+        }
+    }
+}
 
 class CombatViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -18,77 +120,98 @@ class CombatViewModel(application: Application) : AndroidViewModel(application) 
         onSoundEvent = { event -> soundEngine.play(event) }
     )
 
-    private val _snapshot = MutableStateFlow(engine.getSnapshot())
+    private val initialSnapshot = engine.getSnapshot()
+
+    // Compose snapshot state read strictly in Canvas Draw phase (zero parent recomposition!)
+    private val _snapshotState = mutableStateOf(initialSnapshot)
+    val snapshotState: State<CombatSnapshot> = _snapshotState
+
+    // Diff-filtered HUD state so Compose UI only recomposes when actual HUD data changes
+    private val _hudState = MutableStateFlow(CombatHudState.from(initialSnapshot))
+    val hudState: StateFlow<CombatHudState> = _hudState.asStateFlow()
+
+    // Full StateFlow preserved for compatibility
+    private val _snapshot = MutableStateFlow(initialSnapshot)
     val snapshot: StateFlow<CombatSnapshot> = _snapshot.asStateFlow()
+
+    private fun publish() {
+        val next = engine.getSnapshot()
+        _snapshotState.value = next
+        _snapshot.value = next
+        val nextHud = CombatHudState.from(next)
+        if (_hudState.value != nextHud) {
+            _hudState.value = nextHud
+        }
+    }
 
     fun tick(dtSeconds: Float) {
         engine.tick(dtSeconds)
-        _snapshot.value = engine.getSnapshot()
+        publish()
     }
 
     fun selectAttackSpeedPreset(preset: AttackSpeedPreset) {
         engine.selectAttackSpeedPreset(preset)
-        _snapshot.value = engine.getSnapshot()
+        publish()
     }
 
     fun selectBoss(bossType: BossType) {
         engine.selectBoss(bossType)
-        _snapshot.value = engine.getSnapshot()
+        publish()
     }
 
     fun startBattle() {
         engine.startNewBattle()
-        _snapshot.value = engine.getSnapshot()
+        publish()
     }
 
     fun startBattleForBoss(bossType: BossType) {
         engine.startBattleForBoss(bossType)
-        _snapshot.value = engine.getSnapshot()
+        publish()
     }
 
     fun returnToTitle() {
         engine.returnToTitle()
-        _snapshot.value = engine.getSnapshot()
+        publish()
     }
 
     fun togglePause() {
         engine.togglePause()
-        _snapshot.value = engine.getSnapshot()
+        publish()
     }
 
     fun toggleSound() {
         engine.toggleSound()
-        _snapshot.value = engine.getSnapshot()
+        publish()
     }
 
     fun onParryTap(latencyCompensationSec: Float) {
         engine.onParryInput(latencyCompensationSec)
-        _snapshot.value = engine.getSnapshot()
+        publish()
     }
 
     fun onAttackTap() {
         engine.onAttackInput()
-        _snapshot.value = engine.getSnapshot()
+        publish()
     }
 
     fun onJumpSwipe() {
         engine.onJumpSwipe()
-        _snapshot.value = engine.getSnapshot()
+        publish()
     }
 
     fun onCrouchSwipe() {
         engine.onCrouchSwipe()
-        _snapshot.value = engine.getSnapshot()
+        publish()
     }
 
     fun onDodgeLeft() {
         engine.onDodgeSwipe(-1f)
-        _snapshot.value = engine.getSnapshot()
+        publish()
     }
 
     fun onDodgeRight() {
         engine.onDodgeSwipe(1f)
-        _snapshot.value = engine.getSnapshot()
+        publish()
     }
 
     override fun onCleared() {

@@ -1670,6 +1670,17 @@ internal object CharacterRenderer {
         drawPath(edgePath, color = edgeColor, style = Stroke(width = max(2.2f, thickness * 0.46f), cap = StrokeCap.Round))
     }
 
+    // Reusable scratch buffers & Skia Paths so drawFlowingRibbon runs with ZERO per-frame allocations!
+    private val ribbonFillPath = Path()
+    private val ribbonEdgePath = Path()
+    private val ribbonEdgeStroke = Stroke(width = 2.0f)
+    private var ribbonPtX = FloatArray(16)
+    private var ribbonPtY = FloatArray(16)
+    private var ribbonTopX = FloatArray(16)
+    private var ribbonTopY = FloatArray(16)
+    private var ribbonBotX = FloatArray(16)
+    private var ribbonBotY = FloatArray(16)
+
     internal fun DrawScope.drawFlowingRibbon(
         nodes: List<ScarfNode>,
         tr: WorldTransform,
@@ -1677,37 +1688,52 @@ internal object CharacterRenderer {
         fillColor: Color,
         highlightColor: Color
     ) {
-        if (nodes.size < 2) return
-        val pts = nodes.map { tr.toScreen(it.x, it.y) }
-        val topPts = ArrayList<Offset>(pts.size)
-        val botPts = ArrayList<Offset>(pts.size)
+        val count = nodes.size
+        if (count < 2) return
+        if (ribbonPtX.size < count) {
+            ribbonPtX = FloatArray(count)
+            ribbonPtY = FloatArray(count)
+            ribbonTopX = FloatArray(count)
+            ribbonTopY = FloatArray(count)
+            ribbonBotX = FloatArray(count)
+            ribbonBotY = FloatArray(count)
+        }
 
-        for (i in pts.indices) {
-            val prev = pts[max(0, i - 1)]
-            val next = pts[min(pts.lastIndex, i + 1)]
-            val dx = next.x - prev.x
-            val dy = next.y - prev.y
+        for (i in 0 until count) {
+            val pt = tr.toScreen(nodes[i].x, nodes[i].y)
+            ribbonPtX[i] = pt.x
+            ribbonPtY[i] = pt.y
+        }
+
+        val lastIdx = count - 1
+        for (i in 0 until count) {
+            val prevIdx = if (i > 0) i - 1 else 0
+            val nextIdx = if (i < lastIdx) i + 1 else lastIdx
+            val dx = ribbonPtX[nextIdx] - ribbonPtX[prevIdx]
+            val dy = ribbonPtY[nextIdx] - ribbonPtY[prevIdx]
             val len = hypot(dx, dy).coerceAtLeast(0.001f)
             val nx = -dy / len
             val ny = dx / len
-            val w = baseWidth * (1f - i.toFloat() / (pts.size + 1) * 0.72f)
-            topPts.add(Offset(pts[i].x + nx * w * 0.5f, pts[i].y + ny * w * 0.5f))
-            botPts.add(Offset(pts[i].x - nx * w * 0.5f, pts[i].y - ny * w * 0.5f))
+            val halfW = baseWidth * (1f - i.toFloat() / (count + 1) * 0.72f) * 0.5f
+            val px = ribbonPtX[i]
+            val py = ribbonPtY[i]
+            ribbonTopX[i] = px + nx * halfW
+            ribbonTopY[i] = py + ny * halfW
+            ribbonBotX[i] = px - nx * halfW
+            ribbonBotY[i] = py - ny * halfW
         }
 
-        val ribbon = Path().apply {
-            moveTo(topPts[0].x, topPts[0].y)
-            for (i in 1 until topPts.size) lineTo(topPts[i].x, topPts[i].y)
-            for (i in botPts.lastIndex downTo 0) lineTo(botPts[i].x, botPts[i].y)
-            close()
-        }
-        drawPath(ribbon, color = fillColor)
+        ribbonFillPath.rewind()
+        ribbonFillPath.moveTo(ribbonTopX[0], ribbonTopY[0])
+        for (i in 1 until count) ribbonFillPath.lineTo(ribbonTopX[i], ribbonTopY[i])
+        for (i in lastIdx downTo 0) ribbonFillPath.lineTo(ribbonBotX[i], ribbonBotY[i])
+        ribbonFillPath.close()
+        drawPath(ribbonFillPath, color = fillColor)
 
-        val topEdge = Path().apply {
-            moveTo(topPts[0].x, topPts[0].y)
-            for (i in 1 until topPts.size) lineTo(topPts[i].x, topPts[i].y)
-        }
-        drawPath(topEdge, color = highlightColor, style = Stroke(width = 2.0f))
+        ribbonEdgePath.rewind()
+        ribbonEdgePath.moveTo(ribbonTopX[0], ribbonTopY[0])
+        for (i in 1 until count) ribbonEdgePath.lineTo(ribbonTopX[i], ribbonTopY[i])
+        drawPath(ribbonEdgePath, color = highlightColor, style = ribbonEdgeStroke)
     }
 
     internal fun DrawScope.drawGlintStar(center: Offset, radius: Float, alpha: Float, color: Color) {

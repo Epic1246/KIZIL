@@ -3720,6 +3720,11 @@ class CombatEngine(
     }
 
     private fun updateScreenFlashes(realDt: Float) {
+        if (state.parryFlashAlpha <= 0f &&
+            state.playerDamageVignette <= 0f &&
+            state.leftZonePulse <= 0f &&
+            state.rightZonePulse <= 0f
+        ) return
         state = state.copy(
             parryFlashAlpha = max(0f, state.parryFlashAlpha - realDt * 3.4f),
             playerDamageVignette = max(0f, state.playerDamageVignette - realDt * 2.4f),
@@ -3728,62 +3733,101 @@ class CombatEngine(
         )
     }
 
+    /** Appends [added] to [existing] while capping to [maxSize] in a single exact-sized ArrayList allocation. */
+    private fun <T> appendCapped(existing: List<T>, added: List<T>, maxSize: Int): List<T> {
+        val total = existing.size + added.size
+        if (total <= maxSize) {
+            val out = ArrayList<T>(total)
+            out.addAll(existing)
+            out.addAll(added)
+            return out
+        }
+        val drop = total - maxSize
+        val out = ArrayList<T>(maxSize)
+        if (drop < existing.size) {
+            for (i in drop until existing.size) out.add(existing[i])
+            out.addAll(added)
+        } else {
+            val startAdded = drop - existing.size
+            for (i in startAdded until added.size) out.add(added[i])
+        }
+        return out
+    }
+
+    /** Appends one [item] to [existing] while capping to [maxSize] in a single exact-sized ArrayList allocation. */
+    private fun <T> appendSingleCapped(existing: List<T>, item: T, maxSize: Int): List<T> {
+        val start = if (existing.size >= maxSize) existing.size - maxSize + 1 else 0
+        val out = ArrayList<T>((existing.size - start) + 1)
+        for (i in start until existing.size) out.add(existing[i])
+        out.add(item)
+        return out
+    }
+
     private fun spawnParrySparks(x: Float, y: Float, count: Int) {
-        val list = List(count) {
+        val list = ArrayList<Particle>(count)
+        for (i in 0 until count) {
             val angle = rng.nextFloat() * (Math.PI * 2.0)
             val speed = 180f + rng.nextFloat() * 520f
-            Particle(
-                x = x,
-                y = y,
-                vx = (cos(angle) * speed).toFloat(),
-                vy = (sin(angle) * speed).toFloat() + 90f,
-                size = 2.5f + rng.nextFloat() * 4.5f,
-                color = if (rng.nextFloat() < 0.55f) SunsetPaleGold else SunsetEmberOrange,
-                life = 0.26f + rng.nextFloat() * 0.30f,
-                maxLife = 0.56f,
-                gravity = 640f,
-                isSpark = true
+            list.add(
+                Particle(
+                    x = x,
+                    y = y,
+                    vx = (cos(angle) * speed).toFloat(),
+                    vy = (sin(angle) * speed).toFloat() + 90f,
+                    size = 2.5f + rng.nextFloat() * 4.5f,
+                    color = if (rng.nextFloat() < 0.55f) SunsetPaleGold else SunsetEmberOrange,
+                    life = 0.26f + rng.nextFloat() * 0.30f,
+                    maxLife = 0.56f,
+                    gravity = 640f,
+                    isSpark = true
+                )
             )
         }
-        state = state.copy(particles = (state.particles + list).takeLast(160))
+        state = state.copy(particles = appendCapped(state.particles, list, 160))
     }
 
     private fun spawnHitSparks(x: Float, y: Float, color: Color, count: Int) {
-        val list = List(count) {
+        val list = ArrayList<Particle>(count)
+        for (i in 0 until count) {
             val angle = rng.nextFloat() * (Math.PI * 2.0)
             val speed = 130f + rng.nextFloat() * 360f
-            Particle(
-                x = x,
-                y = y,
-                vx = (cos(angle) * speed).toFloat(),
-                vy = (sin(angle) * speed).toFloat() + 60f,
-                size = 2.5f + rng.nextFloat() * 4f,
-                color = color,
-                life = 0.22f + rng.nextFloat() * 0.28f,
-                maxLife = 0.5f,
-                gravity = 520f,
-                isSpark = true
+            list.add(
+                Particle(
+                    x = x,
+                    y = y,
+                    vx = (cos(angle) * speed).toFloat(),
+                    vy = (sin(angle) * speed).toFloat() + 60f,
+                    size = 2.5f + rng.nextFloat() * 4f,
+                    color = color,
+                    life = 0.22f + rng.nextFloat() * 0.28f,
+                    maxLife = 0.5f,
+                    gravity = 520f,
+                    isSpark = true
+                )
             )
         }
-        state = state.copy(particles = (state.particles + list).takeLast(160))
+        state = state.copy(particles = appendCapped(state.particles, list, 160))
     }
 
     private fun spawnDustBurst(x: Float, y: Float, count: Int) {
-        val list = List(count) {
-            Particle(
-                x = x + (rng.nextFloat() - 0.5f) * 32f,
-                y = y + rng.nextFloat() * 10f,
-                vx = (rng.nextFloat() - 0.5f) * 210f,
-                vy = 45f + rng.nextFloat() * 120f,
-                size = 5f + rng.nextFloat() * 9f,
-                color = SunsetPaleGold.copy(alpha = 0.55f),
-                life = 0.30f + rng.nextFloat() * 0.25f,
-                maxLife = 0.55f,
-                gravity = 160f,
-                isSpark = false
+        val list = ArrayList<Particle>(count)
+        for (i in 0 until count) {
+            list.add(
+                Particle(
+                    x = x + (rng.nextFloat() - 0.5f) * 32f,
+                    y = y + rng.nextFloat() * 10f,
+                    vx = (rng.nextFloat() - 0.5f) * 210f,
+                    vy = 45f + rng.nextFloat() * 120f,
+                    size = 5f + rng.nextFloat() * 9f,
+                    color = SunsetPaleGold.copy(alpha = 0.55f),
+                    life = 0.30f + rng.nextFloat() * 0.25f,
+                    maxLife = 0.55f,
+                    gravity = 160f,
+                    isSpark = false
+                )
             )
         }
-        state = state.copy(particles = (state.particles + list).takeLast(160))
+        state = state.copy(particles = appendCapped(state.particles, list, 160))
     }
 
     /** Subtle light anime smoke puffs trailing softly from Yukina's feet while sprinting along the ground. */
@@ -3801,7 +3845,7 @@ class CombatEngine(
             isSpark = false,
             kind = ParticleKind.DUST
         )
-        state = state.copy(particles = (state.particles + puff).takeLast(170))
+        state = state.copy(particles = appendSingleCapped(state.particles, puff, 170))
     }
 
     private fun spawnCallout(text: String, x: Float, y: Float, color: Color, scale: Float = 1f) {
@@ -3815,7 +3859,7 @@ class CombatEngine(
             maxLife = 0.72f,
             scale = scale
         )
-        state = state.copy(callouts = (state.callouts + c).takeLast(6))
+        state = state.copy(callouts = appendSingleCapped(state.callouts, c, 6))
     }
 
     private fun spawnAmbientEmber(randomX: Boolean, isPhase2: Boolean): Particle {
@@ -3835,18 +3879,22 @@ class CombatEngine(
 
     private fun updateAmbientWorld(dt: Float) {
         val isPhase2 = state.boss.phase >= 2
-        val embers = state.ambientEmbers.map { e ->
+        val src = state.ambientEmbers
+        val worldT = state.worldTime
+        val embers = ArrayList<Particle>(src.size)
+        for (i in 0 until src.size) {
+            val e = src[i]
             val nx = e.x + e.vx * dt
-            val ny = e.y + e.vy * dt + sin(state.worldTime * 2f + e.x * 0.02f) * 14f * dt
+            val ny = e.y + e.vy * dt + sin(worldT * 2f + e.x * 0.02f) * 14f * dt
             val nLife = e.life - dt
             if (nLife <= 0f || ny > 380f || nx < -580f) {
-                spawnAmbientEmber(randomX = false, isPhase2 = isPhase2)
+                embers.add(spawnAmbientEmber(randomX = false, isPhase2 = isPhase2))
             } else {
-                e.copy(x = nx, y = ny, life = nLife)
+                embers.add(e.copy(x = nx, y = ny, life = nLife))
             }
         }
         state = state.copy(
-            worldTime = state.worldTime + dt,
+            worldTime = worldT + dt,
             ambientEmbers = embers
         )
     }
@@ -3860,7 +3908,7 @@ class CombatEngine(
             scale = scale,
             angleDeg = -28f + rng.nextFloat() * 56f
         )
-        state = state.copy(parryFlashes = (state.parryFlashes + flash).takeLast(8))
+        state = state.copy(parryFlashes = appendSingleCapped(state.parryFlashes, flash, 8))
     }
 
     private fun spawnBloodBurst(x: Float, y: Float, dirX: Float, count: Int, heavy: Boolean) {
@@ -3917,87 +3965,104 @@ class CombatEngine(
             )
         }
         state = state.copy(
-            particles = (state.particles + droplets).takeLast(200),
-            bloodStains = (state.bloodStains + newStains).takeLast(28)
+            particles = appendCapped(state.particles, droplets, 200),
+            bloodStains = appendCapped(state.bloodStains, newStains, 28)
         )
     }
 
     private fun updateParryFlashes(realDt: Float) {
-        if (state.parryFlashes.isEmpty()) return
-        val next = state.parryFlashes.mapNotNull { f ->
+        val src = state.parryFlashes
+        if (src.isEmpty()) return
+        val next = ArrayList<ParryMetallicFlash>(src.size)
+        for (i in 0 until src.size) {
+            val f = src[i]
             val l = f.life - realDt
-            if (l <= 0f) null else f.copy(life = l)
+            if (l > 0f) next.add(f.copy(life = l))
         }
         state = state.copy(parryFlashes = next)
     }
 
     private fun updateBloodStains(dt: Float) {
-        if (state.bloodStains.isEmpty()) return
-        val next = state.bloodStains.mapNotNull { s ->
+        val src = state.bloodStains
+        if (src.isEmpty()) return
+        val next = ArrayList<BloodStain>(src.size)
+        for (i in 0 until src.size) {
+            val s = src[i]
             val l = s.life - dt
-            if (l <= 0f) null else s.copy(life = l)
+            if (l > 0f) next.add(s.copy(life = l))
         }
         state = state.copy(bloodStains = next)
     }
 
     private fun updateParticles(dt: Float) {
-        if (state.particles.isEmpty()) return
-        val landedStains = mutableListOf<BloodStain>()
-        val next = state.particles.mapNotNull { pt ->
+        val src = state.particles
+        if (src.isEmpty()) return
+        var landedStains: ArrayList<BloodStain>? = null
+        val next = ArrayList<Particle>(src.size)
+        for (i in 0 until src.size) {
+            val pt = src[i]
             val life = pt.life - dt
-            if (life <= 0f) null
-            else {
-                val nextX = pt.x + pt.vx * dt
-                val rawY = pt.y + pt.vy * dt
-                if (pt.kind == ParticleKind.BLOOD_DROP && rawY <= 0f && pt.y > 0f) {
-                    if (rng.nextFloat() < 0.35f) {
-                        landedStains.add(
-                            BloodStain(
-                                x = nextX.coerceIn(-ARENA_HALF_WIDTH, ARENA_HALF_WIDTH),
-                                radiusX = 6f + pt.size * 2.2f,
-                                life = 10f,
-                                maxLife = 10f
-                            )
+            if (life <= 0f) continue
+            val nextX = pt.x + pt.vx * dt
+            val rawY = pt.y + pt.vy * dt
+            if (pt.kind == ParticleKind.BLOOD_DROP && rawY <= 0f && pt.y > 0f) {
+                if (rng.nextFloat() < 0.35f) {
+                    val stains = landedStains ?: ArrayList<BloodStain>(4).also { landedStains = it }
+                    stains.add(
+                        BloodStain(
+                            x = nextX.coerceIn(-ARENA_HALF_WIDTH, ARENA_HALF_WIDTH),
+                            radiusX = 6f + pt.size * 2.2f,
+                            life = 10f,
+                            maxLife = 10f
                         )
-                    }
-                    null
-                } else {
+                    )
+                }
+            } else {
+                next.add(
                     pt.copy(
                         x = nextX,
                         y = max(0f, rawY),
                         vy = pt.vy - pt.gravity * dt,
                         life = life
                     )
-                }
+                )
             }
         }
+        val stains = landedStains
         state = state.copy(
             particles = next,
-            bloodStains = if (landedStains.isNotEmpty()) (state.bloodStains + landedStains).takeLast(28) else state.bloodStains
+            bloodStains = if (stains != null) appendCapped(state.bloodStains, stains, 28) else state.bloodStains
         )
     }
 
+    private fun tickTrailList(src: List<SlashTrailPoint>, dt: Float): List<SlashTrailPoint> {
+        if (src.isEmpty()) return src
+        val next = ArrayList<SlashTrailPoint>(src.size)
+        for (i in 0 until src.size) {
+            val pt = src[i]
+            val l = pt.life - dt
+            if (l > 0f) next.add(pt.copy(life = l))
+        }
+        return next
+    }
+
     private fun updateTrails(dt: Float) {
-        val nextP = state.playerTrail.mapNotNull {
-            val l = it.life - dt
-            if (l <= 0f) null else it.copy(life = l)
-        }
-        val nextB = state.bossTrail.mapNotNull {
-            val l = it.life - dt
-            if (l <= 0f) null else it.copy(life = l)
-        }
-        val nextC = state.twinCloneTrail.mapNotNull {
-            val l = it.life - dt
-            if (l <= 0f) null else it.copy(life = l)
-        }
-        state = state.copy(playerTrail = nextP, bossTrail = nextB, twinCloneTrail = nextC)
+        if (state.playerTrail.isEmpty() && state.bossTrail.isEmpty() && state.twinCloneTrail.isEmpty()) return
+        state = state.copy(
+            playerTrail = tickTrailList(state.playerTrail, dt),
+            bossTrail = tickTrailList(state.bossTrail, dt),
+            twinCloneTrail = tickTrailList(state.twinCloneTrail, dt)
+        )
     }
 
     private fun updateCallouts(realDt: Float) {
-        if (state.callouts.isEmpty()) return
-        val next = state.callouts.mapNotNull { c ->
+        val src = state.callouts
+        if (src.isEmpty()) return
+        val next = ArrayList<FloatingCallout>(src.size)
+        for (i in 0 until src.size) {
+            val c = src[i]
             val l = c.life - realDt
-            if (l <= 0f) null else c.copy(y = c.y + 42f * realDt, life = l)
+            if (l > 0f) next.add(c.copy(y = c.y + 42f * realDt, life = l))
         }
         state = state.copy(callouts = next)
     }
@@ -4089,7 +4154,7 @@ class CombatEngine(
             val ty = cur.y + flutterY - 18f * dt
             val dx = tx - prev.x
             val dy = ty - prev.y
-            val dist = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat().coerceAtLeast(0.001f)
+            val dist = kotlin.math.sqrt(dx * dx + dy * dy).coerceAtLeast(0.001f)
             val nx = prev.x + (dx / dist) * segLen
             val ny = max(4f, prev.y + (dy / dist) * segLen)
             result.add(ScarfNode(nx, ny))

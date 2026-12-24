@@ -48,6 +48,10 @@ internal object KunoichiRenderer {
     private val ObiCrimsonBright = Color(0xFFFF3854)
     private val ObiCrimsonDeep = Color(0xFF8A0519)
 
+    // Reusable scratch list & Stroke to avoid per-frame allocations during 100-body storm & cloth draw
+    private val waistNodesScratch = ArrayList<ScarfNode>(12)
+    private val diveLandingHaloStroke = Stroke(width = 3f)
+
     fun DrawScope.drawKunoichiBoss(
         boss: BossState,
         joints: SkeletonJoints,
@@ -110,14 +114,18 @@ internal object KunoichiRenderer {
             }
         }
 
-        // Flowing crimson waist obi ribbon behind her (uses boss.cloak nodes anchored near waist/pelvis)
+        // Flowing crimson waist obi ribbon behind her (uses reusable scratch list to avoid per-frame allocation)
         with(CharacterRenderer) {
-            val waistNodes = boss.cloak.mapIndexed { idx, node ->
-                if (idx == 0) ScarfNode(joints.pelvis.x - boss.facing * 6f, joints.pelvis.y + 4f)
-                else ScarfNode(node.x, (node.y - 44f).coerceAtLeast(18f))
+            waistNodesScratch.clear()
+            for (idx in boss.cloak.indices) {
+                val node = boss.cloak[idx]
+                waistNodesScratch.add(
+                    if (idx == 0) ScarfNode(joints.pelvis.x - boss.facing * 6f, joints.pelvis.y + 4f)
+                    else ScarfNode(node.x, (node.y - 44f).coerceAtLeast(18f))
+                )
             }
             drawFlowingRibbon(
-                nodes = waistNodes,
+                nodes = waistNodesScratch,
                 tr = tr,
                 baseWidth = tr.len(14f),
                 fillColor = if (hurtFlash) Color(0xFFFF8A9B) else ObiCrimson,
@@ -587,6 +595,10 @@ internal object KunoichiRenderer {
                     }) * popScale
                 ).roundToInt().coerceAtLeast(12)
                 val half = drawSize / 2
+                // Viewport cull off-screen perched clones so GPU never wastes fill-rate outside the viewport
+                if (pos.x + half < 0f || pos.x - half > size.width || pos.y + half < 0f || pos.y - half > size.height) {
+                    continue
+                }
                 withTransform({
                     translate(pos.x, pos.y)
                     if (facing < 0f) {
@@ -767,7 +779,7 @@ internal object KunoichiRenderer {
                             color = ObiCrimsonBright.copy(alpha = 0.78f),
                             topLeft = Offset(targetPt.x - flareR, targetPt.y - tr.len(6f)),
                             size = Size(flareR * 2f, tr.len(12f)),
-                            style = Stroke(width = 3f)
+                            style = diveLandingHaloStroke
                         )
                     } else {
                         // Light billowing ninja sprint smoke puffs + crisp heel friction sparks!
