@@ -55,6 +55,8 @@ class CombatEngine(
         const val BOSS_ULTIMATE_STAGGER_SEC = 10.0f
         const val KNOCKDOWN_STUN_DURATION_SEC = 0.84f
         const val KNOCKDOWN_STUN_IFRAMES_SEC = 0.68f
+        const val YUKINA_PHASE3_KNOCKDOWN_STUN_SEC = KNOCKDOWN_STUN_DURATION_SEC * 0.5f // 0.42s exclusively for Yukina Phase 3
+        const val YUKINA_PHASE3_KNOCKDOWN_IFRAMES_SEC = KNOCKDOWN_STUN_IFRAMES_SEC * 0.5f
 
         const val PARRY_SPAM_COOLDOWN_SEC = 0.34f
         const val YUKINA_ATTACK_SPEED = 1.00f
@@ -3679,8 +3681,15 @@ class CombatEngine(
         }
 
         if (hitBySideThisFrame) {
-            // Side sprint hits deal exact 5 HP damage AND put the Hero into KNOCKDOWN_STUN!
-            applyDamageToPlayer(damage = 5, knockbackDir = sideKnockDir, lightChip = false, knockdownStun = true)
+            // Side sprint hits deal exact 5 HP damage AND put the Hero into half-duration KNOCKDOWN_STUN (0.42s, exclusive to Yukina Phase 3)!
+            applyDamageToPlayer(
+                damage = 5,
+                knockbackDir = sideKnockDir,
+                lightChip = false,
+                knockdownStun = true,
+                knockdownDurationSec = YUKINA_PHASE3_KNOCKDOWN_STUN_SEC,
+                knockdownIFramesSec = YUKINA_PHASE3_KNOCKDOWN_IFRAMES_SEC
+            )
             if (state.screenMode != ScreenMode.PLAYING) return
         } else if (hitByOverheadThisFrame) {
             // Top-down vertical dives deal exact 5 HP damage ONLY (no knockdown stun!)
@@ -4571,7 +4580,9 @@ class CombatEngine(
         knockbackDir: Float,
         lightChip: Boolean = false,
         grantGraceIFrames: Float = 0f,
-        knockdownStun: Boolean = false
+        knockdownStun: Boolean = false,
+        knockdownDurationSec: Float = KNOCKDOWN_STUN_DURATION_SEC,
+        knockdownIFramesSec: Float = KNOCKDOWN_STUN_IFRAMES_SEC
     ) {
         val p = state.player
         if (p.action == PlayerAction.DEAD || p.action == PlayerAction.SLOWMO_COUNTER) return
@@ -4625,10 +4636,10 @@ class CombatEngine(
                     hp = nextHp,
                     action = PlayerAction.KNOCKDOWN_STUN,
                     actionTimer = 0f,
-                    actionDuration = KNOCKDOWN_STUN_DURATION_SEC,
+                    actionDuration = knockdownDurationSec,
                     vx = knockbackDir * 330f,
                     vy = 250f,
-                    iFramesTimer = max(p.iFramesTimer, KNOCKDOWN_STUN_IFRAMES_SEC),
+                    iFramesTimer = max(p.iFramesTimer, knockdownIFramesSec),
                     hurtFlashTimer = 0.30f,
                     parryWindowTimer = 0f,
                     queuedAttack = false

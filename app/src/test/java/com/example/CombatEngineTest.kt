@@ -729,6 +729,12 @@ class CombatEngineTest {
                         if (after.player.hp < hpBefore) {
                             assertEquals("Boss 2 Phase 3 side sprint must deal exact 5 damage", 5, hpBefore - after.player.hp)
                             assertEquals("Boss 2 Phase 3 side sprint must inflict KNOCKDOWN_STUN", PlayerAction.KNOCKDOWN_STUN, after.player.action)
+                            assertEquals(
+                                "Yukina Phase 3 knockdown stun duration must be halved (0.42s)",
+                                CombatEngine.YUKINA_PHASE3_KNOCKDOWN_STUN_SEC,
+                                after.player.actionDuration,
+                                0.001f
+                            )
                             verifiedSideSprintDamageAndStun = true
                             break
                         }
@@ -739,12 +745,7 @@ class CombatEngineTest {
                         it.phase == FlyingKickPhase.DIVING &&
                         abs(it.targetX - snap.player.x) < 42f
                 }
-                val noActiveSideRunner = snap.flyingKickClones.none {
-                    it.kickType == FlyingKickType.SIDE_LOW_SWEEP &&
-                        (it.phase == FlyingKickPhase.TELEGRAPH || it.phase == FlyingKickPhase.DIVING)
-                }
                 if (overheadTarget != null &&
-                    noActiveSideRunner &&
                     !verifiedOverheadDamageOnly &&
                     snap.player.action == PlayerAction.IDLE &&
                     snap.player.iFramesTimer <= 0f
@@ -755,12 +756,13 @@ class CombatEngineTest {
                         engine2.tick(1f / 60f)
                         val after = engine2.getSnapshot()
                         if (after.player.hp < hpBefore) {
-                            // Confirm no newly spawned ground runner arrived simultaneously
-                            val hitBySide = after.flyingKickClones.any {
-                                it.kickType == FlyingKickType.SIDE_LOW_SWEEP &&
-                                    it.phase == FlyingKickPhase.DIVING &&
-                                    abs(it.x - after.player.x) < 120f
-                            }
+                            // If a concurrent ground runner hit first, it triggers KNOCKDOWN_STUN; otherwise it's the overhead dive!
+                            val hitBySide = after.player.action == PlayerAction.KNOCKDOWN_STUN &&
+                                after.flyingKickClones.any {
+                                    it.kickType == FlyingKickType.SIDE_LOW_SWEEP &&
+                                        it.phase == FlyingKickPhase.DIVING &&
+                                        abs(it.x - after.player.x) < 140f
+                                }
                             if (!hitBySide) {
                                 assertEquals("Boss 2 Phase 3 overhead dive must deal exact 5 damage", 5, hpBefore - after.player.hp)
                                 assertTrue("Boss 2 Phase 3 overhead dive must NOT inflict KNOCKDOWN_STUN", after.player.action != PlayerAction.KNOCKDOWN_STUN)
