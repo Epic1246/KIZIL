@@ -11,7 +11,6 @@ import com.example.game.model.*
 import com.example.ui.theme.*
 import kotlin.math.PI
 import kotlin.math.cos
-import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
@@ -19,8 +18,6 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 object ArenaRenderer {
-
-    private const val ON_TWOS_FPS = 16f
 
     // Reusable native Skia Paths & static Strokes/Color lists to eliminate 60-120 FPS GC churn
     private val reusableRayPath = Path()
@@ -77,8 +74,6 @@ object ArenaRenderer {
     private var cachedFloorBrush: Brush? = null
     private val cachedRimNormalBrush = Brush.horizontalGradient(colors = groundRimNormalColors)
     private val cachedRimTerrorBrush = Brush.horizontalGradient(colors = groundRimTerrorColors)
-
-    private fun quantizeOnTwos(t: Float): Float = floor(t * ON_TWOS_FPS) / ON_TWOS_FPS
 
     fun DrawScope.renderArena(
         snapshot: CombatSnapshot,
@@ -139,15 +134,9 @@ object ArenaRenderer {
         snapshot.twinClone?.let { clone ->
             val showClone = clone.active && (!isKunoichiPhase2Split || phase2SplitT >= 0.34f)
             if (showClone) {
-                val cloneRenderState = if (clone.attacking) {
-                    clone.copy(hitSubTimer = quantizeOnTwos(clone.hitSubTimer))
-                } else {
-                    clone
-                }
-                val cloneWorldTime = if (clone.attacking) quantizeOnTwos(snapshot.worldTime) else snapshot.worldTime
                 val clonePose = StickmanRig.computeTwinClonePose(
-                    clone = cloneRenderState,
-                    worldTime = cloneWorldTime,
+                    clone = clone,
+                    worldTime = snapshot.worldTime,
                     preset = snapshot.attackSpeedPreset,
                     isPhase2Split = isKunoichiPhase2Split,
                     splitProgress = phase2SplitT
@@ -166,23 +155,10 @@ object ArenaRenderer {
             }
         }
 
-        // 7b. Active Boss Rig (Boss 1: Karan / Boss 2: Yukina / Boss 3: Zihin Okuyan Yomi)
-        // Anime "On Twos" (16 FPS) pose quantization strictly during sword & execution strikes
-        val bossAttackQuantized = snapshot.boss.action == BossAction.SWORD_COMBO ||
-            snapshot.boss.action == BossAction.UNBLOCKABLE_THRUST ||
-            (snapshot.boss.action == BossAction.MIND_REPLAY_EXECUTE && snapshot.mindReader.replayCurrentMove?.isAttack == true)
-        val bossRenderState = if (bossAttackQuantized) {
-            snapshot.boss.copy(
-                actionTimer = quantizeOnTwos(snapshot.boss.actionTimer),
-                hitSubTimer = quantizeOnTwos(snapshot.boss.hitSubTimer)
-            )
-        } else {
-            snapshot.boss
-        }
-        val bossPoseWorldTime = if (bossAttackQuantized) quantizeOnTwos(snapshot.worldTime) else snapshot.worldTime
+        // 7b. Active Boss Rig (Boss 1: Karan / Boss 2: Yukina / Boss 3: Zihin Okuyan Yomi) — full native 60-120 FPS smoothness!
         val bossPose = StickmanRig.computeBossPose(
-            boss = bossRenderState,
-            worldTime = bossPoseWorldTime,
+            boss = snapshot.boss,
+            worldTime = snapshot.worldTime,
             preset = snapshot.attackSpeedPreset,
             bossType = snapshot.bossType,
             mind = snapshot.mindReader
@@ -244,20 +220,10 @@ object ArenaRenderer {
             }
         }
 
-        // 8. Hero Detailed Ronin Samurai Rig (+ Dodge / SlowMo afterimages + Anime On Twos strikes)
-        val heroAttackQuantized = snapshot.player.action == PlayerAction.ATTACK_1 ||
-            snapshot.player.action == PlayerAction.ATTACK_2 ||
-            snapshot.player.action == PlayerAction.ATTACK_3 ||
-            snapshot.player.action == PlayerAction.AIR_SLASH
-        val playerRenderState = if (heroAttackQuantized) {
-            snapshot.player.copy(actionTimer = quantizeOnTwos(snapshot.player.actionTimer))
-        } else {
-            snapshot.player
-        }
-        val heroPoseWorldTime = if (heroAttackQuantized) quantizeOnTwos(snapshot.worldTime) else snapshot.worldTime
+        // 8. Hero Detailed Ronin Samurai Rig (+ Dodge / SlowMo afterimages + full native 60-120 FPS sword strikes!)
         val heroPose = StickmanRig.computePlayerPose(
-            player = playerRenderState,
-            worldTime = heroPoseWorldTime,
+            player = snapshot.player,
+            worldTime = snapshot.worldTime,
             mindControlStage = snapshot.mindReader.mindControlStage
         )
         val heroJoints = StickmanRig.buildSkeleton(

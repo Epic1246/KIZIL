@@ -465,7 +465,7 @@ data class MindRecordedMove(
 
 data class MindReaderState(
     val readLagSec: Float = 0f,
-    val hasJumpedBeforeLag: Boolean = false,
+    val hasMixupBeforeLag: Boolean = false,
     val hitsTakenSinceReplay: Int = 0,
     val hitsRequiredForReplay: Int = 1,
     val pendingMindControlAfterKnockdown: Boolean = false,

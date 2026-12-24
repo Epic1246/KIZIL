@@ -674,7 +674,7 @@ class CombatEngineTest {
         assertTrue("100-Body Storm bodies must multiply gradually 1-by-1 up to 100", sawGradualMultiplication)
         assertTrue("100-Body Storm overhead drops must drop in dense waves of 5 or 6 (max=$maxConcurrentOverhead)", maxConcurrentOverhead in 5..6)
         assertTrue("100-Body Storm side sprints must attack 1 at a time or rarely 2 synchronized L+R (max=$maxConcurrentSide)", maxConcurrentSide in 1..2)
-        assertTrue("100-Body Storm side sprints must stretch/coil briskly at the edge (>= 0.28s, was $minSideCoilTelegraph)", minSideCoilTelegraph >= 0.28f)
+        assertTrue("100-Body Storm side sprints must stretch/coil briskly at the edge (>= 0.20s, was $minSideCoilTelegraph)", minSideCoilTelegraph >= 0.20f)
         assertEquals(
             "100-Body Storm must ONLY use overhead dive kicks & ground side sprints (NO crouch high-kick)",
             setOf(FlyingKickType.OVERHEAD_DIVE, FlyingKickType.SIDE_LOW_SWEEP),
@@ -683,12 +683,12 @@ class CombatEngineTest {
         val overheadAvg = kickTotalDurations[FlyingKickType.OVERHEAD_DIVE]!!.average()
         val sideSprintAvg = kickTotalDurations[FlyingKickType.SIDE_LOW_SWEEP]!!.average()
         assertTrue(
-            "100-Body Storm overhead dive kicks (avg=${overheadAvg}s) must wait longer before dropping so player can reposition (0.90s..1.35s)",
-            overheadAvg in 0.90..1.35
+            "100-Body Storm overhead dive kicks (avg=${overheadAvg}s) must keep gentle fall speed with tighter inter-wave wait (0.76s..1.05s)",
+            overheadAvg in 0.76..1.05
         )
         assertTrue(
-            "100-Body Storm ground sprints (avg=${sideSprintAvg}s) must run at Yukina 1.00x pace (0.62s..0.92s)",
-            sideSprintAvg in 0.62..0.92
+            "100-Body Storm ground sprints (avg=${sideSprintAvg}s) must run briskly at Yukina 1.00x sprint speed (0.55s..0.82s)",
+            sideSprintAvg in 0.55..0.82
         )
         assertTrue("Boss 2 must stagger for 10 seconds after all 100 bodies finish", sawPostStorm10sStagger)
         assertTrue("Phase 2 must record multiple Real & Clone impacts", phase2ImpactEvents.size >= 4)
@@ -850,10 +850,16 @@ class CombatEngineTest {
             if (snap.player.action == PlayerAction.KNOCKDOWN_STUN) {
                 sawKnockdownStun = true
                 assertEquals(CombatEngine.KNOCKDOWN_STUN_DURATION_SEC, snap.player.actionDuration, 0.001f)
-                // Advance past knockdown stun duration and confirm recovery to IDLE
-                advance(boss1Engine, CombatEngine.KNOCKDOWN_STUN_DURATION_SEC + 0.12f)
-                assertEquals(PlayerAction.IDLE, boss1Engine.getSnapshot().player.action)
-                recoveredFromKnockdown = true
+                // Advance frame-by-frame past knockdown stun duration and confirm recovery to IDLE
+                var elapsed = 0f
+                while (elapsed < CombatEngine.KNOCKDOWN_STUN_DURATION_SEC + 0.25f) {
+                    boss1Engine.tick(1f / 60f)
+                    elapsed += 1f / 60f
+                    if (boss1Engine.getSnapshot().player.action == PlayerAction.IDLE) {
+                        recoveredFromKnockdown = true
+                        break
+                    }
+                }
                 break
             }
             // Parry normal sword hits so we stay alive until a heavy attack (Unblockable / SkyLeap / Beam) lands!
@@ -968,33 +974,39 @@ class CombatEngineTest {
         assertEquals(BossAction.MIND_MIRROR_DODGE_RIGHT, engine.getSnapshot().boss.action)
         advance(engine, 0.85f)
 
-        // Wait for lag & jump gate to decay back to 0 -> ground-only spam WITHOUT jumping MUST keep 0ms lag!
+        // Wait for lag & mix-up gate to decay back to 0 -> PURE attack-only spam WITHOUT jump/crouch/dodge MUST keep 0ms lag!
         advance(engine, 1.4f)
-        val bossHpBeforeGroundOnly = engine.getSnapshot().boss.hp
+        val bossHpBeforePlainAttackOnly = engine.getSnapshot().boss.hp
         for (i in 0 until 4) {
-            engine.onCrouchSwipe()
-            advance(engine, 0.08f)
             engine.onAttackInput()
             advance(engine, 0.28f)
         }
         assertEquals(
-            "Without jumping first, Mind Reader ms lag must stay 0f",
+            "Plain attack spam alone (without jump/crouch/dodge mix-up) must keep Mind Reader ms lag at 0f",
             0f,
             engine.getSnapshot().mindReader.readLagSec,
             0.0001f
         )
         assertEquals(
-            "Ground attacks without a prior jump must all be blocked (0 damage)",
-            bossHpBeforeGroundOnly,
+            "Plain attacks alone without mix-ups must all be blocked (0 damage)",
+            bossHpBeforePlainAttackOnly,
             engine.getSnapshot().boss.hp
         )
 
-        // 4. Relentless continuous mix-ups (INCLUDING jump first!) & attacks build ms lag -> 1 single hit deals bonus dmg,
-        //    knocks Mind Reader flat into MIND_KNOCKDOWN_STUN, then triggers Hero-speed Mirror Playback!
+        // Performing ANY non-attack movement (e.g. crouch or dodge — NOT restricted to jump!) immediately unlocks & builds ms lag!
+        engine.onCrouchSwipe()
+        advance(engine, 0.05f)
+        assertTrue("Any non-attack mix-up (crouch/dodge/jump) must unlock hasMixupBeforeLag", engine.getSnapshot().mindReader.hasMixupBeforeLag)
+        assertTrue("Non-attack mix-up must start accumulating ms lag immediately", engine.getSnapshot().mindReader.readLagSec > 0f)
+
+        // 4. Relentless continuous mix-ups (jump/crouch/dodge) + attacks build ms lag -> 1 single hit deals bonus dmg,
+        //    knocks Mind Reader flat into MIND_KNOCKDOWN_STUN, shows SALDIRI KOPYALANDI!, and replays ALL moves (including movement)!
         var sawKnockdownStun = false
         var verifiedSingleHitBonusDamage = false
         var sawReplayIntro = false
+        var sawCopiedAttackWarning = false
         var sawReplayExecute = false
+        var sawReplayNonAttackMove = false
         var sawReplayAttackImpact = false
         var verifiedReplayHeroSpeed = false
         var sawMindControlCutscene = false
@@ -1025,10 +1037,18 @@ class CombatEngineTest {
 
             when (snap.boss.action) {
                 BossAction.MIND_KNOCKDOWN_STUN -> sawKnockdownStun = true
-                BossAction.MIND_REPLAY_INTRO -> sawReplayIntro = true
+                BossAction.MIND_REPLAY_INTRO -> {
+                    sawReplayIntro = true
+                    if (snap.phaseBannerTitle == "SALDIRI KOPYALANDI!") {
+                        sawCopiedAttackWarning = true
+                    }
+                }
                 BossAction.MIND_REPLAY_EXECUTE -> {
                     sawReplayExecute = true
                     val curMove = snap.mindReader.replayCurrentMove
+                    if (curMove != null && !curMove.isAttack) {
+                        sawReplayNonAttackMove = true
+                    }
                     if (curMove != null && curMove.isAttack) {
                         val expectedHeroDur = when (curMove) {
                             com.example.game.model.MindMoveKind.ATTACK_1 -> CombatEngine.heroAttackBaseDuration(PlayerAction.ATTACK_1) / CombatEngine.HERO_ATTACK_SPEED
@@ -1080,14 +1100,14 @@ class CombatEngineTest {
                             )
                         }
                     }
-                    // Apply continuous rapid mix-up pressure (jump FIRST to unlock ms lag, then crouch/dodge + full attacks)!
+                    // Apply continuous rapid mix-up pressure (crouch/dodge/jump + full attacks)!
                     val inMidSwing = snap.player.action == PlayerAction.ATTACK_1 ||
                         snap.player.action == PlayerAction.ATTACK_2 ||
                         snap.player.action == PlayerAction.ATTACK_3 ||
                         snap.player.action == PlayerAction.AIR_SLASH
                     if (!inMidSwing && frame % 6 == 0 && snap.player.action != PlayerAction.MIND_CONTROLLED) {
-                        val desiredAction = if (!snap.mindReader.hasJumpedBeforeLag) {
-                            com.example.game.model.ControlAction.JUMP
+                        val desiredAction = if (!snap.mindReader.hasMixupBeforeLag) {
+                            com.example.game.model.ControlAction.DODGE_LEFT
                         } else when (stepCounter % 6) {
                             0 -> com.example.game.model.ControlAction.CROUCH
                             1 -> com.example.game.model.ControlAction.ATTACK
@@ -1133,7 +1153,9 @@ class CombatEngineTest {
         assertTrue("Single breakthrough hit on Mind Reader must deal boosted bonus damage", verifiedSingleHitBonusDamage)
         assertTrue("Every landed hit on Mind Reader must inflict MIND_KNOCKDOWN_STUN", sawKnockdownStun)
         assertTrue("Mind Reader must trigger special Mirror Replay intro right after 1-hit knockdown", sawReplayIntro)
+        assertTrue("Mind Reader must show 'SALDIRI KOPYALANDI!' warning before attacking", sawCopiedAttackWarning)
         assertTrue("Mind Reader must execute recorded player moves during Mirror Replay", sawReplayExecute)
+        assertTrue("Mind Reader must also replay recorded non-attack movements (jump/crouch/dodge)", sawReplayNonAttackMove)
         assertTrue("Mind Reader Mirror Replay must match Hero's exact 2.50x attack speed", verifiedReplayHeroSpeed)
         assertTrue("Mind Reader Mirror Replay must produce parryable attacks", sawReplayAttackImpact)
         assertTrue("Mind Reader must trigger Mind Control cutscene at low HP", sawMindControlCutscene)

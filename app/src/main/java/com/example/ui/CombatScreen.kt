@@ -674,11 +674,11 @@ private fun CombatHudOverlay(
                 if (isMindReader && hud.screenMode == ScreenMode.PLAYING) {
                     Spacer(modifier = Modifier.height(4.dp))
                     val badgeText = when {
-                        hud.bossAction == BossAction.MIND_KNOCKDOWN_STUN -> "YERE SERİLDİ — YANKI GELİYOR!"
+                        hud.bossAction == BossAction.MIND_KNOCKDOWN_STUN -> "YERE SERİLDİ — KOPYALANIYOR!"
                         hud.bossAction == BossAction.MIND_REPLAY_INTRO ||
-                            hud.bossAction == BossAction.MIND_REPLAY_EXECUTE -> "HAREKETLERİN KOPYALANIYOR!"
-                        hud.mindControlActive -> "ZİHİN KONTROLÜ — 1 VURUŞ = SERSEM + YANKI"
-                        else -> "1 VURUŞ = YERE SER + YANKI"
+                            hud.bossAction == BossAction.MIND_REPLAY_EXECUTE -> "SALDIRI KOPYALANDI!"
+                        hud.mindControlActive -> "ZİHİN KONTROLÜ — 1 VURUŞ = SERSEM + KOPYA"
+                        else -> "1 VURUŞ = YERE SER + KOPYA"
                     }
                     Text(
                         text = badgeText,

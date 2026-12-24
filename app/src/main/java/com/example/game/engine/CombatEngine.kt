@@ -1905,16 +1905,18 @@ class CombatEngine(
         // Record EVERY player move (jumps, crouches, dodges, attacks in exact order!) for Mirror Playback!
         val recorded = (m.recordedMoves + MindRecordedMove(move, dtSinceLast.coerceIn(0.06f, 0.55f))).takeLast(12)
 
-        // At least 1 JUMP is REQUIRED first before ms input-read lag can begin accumulating!
-        val nextHasJumped = m.hasJumpedBeforeLag || move == MindMoveKind.JUMP
-        val lagDelta = if (!nextHasJumped) {
+        // Any non-attack mix-up (jump, crouch, dodge left/right) unlocks & builds ms input-read lag!
+        // Pure attack spam alone (without mixing in movement) NEVER triggers or builds lag!
+        val isMixup = !move.isAttack
+        val nextHasMixup = m.hasMixupBeforeLag || isMixup
+        val lagDelta = if (!nextHasMixup) {
             0f
         } else if (dtSinceLast < 0.85f) {
             if (move.isAttack) MIND_LAG_PER_ATTACK_SEC else MIND_LAG_PER_MIXUP_SEC
         } else {
-            0.006f
+            if (isMixup) MIND_LAG_PER_MIXUP_SEC * 0.6f else 0.006f
         }
-        val nextLag = if (!nextHasJumped) 0f else (m.readLagSec + lagDelta).coerceAtMost(MIND_LAG_MAX_SEC)
+        val nextLag = if (!nextHasMixup) 0f else (m.readLagSec + lagDelta).coerceAtMost(MIND_LAG_MAX_SEC)
 
         var nextPendingBlock = m.pendingBlockTimer
         var nextPendingMirror = m.pendingMirrorMove
@@ -1928,7 +1930,7 @@ class CombatEngine(
                 nextBoss = b.copy(action = BossAction.MIND_READ_STANCE, actionTimer = 0f)
             }
         } else {
-            // Mirror player's jump / crouch / dodge immediately (with subtle ms lag scaling)
+            // Mirror player's jump / crouch / forward-back dodge immediately (with subtle ms lag scaling)
             nextPendingMirror = move
             nextPendingMirrorTimer = (nextLag * 0.25f).coerceAtMost(0.055f)
         }
@@ -1937,7 +1939,7 @@ class CombatEngine(
             boss = nextBoss,
             mindReader = m.copy(
                 readLagSec = nextLag,
-                hasJumpedBeforeLag = nextHasJumped,
+                hasMixupBeforeLag = nextHasMixup,
                 recordedMoves = recorded,
                 pendingBlockTimer = nextPendingBlock,
                 pendingMirrorMove = nextPendingMirror,
@@ -1992,10 +1994,13 @@ class CombatEngine(
 
         emitSound(CombatSoundEvent.Phase2Roar)
         spawnHitSparks(b.x, 148f, ArcaneViolet, 26)
-        spawnCallout("ZİHİN YANKISI!", b.x, 218f, ArcaneViolet, 1.32f)
+        spawnCallout("SALDIRI KOPYALANDI!", b.x, 224f, ArcaneViolet, 1.38f)
 
         state = state.copy(
             pendingImpacts = emptyList(),
+            phase2BannerTimer = 1.15f,
+            phaseBannerTitle = "SALDIRI KOPYALANDI!",
+            phaseBannerSubtitle = "HAREKETLERİN SANA KARŞI KULLANILIYOR!",
             boss = b.copy(
                 facing = dir,
                 action = BossAction.MIND_REPLAY_INTRO,
@@ -2100,8 +2105,8 @@ class CombatEngine(
         MindMoveKind.ATTACK_2 -> (heroAttackBaseDuration(PlayerAction.ATTACK_2) / HERO_ATTACK_SPEED).coerceAtLeast(0.14f)
         MindMoveKind.ATTACK_3 -> (heroAttackBaseDuration(PlayerAction.ATTACK_3) / HERO_ATTACK_SPEED).coerceAtLeast(0.14f)
         MindMoveKind.AIR_SLASH -> (heroAttackBaseDuration(PlayerAction.AIR_SLASH) / HERO_ATTACK_SPEED).coerceAtLeast(0.14f)
-        MindMoveKind.JUMP -> 0.36f
-        MindMoveKind.CROUCH -> 0.30f
+        MindMoveKind.JUMP -> 0.42f
+        MindMoveKind.CROUCH -> 0.32f
         MindMoveKind.DODGE_LEFT, MindMoveKind.DODGE_RIGHT -> DODGE_DURATION_SEC
     }
 
@@ -2226,7 +2231,7 @@ class CombatEngine(
                 } else {
                     m.readLagSec
                 }
-                val stillHasJumped = if (idleGap > 1.20f && decayedLag <= 0f) false else m.hasJumpedBeforeLag
+                val stillHasMixup = if (idleGap > 1.20f && decayedLag <= 0f) false else m.hasMixupBeforeLag
 
                 var nextAction = b.action
                 var nextTimer = b.actionTimer + dt
@@ -2277,14 +2282,17 @@ class CombatEngine(
                     }
                 }
 
-                // Trigger pending mirrored movement (jump / crouch / left-right slide)
+                // Trigger pending mirrored movement (jump / crouch / forward-back slide) — wait briefly if finishing block!
                 if (pendingMirror != null && pendingMirrorT >= 0f) {
                     pendingMirrorT -= dt
                     if (pendingMirrorT <= 0f) {
-                        val moveToMirror = pendingMirror
-                        pendingMirror = null
-                        pendingMirrorT = -1f
-                        if (nextAction != BossAction.MIND_BOSS_BLOCK) {
+                        if (nextAction == BossAction.MIND_BOSS_BLOCK) {
+                            // Hold until block finishes instead of discarding the mirrored movement
+                            pendingMirrorT = 0f
+                        } else {
+                            val moveToMirror = pendingMirror
+                            pendingMirror = null
+                            pendingMirrorT = -1f
                             when (moveToMirror) {
                                 MindMoveKind.JUMP -> {
                                     if (nextY <= 4f) {
@@ -2342,7 +2350,7 @@ class CombatEngine(
                     ),
                     mindReader = m.copy(
                         readLagSec = decayedLag,
-                        hasJumpedBeforeLag = stillHasJumped,
+                        hasMixupBeforeLag = stillHasMixup,
                         pendingBlockTimer = pendingBlock,
                         pendingMirrorMove = pendingMirror,
                         pendingMirrorTimer = pendingMirrorT
@@ -2507,7 +2515,7 @@ class CombatEngine(
                                 replayCurrentMove = null,
                                 replayHitEvaluated = false,
                                 readLagSec = 0f,
-                                hasJumpedBeforeLag = false,
+                                hasMixupBeforeLag = false,
                                 pendingBlockTimer = -1f,
                                 pendingMirrorMove = null,
                                 pendingMirrorTimer = -1f
@@ -2580,7 +2588,7 @@ class CombatEngine(
                             hitsRequiredForReplay = 1,
                             recordedMoves = emptyList(),
                             readLagSec = 0f,
-                            hasJumpedBeforeLag = false
+                            hasMixupBeforeLag = false
                         )
                     )
                 } else {
@@ -3282,7 +3290,7 @@ class CombatEngine(
                         p.x - (-ZOOM_ARENA_HALF_WIDTH + 24f)
                     ).coerceAtMost(420f).coerceAtLeast(310f)
                     val progress = spawned.toFloat() / CLONE_STORM_TOTAL_KICKS.toFloat()
-                    val syncTelegraph = (0.39f - progress * 0.08f).coerceAtLeast(0.30f)
+                    val syncTelegraph = (0.28f - progress * 0.06f).coerceAtLeast(0.22f)
                     val syncDive = (0.44f - progress * 0.08f).coerceAtLeast(0.35f)
                     val leftRunner = spawnFlyingKickClone(
                         attackIndex = spawned,
@@ -3368,7 +3376,7 @@ class CombatEngine(
                                     attackIndex = spawned,
                                     playerX = p.x,
                                     overrideTargetX = tx,
-                                    extraTelegraphSec = 0.02f * (k + 1)
+                                    extraTelegraphSec = 0.008f * (k + 1)
                                 )
                                 activeClones.add(extraClone)
                                 spawned++
@@ -3376,13 +3384,7 @@ class CombatEngine(
                         }
                     }
                 }
-                val nextIsSide = spawned < state.cloneStormTotal &&
-                    CLONE_STORM_SLOTS[CLONE_STORM_LAUNCH_ORDER[spawned]].kickType == FlyingKickType.SIDE_LOW_SWEEP
-                cloneSpawnTimer = if (firstSlot.kickType == FlyingKickType.SIDE_LOW_SWEEP && nextIsSide) {
-                    0.02f
-                } else {
-                    0.03f
-                }
+                cloneSpawnTimer = 0f
             }
         }
 
@@ -3509,7 +3511,7 @@ class CombatEngine(
                 }
 
                 FlyingKickPhase.RECOVERY -> {
-                    if (nextTimer >= 0.08f) {
+                    if (nextTimer >= 0.03f) {
                         completed++
                     } else {
                         nextClones.add(c.copy(timer = nextTimer))
@@ -3598,13 +3600,13 @@ class CombatEngine(
                 startX = overrideStartX ?: targetX
                 startY = slot.y.coerceIn(320f, 405f)
                 targetY = 0f
-                // Generous wait before plunging (0.64s -> 0.50s) so player can clearly read red floor marks & reposition!
-                telegraphDur = overrideTelegraphSec ?: (((0.64f - progress * 0.14f).coerceAtLeast(0.50f)) + extraTelegraphSec)
+                // Tighter inter-wave wait (0.44s -> 0.34s) so waves drop more frequently while keeping exact same fall speed!
+                telegraphDur = overrideTelegraphSec ?: (((0.44f - progress * 0.10f).coerceAtLeast(0.34f)) + extraTelegraphSec)
                 diveDur = overrideDiveSec ?: (0.54f - progress * 0.09f).coerceAtLeast(0.44f)
             }
 
             FlyingKickType.SIDE_LOW_SWEEP, FlyingKickType.SIDE_HIGH_KICK -> {
-                // Edge stretch/coil wind-up (0.39s -> 0.30s) + full-body sprint (0.44s -> 0.35s) at Yukina 1.00x pace!
+                // Brisk edge stretch/coil wind-up (0.28s -> 0.22s) + same full-body sprint speed (0.44s -> 0.35s)!
                 val rawFromLeft = slot.x < 0f
                 val fromLeft = when {
                     playerX < -360f -> false
@@ -3624,7 +3626,7 @@ class CombatEngine(
                 targetX = overrideTargetX ?: if (fromLeft) (playerX + 460f).coerceAtMost(ZOOM_ARENA_HALF_WIDTH + 110f)
                 else (playerX - 460f).coerceAtLeast(-ZOOM_ARENA_HALF_WIDTH - 110f)
                 targetY = 0f
-                telegraphDur = overrideTelegraphSec ?: (0.39f - progress * 0.09f).coerceAtLeast(0.30f)
+                telegraphDur = overrideTelegraphSec ?: (0.28f - progress * 0.06f).coerceAtLeast(0.22f)
                 diveDur = overrideDiveSec ?: (0.44f - progress * 0.09f).coerceAtLeast(0.35f)
             }
         }
