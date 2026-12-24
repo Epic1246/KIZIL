@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -32,14 +33,17 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.util.Locale
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.R
@@ -181,7 +185,7 @@ fun CombatScreen(
             )
         }
 
-        // 5. Title Overlay (Minimalist Luminous Typography — zero 60Hz recompositions!)
+        // 5. Title Overlay (Minimalist Cream Top-Left Vertical List — zero 60Hz recompositions!)
         AnimatedVisibility(
             visible = hud.screenMode == ScreenMode.TITLE,
             enter = fadeIn(),
@@ -190,7 +194,6 @@ fun CombatScreen(
             TitleScreenOverlay(
                 selectedBoss = hud.bossType,
                 soundEnabled = hud.soundEnabled,
-                snapshotState = snapshotState,
                 onSelectBoss = { viewModel.selectBoss(it) },
                 onStartBattle = { viewModel.startBattle() },
                 onToggleSound = { viewModel.toggleSound() }
@@ -1156,241 +1159,249 @@ private fun MinimalMenuTextAction(
 private fun TitleScreenOverlay(
     selectedBoss: BossType,
     soundEnabled: Boolean,
-    snapshotState: State<CombatSnapshot>,
     onSelectBoss: (BossType) -> Unit,
     onStartBattle: () -> Unit,
     onToggleSound: () -> Unit
 ) {
-    val themeGlow = when (selectedBoss) {
-        BossType.WHITE_KUNOICHI -> Color(0xFFFF4D6B)
-        BossType.MIND_READER -> Color(0xFFB54CFF)
-        BossType.CRIMSON_RONIN -> SunsetCrimson
-    }
-    val lineAccent = when (selectedBoss) {
-        BossType.WHITE_KUNOICHI -> Color(0xFFFF6E87)
-        BossType.MIND_READER -> Color(0xFFE02B8A)
-        BossType.CRIMSON_RONIN -> SunsetGold
-    }
+    val paperCream = Color(0xFFF7F4EC)
+    val paperCreamEdge = Color(0xFFF1ECE0)
+    val sumiBlack = Color(0xFF161514)
+    val mutedInk = Color(0xFF7D7870)
+    val hairlineInk = sumiBlack.copy(alpha = 0.18f)
+    val trLocale = remember { Locale.forLanguageTag("tr-TR") }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        // Subtle sunlit luminous backdrop & breathing bloom — rendered STRICTLY in Draw phase (0 recompositions!)
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val pulse = 0.88f + 0.12f * sin(snapshotState.value.worldTime * 2.2f)
-            val center = Offset(size.width * 0.5f, size.height * 0.45f)
-            drawRect(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        themeGlow.copy(alpha = 0.24f * pulse),
-                        Color(0xFF140812).copy(alpha = 0.56f),
-                        Color(0xFF07030A).copy(alpha = 0.78f)
-                    ),
-                    center = Offset(size.width * 0.5f, size.height * 0.5f),
-                    radius = size.maxDimension * 0.65f
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(Color(0xFFFAF8F2), paperCream, paperCreamEdge)
                 )
             )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        Color(0xFFFFE5B4).copy(alpha = 0.16f * pulse),
-                        themeGlow.copy(alpha = 0.14f * pulse),
-                        Color.Transparent
-                    ),
-                    center = center,
-                    radius = size.minDimension * 0.62f
-                ),
-                radius = size.minDimension * 0.62f,
-                center = center
-            )
-        }
+    ) {
+        // Quiet minimalist Japanese sumi-ink emblem watermark on the far right (echoing app icon)
+        Image(
+            painter = painterResource(id = R.drawable.ic_kizil_kilic_minimal_fg),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .padding(end = 36.dp)
+                .size(230.dp)
+                .alpha(0.085f)
+        )
 
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 24.dp, vertical = 12.dp)
+                .padding(start = 34.dp, top = 24.dp, end = 28.dp, bottom = 16.dp)
         ) {
-            // Bare luminous sound icon top-right (zero box)
-            IconButton(
-                onClick = onToggleSound,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .testTag("title_sound_button")
-            ) {
-                Icon(
-                    imageVector = if (soundEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
-                    contentDescription = stringResource(R.string.cd_sound_toggle),
-                    tint = Color(0xFFFFE7B8).copy(alpha = 0.88f),
-                    modifier = Modifier.size(22.dp)
-                )
-            }
-
-            // Center Minimalist Luminous Typography + Borderless Boss Selector + Glowing Text CTA
+            // Top-left vertical minimalist menu list
             Column(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(bottom = 18.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                modifier = Modifier.align(Alignment.TopStart),
+                horizontalAlignment = Alignment.Start
             ) {
                 Text(
-                    text = stringResource(R.string.game_subtitle),
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 10.sp,
+                    text = stringResource(R.string.app_name).uppercase(trLocale),
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontFamily = MarcellusFontFamily,
+                        fontSize = 16.sp,
+                        lineHeight = 20.sp,
                         letterSpacing = 5.sp,
-                        fontWeight = FontWeight.Medium,
-                        shadow = Shadow(Color.Black.copy(alpha = 0.75f), Offset(0f, 1f), 6f)
+                        fontWeight = FontWeight.Normal
                     ),
-                    color = SunsetPaleGold.copy(alpha = 0.85f)
+                    color = sumiBlack
                 )
 
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(3.dp))
 
                 Text(
-                    text = stringResource(R.string.app_name).uppercase(),
-                    style = MaterialTheme.typography.displayLarge.copy(
-                        fontFamily = CinzelFontFamily,
-                        fontSize = 42.sp,
-                        letterSpacing = 8.sp,
-                        fontWeight = FontWeight.Bold,
-                        shadow = Shadow(
-                            color = themeGlow.copy(alpha = 0.85f),
-                            offset = Offset(0f, 0f),
-                            blurRadius = 26f
-                        )
+                    text = "紅  ·  KILIÇ DÜELLOSU",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = MarcellusFontFamily,
+                        fontSize = 8.5.sp,
+                        letterSpacing = 3.sp,
+                        fontWeight = FontWeight.Normal
                     ),
-                    color = Color(0xFFFFFAF0)
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                MinimalLuminousHairline(
-                    accent = lineAccent,
-                    modifier = Modifier.width(260.dp)
+                    color = mutedInk
                 )
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // Minimalist borderless Boss Selector — pure aesthetic text on light
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(20.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    BossSelectorTextItem(
-                        subtitle = "BOSS I",
-                        name = "KARAN",
-                        selected = selectedBoss == BossType.CRIMSON_RONIN,
-                        glowColor = SunsetGold,
-                        onClick = { onSelectBoss(BossType.CRIMSON_RONIN) },
-                        modifier = Modifier.testTag("select_boss_1")
-                    )
-                    Box(
-                        modifier = Modifier
-                            .width(1.dp)
-                            .height(24.dp)
-                            .background(Color.White.copy(alpha = 0.24f))
-                    )
-                    BossSelectorTextItem(
-                        subtitle = "BOSS II",
-                        name = "YUKİNA",
-                        selected = selectedBoss == BossType.WHITE_KUNOICHI,
-                        glowColor = Color(0xFFFF5C77),
-                        onClick = { onSelectBoss(BossType.WHITE_KUNOICHI) },
-                        modifier = Modifier.testTag("select_boss_2")
-                    )
-                    Box(
-                        modifier = Modifier
-                            .width(1.dp)
-                            .height(24.dp)
-                            .background(Color.White.copy(alpha = 0.24f))
-                    )
-                    BossSelectorTextItem(
-                        subtitle = "BOSS III",
-                        name = "ZİHİN OKUYAN",
-                        selected = selectedBoss == BossType.MIND_READER,
-                        glowColor = Color(0xFFB54CFF),
-                        onClick = { onSelectBoss(BossType.MIND_READER) },
-                        modifier = Modifier.testTag("select_boss_3")
-                    )
-                }
+                Box(
+                    modifier = Modifier
+                        .width(34.dp)
+                        .height(0.8.dp)
+                        .background(hairlineInk)
+                )
 
-                Spacer(modifier = Modifier.height(18.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
-                // Luminous borderless Start Battle typography
-                MinimalMenuTextAction(
+                // Boss list stacked vertically from top-left
+                MinimalCreamBossItem(
+                    numeral = "I",
+                    name = "KARAN",
+                    selected = selectedBoss == BossType.CRIMSON_RONIN,
+                    inkColor = sumiBlack,
+                    mutedColor = mutedInk,
+                    onClick = { onSelectBoss(BossType.CRIMSON_RONIN) },
+                    modifier = Modifier.testTag("select_boss_1")
+                )
+                MinimalCreamBossItem(
+                    numeral = "II",
+                    name = "YUKİNA",
+                    selected = selectedBoss == BossType.WHITE_KUNOICHI,
+                    inkColor = sumiBlack,
+                    mutedColor = mutedInk,
+                    onClick = { onSelectBoss(BossType.WHITE_KUNOICHI) },
+                    modifier = Modifier.testTag("select_boss_2")
+                )
+                MinimalCreamBossItem(
+                    numeral = "III",
+                    name = "ZİHİN OKUYAN",
+                    selected = selectedBoss == BossType.MIND_READER,
+                    inkColor = sumiBlack,
+                    mutedColor = mutedInk,
+                    onClick = { onSelectBoss(BossType.MIND_READER) },
+                    modifier = Modifier.testTag("select_boss_3")
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Box(
+                    modifier = Modifier
+                        .width(34.dp)
+                        .height(0.8.dp)
+                        .background(hairlineInk)
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                // Primary start action and sound toggle in the same top-left vertical list
+                MinimalCreamListAction(
                     text = stringResource(R.string.btn_start_battle),
-                    onClick = onStartBattle,
-                    color = Color(0xFFFFFAF0),
-                    glowColor = themeGlow,
+                    inkColor = sumiBlack,
                     primary = true,
+                    onClick = onStartBattle,
                     modifier = Modifier.testTag("start_battle_button")
+                )
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                MinimalCreamListAction(
+                    text = if (soundEnabled) "SES  ·  AÇIK" else "SES  ·  KAPALI",
+                    inkColor = mutedInk,
+                    primary = false,
+                    onClick = onToggleSound,
+                    modifier = Modifier.testTag("title_sound_button")
                 )
             }
 
-            // Clean floating minimalist control line along bottom (no box/border!)
+            // Quiet bottom-left control guide
             Text(
-                text = "SOL: BLOK (-150/+120ms)   ·   SAĞ: SALDIRI   ·   ↑ ZIPLA   ·   ↓ EĞİL   ·   ←/→ KAÇIN",
+                text = "SOL: BLOK   ·   SAĞ: SALDIRI   ·   ↑ ZIPLA   ·   ↓ EĞİL   ·   ←/→ KAÇIN",
                 style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 10.5.sp,
-                    letterSpacing = 1.4.sp,
-                    shadow = Shadow(Color.Black.copy(alpha = 0.90f), Offset(0f, 1f), 6f)
+                    fontFamily = MarcellusFontFamily,
+                    fontSize = 8.5.sp,
+                    letterSpacing = 1.6.sp,
+                    fontWeight = FontWeight.Normal
                 ),
-                color = SunsetCreamText.copy(alpha = 0.78f),
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 2.dp)
+                color = mutedInk.copy(alpha = 0.82f),
+                modifier = Modifier.align(Alignment.BottomStart)
             )
         }
     }
 }
 
 @Composable
-private fun BossSelectorTextItem(
-    subtitle: String,
+private fun MinimalCreamBossItem(
+    numeral: String,
     name: String,
     selected: Boolean,
-    glowColor: Color,
+    inkColor: Color,
+    mutedColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val interaction = remember { MutableInteractionSource() }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .padding(vertical = 4.5.dp, horizontal = 2.dp)
+    ) {
+        Box(
+            modifier = Modifier.width(16.dp),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            if (selected) {
+                Box(
+                    modifier = Modifier
+                        .width(9.dp)
+                        .height(1.dp)
+                        .background(inkColor)
+                )
+            }
+        }
+        Text(
+            text = numeral,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontFamily = MarcellusFontFamily,
+                fontSize = 10.sp,
+                letterSpacing = 1.2.sp,
+                fontWeight = FontWeight.Normal
+            ),
+            color = if (selected) inkColor else mutedColor.copy(alpha = 0.72f),
+            modifier = Modifier.width(24.dp)
+        )
+        Text(
+            text = name,
+            style = MaterialTheme.typography.bodyMedium.copy(
+                fontFamily = MarcellusFontFamily,
+                fontSize = 12.5.sp,
+                letterSpacing = 3.2.sp,
+                fontWeight = FontWeight.Normal
+            ),
+            color = if (selected) inkColor else mutedColor.copy(alpha = 0.78f)
+        )
+    }
+}
+
+@Composable
+private fun MinimalCreamListAction(
+    text: String,
+    inkColor: Color,
+    primary: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val interaction = remember { MutableInteractionSource() }
     Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
+        horizontalAlignment = Alignment.Start,
         modifier = modifier
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 4.dp)
+            .padding(vertical = 4.dp, horizontal = 2.dp)
     ) {
         Text(
-            text = subtitle,
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontSize = 9.sp,
-                letterSpacing = 2.8.sp,
-                fontWeight = FontWeight.Medium
+            text = text,
+            style = MaterialTheme.typography.bodyMedium.copy(
+                fontFamily = MarcellusFontFamily,
+                fontSize = if (primary) 13.sp else 10.5.sp,
+                letterSpacing = if (primary) 4.sp else 2.6.sp,
+                fontWeight = FontWeight.Normal
             ),
-            color = if (selected) glowColor.copy(alpha = 0.92f) else SunsetCreamText.copy(alpha = 0.38f)
+            color = inkColor
         )
-        Spacer(modifier = Modifier.height(1.dp))
-        Text(
-            text = name,
-            style = MaterialTheme.typography.titleMedium.copy(
-                fontFamily = CinzelFontFamily,
-                fontSize = 17.sp,
-                letterSpacing = 4.sp,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                shadow = if (selected) Shadow(glowColor.copy(alpha = 0.85f), Offset(0f, 0f), 16f) else Shadow.None
-            ),
-            color = if (selected) Color(0xFFFFFAF0) else SunsetCreamText.copy(alpha = 0.45f)
-        )
-        Spacer(modifier = Modifier.height(4.dp))
-        Box(
-            modifier = Modifier
-                .width(if (selected) 58.dp else 0.dp)
-                .height(1.5.dp)
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(Color.Transparent, glowColor, Color.Transparent)
-                    )
-                )
-        )
+        if (primary) {
+            Spacer(modifier = Modifier.height(3.dp))
+            Box(
+                modifier = Modifier
+                    .width(74.dp)
+                    .height(0.8.dp)
+                    .background(inkColor.copy(alpha = 0.55f))
+            )
+        }
     }
 }
 

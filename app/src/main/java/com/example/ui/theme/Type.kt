@@ -13,6 +13,13 @@ val CinzelFontFamily = FontFamily(
     Font(R.font.cinzel, FontWeight.Bold)
 )
 
+val MarcellusFontFamily = FontFamily(
+    Font(R.font.marcellus_regular, FontWeight.Normal),
+    Font(R.font.marcellus_regular, FontWeight.Medium),
+    Font(R.font.marcellus_regular, FontWeight.SemiBold),
+    Font(R.font.marcellus_regular, FontWeight.Bold)
+)
+
 val PlusJakartaFontFamily = FontFamily(
     Font(R.font.plus_jakarta_sans, FontWeight.Normal),
     Font(R.font.plus_jakarta_sans, FontWeight.SemiBold),
