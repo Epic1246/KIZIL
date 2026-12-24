@@ -150,13 +150,7 @@ fun CombatScreen(
             )
         }
 
-        // 2. Floating World-Space Overlays (zero BoxWithConstraints subcomposition!)
-        if (hud.showComboBadge && containerSize.width > 0) {
-            BossOverheadComboBadge(snapshotState = snapshotState, containerSize = containerSize)
-        }
-        if (hud.showStaggerBadge && containerSize.width > 0) {
-            BossOverheadStaggerBadge(snapshotState = snapshotState, containerSize = containerSize)
-        }
+        // 2. Floating World-Space Callouts (zero stagger box & zero 1/3 combo box!)
         if (hud.hasCallouts && containerSize.width > 0) {
             FloatingCalloutsLayer(snapshotState = snapshotState, containerSize = containerSize)
         }
@@ -237,161 +231,6 @@ fun CombatScreen(
 }
 
 @Composable
-private fun BossOverheadComboBadge(
-    snapshotState: State<CombatSnapshot>,
-    containerSize: IntSize
-) {
-    // Only recompose text/border when hit index or parried state changes; position updates in placement phase!
-    val badgeKey by remember {
-        derivedStateOf {
-            val s = snapshotState.value
-            val total = s.boss.activePattern?.hits?.size ?: 0
-            val cur = min(s.boss.currentHitIndex + 1, total)
-            val parried = s.boss.comboParriedCount >= cur
-            Triple(cur, total, parried)
-        }
-    }
-    val (currentNum, total, isParried) = badgeKey
-    if (total <= 0) return
-
-    var badgeWidthPx by remember { mutableIntStateOf(0) }
-    var badgeHeightPx by remember { mutableIntStateOf(0) }
-    val wPx = containerSize.width.toFloat()
-    val hPx = containerSize.height.toFloat()
-
-    val borderAccent = if (isParried) ParryFlashGold else Color(0xFFFFD866)
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .onSizeChanged {
-                badgeWidthPx = it.width
-                badgeHeightPx = it.height
-            }
-            .offset {
-                val s = snapshotState.value
-                val headOffsetY = when (s.bossType) {
-                    BossType.WHITE_KUNOICHI -> 222f
-                    BossType.MIND_READER -> 226f
-                    BossType.CRIMSON_RONIN -> 230f
-                }
-                val cam = s.camera
-                val baseScale = (hPx / 320f) * cam.zoom
-                val groundY = hPx * 0.82f + (cam.y - 102f) * baseScale * 0.45f
-                val rawSx = wPx * 0.5f + (s.boss.x - cam.x) * baseScale
-                val rawSy = groundY - (s.boss.y + headOffsetY) * baseScale
-                val clampedSx = rawSx.coerceIn(48f, (wPx - 48f).coerceAtLeast(48f))
-                val clampedSy = rawSy.coerceIn(60f, (hPx - 44f).coerceAtLeast(60f))
-                IntOffset(
-                    (clampedSx - badgeWidthPx * 0.5f).roundToInt(),
-                    (clampedSy - badgeHeightPx * 0.5f).roundToInt()
-                )
-            }
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        Color(0xFF1A0710).copy(alpha = 0.96f),
-                        Color(0xFF0A050C).copy(alpha = 0.96f)
-                    )
-                ),
-                RoundedCornerShape(4.dp)
-            )
-            .border(1.5.dp, borderAccent, RoundedCornerShape(4.dp))
-            .padding(horizontal = 6.dp, vertical = 1.dp)
-            .testTag("boss_combo_counter")
-    ) {
-        Text(
-            text = "$currentNum/$total",
-            style = MaterialTheme.typography.labelLarge.copy(
-                fontSize = 14.sp,
-                lineHeight = 16.sp,
-                fontWeight = FontWeight.Black,
-                letterSpacing = 0.5.sp,
-                shadow = Shadow(
-                    color = if (isParried) ParryFlashGold else SunsetCrimson,
-                    offset = Offset(0f, 0f),
-                    blurRadius = 10f
-                )
-            ),
-            color = if (isParried) ParryFlashGold else Color(0xFFFFFDF2)
-        )
-    }
-}
-
-@Composable
-private fun BossOverheadStaggerBadge(
-    snapshotState: State<CombatSnapshot>,
-    containerSize: IntSize
-) {
-    // Quantize countdown display to 0.1s (10 Hz instead of 60-120 Hz!) while offset tracks smoothly in placement phase
-    val tenthSec by remember {
-        derivedStateOf {
-            val b = snapshotState.value.boss
-            val rem = (b.actionDuration - b.actionTimer).coerceAtLeast(0f)
-            (rem * 10f).roundToInt() to b.actionDuration.coerceAtLeast(0.01f)
-        }
-    }
-    val remaining = tenthSec.first / 10f
-    val frac = (remaining / tenthSec.second).coerceIn(0f, 1f)
-
-    var badgeWidthPx by remember { mutableIntStateOf(0) }
-    var badgeHeightPx by remember { mutableIntStateOf(0) }
-    val wPx = containerSize.width.toFloat()
-    val hPx = containerSize.height.toFloat()
-
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier
-            .onSizeChanged {
-                badgeWidthPx = it.width
-                badgeHeightPx = it.height
-            }
-            .offset {
-                val s = snapshotState.value
-                val boss = s.boss
-                val cam = s.camera
-                val baseScale = (hPx / 320f) * cam.zoom
-                val groundY = hPx * 0.82f + (cam.y - 102f) * baseScale * 0.45f
-                val rawSx = wPx * 0.5f + (boss.x - cam.x) * baseScale
-                val rawSy = groundY - (boss.y + 238f) * baseScale
-                val clampedSx = rawSx.coerceIn(72f, (wPx - 72f).coerceAtLeast(72f))
-                val clampedSy = rawSy.coerceIn(66f, (hPx - 48f).coerceAtLeast(66f))
-                IntOffset(
-                    (clampedSx - badgeWidthPx * 0.5f).roundToInt(),
-                    (clampedSy - badgeHeightPx * 0.5f).roundToInt()
-                )
-            }
-            .background(DuskDeepVoid.copy(alpha = 0.82f), RoundedCornerShape(7.dp))
-            .border(1.dp, ParryFlashGold.copy(alpha = 0.85f), RoundedCornerShape(7.dp))
-            .padding(horizontal = 10.dp, vertical = 4.dp)
-            .testTag("boss_stagger_badge")
-    ) {
-        Text(
-            text = "SERSEMLEDİ ${String.format("%.1f", remaining)}s",
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontWeight = FontWeight.Black,
-                letterSpacing = 1.sp
-            ),
-            color = ParryFlashGold
-        )
-        Spacer(modifier = Modifier.height(3.dp))
-        Box(
-            modifier = Modifier
-                .width(78.dp)
-                .height(4.dp)
-                .clip(RoundedCornerShape(2.dp))
-                .background(Color.Black.copy(alpha = 0.7f))
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .fillMaxWidth(frac)
-                    .background(Brush.horizontalGradient(listOf(SunsetEmberOrange, ParryFlashGold)))
-            )
-        }
-    }
-}
-
-@Composable
 private fun FloatingCalloutsLayer(
     snapshotState: State<CombatSnapshot>,
     containerSize: IntSize
@@ -439,13 +278,20 @@ private fun CombatHudOverlay(
     onPauseClick: () -> Unit,
     onSoundToggle: () -> Unit
 ) {
+    val hudCream = Color(0xFFF7F4EC)
+    val hudSumi = Color(0xFF161514)
+    val hudMutedInk = Color(0xFF5D5850)
+    val hudCrimson = Color(0xFF8F1D2C)
+    val hudHealSage = Color(0xFF2B7A54)
+    val hudTextHalo = Shadow(color = hudCream.copy(alpha = 0.94f), offset = Offset.Zero, blurRadius = 6f)
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp)
     ) {
-        // TOP BAR: Player HP (Left) + Boss HP (Right) + Utility Buttons
+        // TOP BAR: Higher, ultra-clean minimalist cream & sumi-black HP bars matching the new menu aesthetic
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -453,44 +299,46 @@ private fun CombatHudOverlay(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.Top
         ) {
-            // Left: Player Vitality + Quick Controls
+            // Left: Minimalist Cream Utility Buttons + Player Vitality Bar
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 IconButton(
                     onClick = onPauseClick,
                     modifier = Modifier
+                        .size(28.dp)
                         .testTag("pause_button")
-                        .background(DuskDeepVoid.copy(alpha = 0.55f), CircleShape)
-                        .border(1.dp, SunsetGold.copy(alpha = 0.35f), CircleShape)
+                        .background(hudCream.copy(alpha = 0.88f), CircleShape)
+                        .border(0.8.dp, hudSumi.copy(alpha = 0.34f), CircleShape)
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Pause,
                         contentDescription = stringResource(R.string.cd_pause_button),
-                        tint = SunsetCreamText,
-                        modifier = Modifier.size(20.dp)
+                        tint = hudSumi,
+                        modifier = Modifier.size(15.dp)
                     )
                 }
 
                 IconButton(
                     onClick = onSoundToggle,
                     modifier = Modifier
+                        .size(28.dp)
                         .testTag("sound_toggle_button")
-                        .background(DuskDeepVoid.copy(alpha = 0.55f), CircleShape)
-                        .border(1.dp, SunsetGold.copy(alpha = 0.35f), CircleShape)
+                        .background(hudCream.copy(alpha = 0.88f), CircleShape)
+                        .border(0.8.dp, hudSumi.copy(alpha = 0.34f), CircleShape)
                 ) {
                     Icon(
                         imageVector = if (hud.soundEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
                         contentDescription = stringResource(R.string.cd_sound_toggle),
-                        tint = SunsetGold,
-                        modifier = Modifier.size(20.dp)
+                        tint = hudSumi,
+                        modifier = Modifier.size(15.dp)
                     )
                 }
 
                 Spacer(modifier = Modifier.width(4.dp))
 
-                Column(modifier = Modifier.width(184.dp)) {
+                Column(modifier = Modifier.width(178.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -498,38 +346,55 @@ private fun CombatHudOverlay(
                     ) {
                         Text(
                             text = "SAVAŞÇI",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = SunsetPaleGold
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = MarcellusFontFamily,
+                                fontSize = 9.5.sp,
+                                letterSpacing = 2.4.sp,
+                                fontWeight = FontWeight.Normal,
+                                shadow = hudTextHalo
+                            ),
+                            color = hudSumi
                         )
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             if (hud.playerHealGlow) {
                                 Text(
                                     text = "+5",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
-                                    color = Color(0xFF5CF2A0)
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontFamily = MarcellusFontFamily,
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        shadow = hudTextHalo
+                                    ),
+                                    color = hudHealSage
                                 )
                             }
                             Text(
                                 text = "${hud.playerHp}/${hud.playerMaxHp}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = SunsetCreamText
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = MarcellusFontFamily,
+                                    fontSize = 9.5.sp,
+                                    letterSpacing = 1.4.sp,
+                                    fontWeight = FontWeight.Normal,
+                                    shadow = hudTextHalo
+                                ),
+                                color = hudSumi
                             )
                         }
                     }
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(3.dp))
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(10.dp)
-                            .clip(RoundedCornerShape(3.dp))
-                            .background(DuskDeepVoid.copy(alpha = 0.85f))
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(1.dp))
+                            .background(hudCream.copy(alpha = 0.90f))
                             .border(
-                                1.dp,
-                                if (hud.playerHealGlow) Color(0xFF5CF2A0) else SunsetGold.copy(alpha = 0.55f),
-                                RoundedCornerShape(3.dp)
+                                0.8.dp,
+                                if (hud.playerHealGlow) hudHealSage else hudSumi.copy(alpha = 0.56f),
+                                RoundedCornerShape(1.dp)
                             )
                     ) {
                         val ratio = (hud.playerHp.toFloat() / hud.playerMaxHp).coerceIn(0f, 1f)
@@ -537,75 +402,69 @@ private fun CombatHudOverlay(
                             modifier = Modifier
                                 .fillMaxHeight()
                                 .fillMaxWidth(ratio)
-                                .background(
-                                    Brush.horizontalGradient(
-                                        if (hud.playerHealGlow) {
-                                            listOf(Color(0xFF1F9D63), Color(0xFF5CF2A0), SunsetPaleGold)
-                                        } else {
-                                            listOf(SunsetCrimsonDark, PlayerHpCrimson, SunsetEmberOrange)
-                                        }
-                                    )
-                                )
+                                .background(if (hud.playerHealGlow) hudHealSage else hudCrimson)
                         )
                     }
                 }
             }
 
-            // Right: Boss Nameplate, Multi-Phase Health Bar, and Twin Clone Badge
+            // Right: Minimalist Boss Nameplate, Hairline Cream/Sumi Health Bar & Quiet Status Text
             Column(
-                modifier = Modifier.widthIn(min = 250.dp, max = 360.dp),
+                modifier = Modifier.widthIn(min = 236.dp, max = 330.dp),
                 horizontalAlignment = Alignment.End
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
                     if (hud.bossPhase >= 2) {
                         val phaseLabel = if (hud.bossPhase >= 3) "FAZ III" else "FAZ II"
-                        val badgeBg = if (hud.bossPhase >= 3) Color(0xFFFFEDF1) else BossPhase2Flame
-                        val badgeFg = if (hud.bossPhase >= 3) Color(0xFF960018) else DuskDeepVoid
                         Text(
                             text = phaseLabel,
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Black),
-                            color = badgeFg,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = MarcellusFontFamily,
+                                fontSize = 8.sp,
+                                letterSpacing = 1.8.sp,
+                                fontWeight = FontWeight.Normal
+                            ),
+                            color = hudCream,
                             modifier = Modifier
-                                .background(badgeBg, RoundedCornerShape(4.dp))
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                .background(hudSumi.copy(alpha = 0.88f), RoundedCornerShape(1.dp))
+                                .padding(horizontal = 5.dp, vertical = 1.dp)
                         )
                     }
                     Text(
-                        text = "${hud.bossTitle} — ${hud.bossName}",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = when (hud.bossType) {
-                            BossType.WHITE_KUNOICHI -> Color(0xFFF6F9FF)
-                            BossType.MIND_READER -> Color(0xFFE7C6FF)
-                            BossType.CRIMSON_RONIN -> SunsetPaleGold
-                        }
+                        text = "${hud.bossTitle}  ·  ${hud.bossName}",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = MarcellusFontFamily,
+                            fontSize = 10.5.sp,
+                            letterSpacing = 2.6.sp,
+                            fontWeight = FontWeight.Normal,
+                            shadow = hudTextHalo
+                        ),
+                        color = hudSumi
                     )
                 }
 
-                Spacer(modifier = Modifier.height(5.dp))
+                Spacer(modifier = Modifier.height(3.dp))
 
                 val isKunoichi = hud.bossType == BossType.WHITE_KUNOICHI
                 val isMindReader = hud.bossType == BossType.MIND_READER
+                val bossFillColor = when {
+                    isMindReader && hud.bossPhase >= 2 -> Color(0xFF6B1839)
+                    isMindReader -> Color(0xFF231C2B)
+                    isKunoichi && hud.bossPhase >= 3 -> Color(0xFF8F1D2C)
+                    isKunoichi -> Color(0xFF9C2234)
+                    hud.bossPhase >= 2 -> Color(0xFF8F1D2C)
+                    else -> hudSumi
+                }
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(13.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(DuskDeepVoid.copy(alpha = 0.88f))
-                        .border(
-                            1.dp,
-                            when {
-                                isMindReader && hud.bossPhase >= 2 -> Color(0xFFE02B8A)
-                                isMindReader -> Color(0xFFB54CFF)
-                                isKunoichi && hud.bossPhase >= 3 -> Color(0xFFFFD8E2)
-                                isKunoichi -> Color(0xFFE6334D)
-                                hud.bossPhase >= 2 -> BossPhase2Flame
-                                else -> SunsetGold.copy(alpha = 0.65f)
-                            },
-                            RoundedCornerShape(4.dp)
-                        )
+                        .height(7.dp)
+                        .clip(RoundedCornerShape(1.dp))
+                        .background(hudCream.copy(alpha = 0.92f))
+                        .border(0.8.dp, hudSumi.copy(alpha = 0.60f), RoundedCornerShape(1.dp))
                 ) {
                     val bossRatio = (hud.bossHp.toFloat() / hud.bossMaxHp).coerceIn(0f, 1f)
                     Box(
@@ -613,18 +472,7 @@ private fun CombatHudOverlay(
                             .fillMaxHeight()
                             .fillMaxWidth(bossRatio)
                             .align(Alignment.CenterEnd)
-                            .background(
-                                Brush.horizontalGradient(
-                                    when {
-                                        isMindReader && hud.bossPhase >= 2 -> listOf(Color(0xFFF5D4FF), Color(0xFFE02B8A), Color(0xFF4C085E))
-                                        isMindReader -> listOf(Color(0xFFD6A8FF), Color(0xFF8C30E8), Color(0xFF280B42))
-                                        isKunoichi && hud.bossPhase >= 3 -> listOf(Color(0xFFFFFFFF), Color(0xFFFF4D6B), Color(0xFF8C041A))
-                                        isKunoichi -> listOf(Color(0xFFF3F7FF), Color(0xFFE52242), Color(0xFF8F061D))
-                                        hud.bossPhase >= 2 -> listOf(SunsetGold, BossPhase2Flame, SunsetCrimson)
-                                        else -> listOf(SunsetEmberOrange, BossHpCrimson, SunsetCrimsonDark)
-                                    }
-                                )
-                            )
+                            .background(bossFillColor)
                     )
                     if (hud.bossTotalPhases >= 3 && hud.bossPhase3ThresholdRatio != null) {
                         val p2 = hud.bossPhase2ThresholdRatio.coerceIn(0.25f, 0.85f)
@@ -633,16 +481,16 @@ private fun CombatHudOverlay(
                             Spacer(modifier = Modifier.weight((1f - p2).coerceAtLeast(0.01f)))
                             Box(
                                 modifier = Modifier
-                                    .width(2.dp)
+                                    .width(1.dp)
                                     .fillMaxHeight()
-                                    .background(SunsetPaleGold.copy(alpha = 0.90f))
+                                    .background(hudCream.copy(alpha = 0.92f))
                             )
                             Spacer(modifier = Modifier.weight((p2 - p3).coerceAtLeast(0.01f)))
                             Box(
                                 modifier = Modifier
-                                    .width(2.dp)
+                                    .width(1.dp)
                                     .fillMaxHeight()
-                                    .background(Color(0xFFFFD8E2).copy(alpha = 0.96f))
+                                    .background(hudCream.copy(alpha = 0.92f))
                             )
                             Spacer(modifier = Modifier.weight(p3.coerceAtLeast(0.01f)))
                         }
@@ -652,9 +500,9 @@ private fun CombatHudOverlay(
                             Spacer(modifier = Modifier.weight((1f - p2).coerceAtLeast(0.01f)))
                             Box(
                                 modifier = Modifier
-                                    .width(2.dp)
+                                    .width(1.dp)
                                     .fillMaxHeight()
-                                    .background(if (isMindReader) Color(0xFFE7C6FF) else SunsetPaleGold.copy(alpha = 0.85f))
+                                    .background(hudCream.copy(alpha = 0.92f))
                             )
                             Spacer(modifier = Modifier.weight(p2.coerceAtLeast(0.01f)))
                         }
@@ -662,36 +510,42 @@ private fun CombatHudOverlay(
                 }
 
                 if (hud.twinCloneActive) {
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(3.dp))
                     Text(
                         text = stringResource(R.string.twin_clone_active_badge),
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, letterSpacing = 0.8.sp),
-                        color = Color(0xFFFFD8E0),
-                        modifier = Modifier
-                            .background(Color(0xFF280610).copy(alpha = 0.80f), RoundedCornerShape(4.dp))
-                            .border(1.dp, Color(0xFFE52242).copy(alpha = 0.70f), RoundedCornerShape(4.dp))
-                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = MarcellusFontFamily,
+                            fontSize = 8.5.sp,
+                            letterSpacing = 1.6.sp,
+                            fontWeight = FontWeight.Normal,
+                            shadow = hudTextHalo
+                        ),
+                        color = hudSumi
                     )
                 }
 
-                if (isMindReader && hud.screenMode == ScreenMode.PLAYING) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    val badgeText = when {
-                        hud.bossAction == BossAction.MIND_KNOCKDOWN_STUN -> "YERE SERİLDİ — KOPYALANIYOR!"
+                if (isMindReader && hud.screenMode == ScreenMode.PLAYING && hud.bossAction != BossAction.STAGGERED) {
+                    Spacer(modifier = Modifier.height(3.dp))
+                    val statusLine = when {
+                        hud.bossAction == BossAction.MIND_KNOCKDOWN_STUN -> "YERE SERİLDİ  ·  KOPYALANIYOR"
                         hud.bossAction == BossAction.MIND_REPLAY_INTRO ||
-                            hud.bossAction == BossAction.MIND_REPLAY_EXECUTE -> "SALDIRI KOPYALANDI!"
-                        hud.mindControlActive -> "ZİHİN KONTROLÜ — 1 VURUŞ = SERSEM + KOPYA"
-                        else -> "1 VURUŞ = YERE SER + KOPYA"
+                            hud.bossAction == BossAction.MIND_REPLAY_EXECUTE -> "SALDIRI KOPYALANDI"
+                        hud.mindControlActive ->
+                            "ZİHİN KONTROLÜ (${hud.mindControlHitsCompleted}/2)  ·  KILIÇ %${hud.mindAttackLagPct}  ·  HAREKET %${hud.mindMovementLagPct}"
+                        else ->
+                            "KILIÇ %${hud.mindAttackLagPct}  ·  HAREKET %${hud.mindMovementLagPct}"
                     }
                     Text(
-                        text = badgeText,
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, letterSpacing = 0.9.sp, fontWeight = FontWeight.Bold),
-                        color = if (hud.mindControlActive) Color(0xFFFFC2E2) else Color(0xFFE7C6FF),
-                        modifier = Modifier
-                            .testTag("mind_reader_status_badge")
-                            .background(Color(0xFF1A0726).copy(alpha = 0.85f), RoundedCornerShape(4.dp))
-                            .border(1.dp, (if (hud.mindControlActive) Color(0xFFE02B8A) else Color(0xFFB54CFF)).copy(alpha = 0.80f), RoundedCornerShape(4.dp))
-                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                        text = statusLine,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = MarcellusFontFamily,
+                            fontSize = 8.5.sp,
+                            letterSpacing = 1.5.sp,
+                            fontWeight = FontWeight.Normal,
+                            shadow = hudTextHalo
+                        ),
+                        color = if (hud.mindControlActive) hudCrimson else hudMutedInk,
+                        modifier = Modifier.testTag("mind_reader_status_badge")
                     )
                 }
             }

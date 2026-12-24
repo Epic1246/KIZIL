@@ -572,7 +572,7 @@ class CombatEngineTest {
                 if (overheadActive > maxConcurrentOverhead) maxConcurrentOverhead = overheadActive
                 if (sideActive > maxConcurrentSide) maxConcurrentSide = sideActive
                 if (sideActive > 0) {
-                    assertEquals("Side sprints must never overlap with overhead dive kicks", sideActive, activeList.size)
+                    assertTrue("At most 2 synchronized ground side runners should be active at once", sideActive <= 2)
                     if (sideActive == 2) {
                         assertEquals("Dual side runners must face opposite directions", 0f, sideActiveList[0].facing + sideActiveList[1].facing, 0.01f)
                         assertEquals("Dual side runners must have identical coil telegraph duration", sideActiveList[0].telegraphDur, sideActiveList[1].telegraphDur, 0.001f)
@@ -733,15 +733,26 @@ class CombatEngineTest {
                             break
                         }
                     }
-                } else if (active != null && active.kickType == FlyingKickType.OVERHEAD_DIVE &&
+                }
+                val overheadTarget = snap.flyingKickClones.firstOrNull {
+                    it.kickType == FlyingKickType.OVERHEAD_DIVE &&
+                        it.phase == FlyingKickPhase.DIVING &&
+                        abs(it.targetX - snap.player.x) < 42f
+                }
+                val noNearbySideRunner = snap.flyingKickClones.none {
+                    it.kickType == FlyingKickType.SIDE_LOW_SWEEP &&
+                        it.phase == FlyingKickPhase.DIVING &&
+                        abs(it.x - snap.player.x) < 220f
+                }
+                if (overheadTarget != null &&
+                    noNearbySideRunner &&
                     !verifiedOverheadDamageOnly &&
                     snap.player.action == PlayerAction.IDLE &&
-                    snap.player.iFramesTimer <= 0f &&
-                    snap.flyingKickClones.none { it.kickType != FlyingKickType.OVERHEAD_DIVE }
+                    snap.player.iFramesTimer <= 0f
                 ) {
                     // Stand still under vertical overhead dive -> must deal 5 dmg WITHOUT KNOCKDOWN_STUN!
                     val hpBefore = snap.player.hp
-                    for (sub in 0 until 60) {
+                    for (sub in 0 until 45) {
                         engine2.tick(1f / 60f)
                         val after = engine2.getSnapshot()
                         if (after.player.hp < hpBefore) {
@@ -751,7 +762,7 @@ class CombatEngineTest {
                             break
                         }
                     }
-                } else if (active != null && active.kickType == FlyingKickType.OVERHEAD_DIVE) {
+                } else if (active != null && active.kickType == FlyingKickType.OVERHEAD_DIVE && verifiedOverheadDamageOnly) {
                     if (active.phase == FlyingKickPhase.DIVING && abs(active.targetX - snap.player.x) < 140f && snap.player.iFramesTimer <= 0.04f) {
                         engine2.onDodgeSwipe(if (snap.player.x > 0f) -1f else 1f)
                     }
@@ -974,35 +985,53 @@ class CombatEngineTest {
         assertEquals(BossAction.MIND_MIRROR_DODGE_RIGHT, engine.getSnapshot().boss.action)
         advance(engine, 0.85f)
 
-        // Wait for lag & mix-up gate to decay back to 0 -> PURE attack-only spam WITHOUT jump/crouch/dodge MUST keep 0ms lag!
-        advance(engine, 1.4f)
+        // Wait for lag to decay back to 0 -> PURE attack-only spam WITHOUT jump/crouch/dodge MUST keep movementLagSec == 0f and 0 damage!
+        advance(engine, 2.2f)
         val bossHpBeforePlainAttackOnly = engine.getSnapshot().boss.hp
-        for (i in 0 until 4) {
+        for (i in 0 until 5) {
             engine.onAttackInput()
             advance(engine, 0.28f)
         }
+        assertTrue("Sword attacks must accumulate attackLagSec", engine.getSnapshot().mindReader.attackLagSec > 0f)
+        assertEquals("Pure sword attacks must NOT accumulate movementLagSec", 0f, engine.getSnapshot().mindReader.movementLagSec, 0.0001f)
         assertEquals(
-            "Plain attack spam alone (without jump/crouch/dodge mix-up) must keep Mind Reader ms lag at 0f",
+            "Plain attack spam alone (without filling movement lag) must keep effective readLagSec at 0f",
             0f,
             engine.getSnapshot().mindReader.readLagSec,
             0.0001f
         )
         assertEquals(
-            "Plain attacks alone without mix-ups must all be blocked (0 damage)",
+            "Plain attacks alone without movement lag must all be blocked (0 damage)",
             bossHpBeforePlainAttackOnly,
             engine.getSnapshot().boss.hp
         )
 
-        // Performing ANY non-attack movement (e.g. crouch or dodge — NOT restricted to jump!) immediately unlocks & builds ms lag!
+        // Wait for decay, then do movement-only mix-ups -> fills movementLagSec but NOT attackLagSec, so 1 single slash is STILL blocked!
+        advance(engine, 2.4f)
         engine.onCrouchSwipe()
-        advance(engine, 0.05f)
-        assertTrue("Any non-attack mix-up (crouch/dodge/jump) must unlock hasMixupBeforeLag", engine.getSnapshot().mindReader.hasMixupBeforeLag)
-        assertTrue("Non-attack mix-up must start accumulating ms lag immediately", engine.getSnapshot().mindReader.readLagSec > 0f)
+        advance(engine, 0.12f)
+        engine.onDodgeSwipe(-1f)
+        advance(engine, 0.30f)
+        engine.onDodgeSwipe(1f)
+        advance(engine, 0.30f)
+        engine.onCrouchSwipe()
+        advance(engine, 0.12f)
+        engine.onJumpSwipe()
+        advance(engine, 0.08f)
+        assertTrue("Non-attack movements must fill movementLagSec", engine.getSnapshot().mindReader.movementLagSec >= CombatEngine.MIND_MOVEMENT_LAG_TARGET_SEC - 0.001f)
+        assertEquals("Pure movements must NOT fill attackLagSec", 0f, engine.getSnapshot().mindReader.attackLagSec, 0.0001f)
+        // One isolated slash after movement-only is still blocked until sword lag also fills!
+        advance(engine, 0.55f) // land from jump
+        val hpBeforeSingleSlash = engine.getSnapshot().boss.hp
+        engine.onAttackInput()
+        advance(engine, 0.30f)
+        assertEquals("1 slash after movement-only must still be blocked until sword lag also fills", hpBeforeSingleSlash, engine.getSnapshot().boss.hp)
 
-        // 4. Relentless continuous mix-ups (jump/crouch/dodge) + attacks build ms lag -> 1 single hit deals bonus dmg,
-        //    knocks Mind Reader flat into MIND_KNOCKDOWN_STUN, shows SALDIRI KOPYALANDI!, and replays ALL moves (including movement)!
+        // 4. Relentless continuous mix-ups (jump/crouch/dodge) + sword attacks fill BOTH lag buckets ->
+        //    1 single hit deals doubled 4.40x dmg (>= 110 HP), knocks Mind Reader flat into MIND_KNOCKDOWN_STUN,
+        //    shows SALDIRI KOPYALANDI!, replays ALL moves, and in Mind Control requires 2 hits + 2 replays -> 10s STAGGER!
         var sawKnockdownStun = false
-        var verifiedSingleHitBonusDamage = false
+        var verifiedDoubleBreakthroughDamage = false
         var sawReplayIntro = false
         var sawCopiedAttackWarning = false
         var sawReplayExecute = false
@@ -1012,24 +1041,29 @@ class CombatEngineTest {
         var sawMindControlCutscene = false
         var sawMindControlStage2Agony = false
         var sawMindControlActive = false
+        var sawMindControlHit1 = false
+        var sawMindControlHit2 = false
+        var sawMindControl10sStagger = false
         var prevBossHp = engine.getSnapshot().boss.hp
 
         assertEquals("Mind Reader must ALWAYS trigger on 1 hit from the start", 1, engine.getSnapshot().mindReader.hitsRequiredForReplay)
 
         var stepCounter = 0
-        for (frame in 0 until 18000) {
+        for (frame in 0 until 24000) {
             val snap = engine.getSnapshot()
             if (snap.boss.hp < prevBossHp) {
                 val dealt = prevBossHp - snap.boss.hp
-                if (!verifiedSingleHitBonusDamage) {
+                if (!verifiedDoubleBreakthroughDamage && !snap.mindReader.mindControlActive) {
                     assertTrue(
-                        "Single breakthrough hit on Mind Reader must deal boosted damage (>= 55 HP, was $dealt)",
-                        dealt >= 55
+                        "Breakthrough hit on Mind Reader must deal 2x doubled damage (>= 110 HP, was $dealt)",
+                        dealt >= 110
                     )
-                    verifiedSingleHitBonusDamage = true
+                    verifiedDoubleBreakthroughDamage = true
                 }
                 prevBossHp = snap.boss.hp
             }
+            if (snap.mindReader.mindControlHitsCompleted >= 1) sawMindControlHit1 = true
+            if (snap.mindReader.mindControlHitsCompleted >= 2) sawMindControlHit2 = true
             if (snap.screenMode == ScreenMode.VICTORY) break
             if (snap.screenMode == ScreenMode.DEFEAT) {
                 break
@@ -1037,6 +1071,20 @@ class CombatEngineTest {
 
             when (snap.boss.action) {
                 BossAction.MIND_KNOCKDOWN_STUN -> sawKnockdownStun = true
+                BossAction.STAGGERED -> {
+                    if (snap.mindReader.mindControlFinaleStaggerUnlocked) {
+                        assertEquals(
+                            "Mind Control finale must enter 10s stagger after 2nd replay",
+                            CombatEngine.BOSS_ULTIMATE_STAGGER_SEC,
+                            snap.boss.actionDuration,
+                            0.01f
+                        )
+                        assertTrue("Controls must restore to normal once 10s stagger starts", !snap.mindReader.mindControlActive)
+                        sawMindControl10sStagger = true
+                        // Finish her off cleanly during the 10s stagger!
+                        if (frame % 12 == 0) engine.onAttackInput()
+                    }
+                }
                 BossAction.MIND_REPLAY_INTRO -> {
                     sawReplayIntro = true
                     if (snap.phaseBannerTitle == "SALDIRI KOPYALANDI!") {
@@ -1090,7 +1138,7 @@ class CombatEngineTest {
                 else -> {
                     if (snap.mindReader.mindControlActive) {
                         sawMindControlActive = true
-                        assertEquals("Mind Control must require only 1 hit to trigger Mirror Replay", 1, snap.mindReader.hitsRequiredForReplay)
+                        assertEquals("Mind Control must require 1 hit per replay", 1, snap.mindReader.hitsRequiredForReplay)
                         // Verify every control moved away from its default slot (true derangement!)
                         val defaults = com.example.game.model.defaultControlMapping()
                         for ((inp, defaultAct) in defaults) {
@@ -1100,20 +1148,20 @@ class CombatEngineTest {
                             )
                         }
                     }
-                    // Apply continuous rapid mix-up pressure (crouch/dodge/jump + full attacks)!
+                    // Apply continuous rapid mix-up pressure filling BOTH movement lag AND sword lag!
                     val inMidSwing = snap.player.action == PlayerAction.ATTACK_1 ||
                         snap.player.action == PlayerAction.ATTACK_2 ||
                         snap.player.action == PlayerAction.ATTACK_3 ||
                         snap.player.action == PlayerAction.AIR_SLASH
                     if (!inMidSwing && frame % 6 == 0 && snap.player.action != PlayerAction.MIND_CONTROLLED) {
-                        val desiredAction = if (!snap.mindReader.hasMixupBeforeLag) {
-                            com.example.game.model.ControlAction.DODGE_LEFT
-                        } else when (stepCounter % 6) {
-                            0 -> com.example.game.model.ControlAction.CROUCH
-                            1 -> com.example.game.model.ControlAction.ATTACK
-                            2 -> com.example.game.model.ControlAction.DODGE_LEFT
-                            3 -> com.example.game.model.ControlAction.ATTACK
-                            4 -> com.example.game.model.ControlAction.JUMP
+                        val needMove = snap.mindReader.movementLagSec < CombatEngine.MIND_MOVEMENT_LAG_TARGET_SEC
+                        val needAtk = snap.mindReader.attackLagSec < CombatEngine.MIND_ATTACK_LAG_TARGET_SEC
+                        val desiredAction = when {
+                            needMove && (!needAtk || stepCounter % 2 == 0) -> when (stepCounter % 3) {
+                                0 -> com.example.game.model.ControlAction.CROUCH
+                                1 -> com.example.game.model.ControlAction.DODGE_LEFT
+                                else -> com.example.game.model.ControlAction.DODGE_RIGHT
+                            }
                             else -> com.example.game.model.ControlAction.ATTACK
                         }
                         stepCounter++
@@ -1150,7 +1198,7 @@ class CombatEngineTest {
             engine.tick(1f / 60f)
         }
 
-        assertTrue("Single breakthrough hit on Mind Reader must deal boosted bonus damage", verifiedSingleHitBonusDamage)
+        assertTrue("Breakthrough hit on Mind Reader must deal 2x doubled damage (>= 110 HP)", verifiedDoubleBreakthroughDamage)
         assertTrue("Every landed hit on Mind Reader must inflict MIND_KNOCKDOWN_STUN", sawKnockdownStun)
         assertTrue("Mind Reader must trigger special Mirror Replay intro right after 1-hit knockdown", sawReplayIntro)
         assertTrue("Mind Reader must show 'SALDIRI KOPYALANDI!' warning before attacking", sawCopiedAttackWarning)
@@ -1160,8 +1208,45 @@ class CombatEngineTest {
         assertTrue("Mind Reader Mirror Replay must produce parryable attacks", sawReplayAttackImpact)
         assertTrue("Mind Reader must trigger Mind Control cutscene at low HP", sawMindControlCutscene)
         assertTrue("Mind Control cutscene must transition into Stage 2 agony (dropped sword + head clutch)", sawMindControlStage2Agony)
-        assertTrue("Mind Control must activate scrambled controls & 1-hit replay phase", sawMindControlActive)
-        assertEquals("Mind Reader should be cleanly defeatable under scrambled controls", ScreenMode.VICTORY, engine.getSnapshot().screenMode)
+        assertTrue("Mind Control must activate scrambled controls", sawMindControlActive)
+        assertTrue("Mind Control final phase must record Hit #1 before 1st finale replay", sawMindControlHit1)
+        assertTrue("Mind Control final phase must require Hit #2 + 2nd finale replay", sawMindControlHit2)
+        assertTrue("Mind Control final phase must enter 10s STAGGER after 2nd copied replay finishes", sawMindControl10sStagger)
+        assertEquals("Mind Reader should be cleanly defeatable during 10s stagger finale", ScreenMode.VICTORY, engine.getSnapshot().screenMode)
+    }
+
+    @Test
+    fun `yukina phase 3 overhead drops launch concurrently without waiting for active ground sliders`() {
+        val engine = CombatEngine()
+        engine.startBattleForBoss(BossType.WHITE_KUNOICHI)
+        // Drive Yukina directly into Phase 3 clone storm
+        val snapField = CombatEngine::class.java.getDeclaredField("state").apply { isAccessible = true }
+        val s0 = engine.getSnapshot()
+        snapField.set(engine, s0.copy(boss = s0.boss.copy(phase = 2, hp = 330)))
+        val dmgMethod = CombatEngine::class.java.getDeclaredMethod("applyDamageToBoss", Int::class.javaPrimitiveType, Boolean::class.javaPrimitiveType).apply { isAccessible = true }
+        dmgMethod.invoke(engine, 40, true)
+        assertEquals(BossAction.CLONE_STORM_100, engine.getSnapshot().boss.action)
+
+        // Advance past clone storm intro and observe concurrent ground slider + overhead dive!
+        advance(engine, CombatEngine.CLONE_STORM_INTRO_SEC + 0.08f)
+        var sawConcurrentGroundAndOverhead = false
+        for (frame in 0 until 600) {
+            val clones = engine.getSnapshot().flyingKickClones
+            val hasGround = clones.any {
+                it.kickType == com.example.game.model.FlyingKickType.SIDE_LOW_SWEEP &&
+                    (it.phase == com.example.game.model.FlyingKickPhase.TELEGRAPH || it.phase == com.example.game.model.FlyingKickPhase.DIVING)
+            }
+            val hasOverhead = clones.any {
+                it.kickType == com.example.game.model.FlyingKickType.OVERHEAD_DIVE &&
+                    (it.phase == com.example.game.model.FlyingKickPhase.TELEGRAPH || it.phase == com.example.game.model.FlyingKickPhase.DIVING)
+            }
+            if (hasGround && hasOverhead) {
+                sawConcurrentGroundAndOverhead = true
+                break
+            }
+            engine.tick(1f / 60f)
+        }
+        assertTrue("Yukina Phase 3 overhead drops must launch without waiting for ground sliders to finish", sawConcurrentGroundAndOverhead)
     }
 
     @Test

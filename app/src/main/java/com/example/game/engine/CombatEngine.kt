@@ -98,18 +98,20 @@ class CombatEngine(
         const val SIDE_HIGH_KICK_Y = 122f
         const val SIDE_LOW_SWEEP_Y = 0f
 
-        // Boss 3: Zihin Okuyan (Mind Reader) input-reading, accumulating ms lag, 1-hit knockdown + mirror replay & mind control constants
+        // Boss 3: Zihin Okuyan (Mind Reader) input-reading, dual sword+movement ms lag, 2x damage knockdown + mirror replay & mind control constants
         const val MIND_INTRO_THINK_SEC = 2.0f
         const val MIND_BOSS_BLOCK_DUR_SEC = 0.20f
         const val MIND_KNOCKDOWN_STUN_SEC = 0.84f
-        const val MIND_BREAKTHROUGH_DAMAGE_MULT = 2.20f
+        const val MIND_BREAKTHROUGH_DAMAGE_MULT = 4.40f
         const val MIND_REPLAY_INTRO_SEC = 0.78f
         const val MIND_CONTROL_INTRO_SEC = 3.45f
         const val MIND_CONTROL_STAGE2_SEC = 1.45f
-        const val MIND_LAG_PER_ATTACK_SEC = 0.026f
-        const val MIND_LAG_PER_MIXUP_SEC = 0.034f
+        const val MIND_ATTACK_LAG_TARGET_SEC = 0.130f
+        const val MIND_MOVEMENT_LAG_TARGET_SEC = 0.130f
+        const val MIND_LAG_PER_ATTACK_SEC = 0.032f
+        const val MIND_LAG_PER_MIXUP_SEC = 0.038f
         const val MIND_LAG_MAX_SEC = 0.260f
-        const val MIND_LAG_DECAY_PER_SEC = 0.16f
+        const val MIND_LAG_DECAY_PER_SEC = 0.10f
         const val MIND_BLOCK_PREP_SEC = 0.055f
 
         data class CloneStormSlot(
@@ -1374,16 +1376,17 @@ class CombatEngine(
                             PlayerAction.AIR_SLASH -> 30
                         }
                         val isStaggerPunish = b.action == BossAction.STAGGERED
-                        val isMindBreakthrough = bossReachable && state.bossType == BossType.MIND_READER
+                        val isMindReaderHit = bossReachable && state.bossType == BossType.MIND_READER
+                        val isMindBreakthrough = isMindReaderHit && !isStaggerPunish
                         val dmg = when {
-                            isMindBreakthrough -> (baseDmg * MIND_BREAKTHROUGH_DAMAGE_MULT).toInt()
+                            isMindReaderHit -> (baseDmg * MIND_BREAKTHROUGH_DAMAGE_MULT).toInt()
                             isStaggerPunish -> (baseDmg * 1.35f).toInt()
                             else -> baseDmg
                         }
                         if (cloneReachable) {
                             state = state.copy(twinClone = clone.copy(hurtFlashTimer = 0.16f))
                         }
-                        val isHeavyImpact = nextAction == PlayerAction.ATTACK_3 || isStaggerPunish || isMindBreakthrough
+                        val isHeavyImpact = nextAction == PlayerAction.ATTACK_3 || isStaggerPunish || isMindReaderHit
                         applyDamageToBoss(dmg, heavy = isHeavyImpact)
                         emitSound(CombatSoundEvent.PlayerHit)
                         val hitX = (nextX + targetX) * 0.5f + p.facing * 18f
@@ -1412,8 +1415,8 @@ class CombatEngine(
                             return
                         }
 
-                        // Mind Reader: ALWAYS triggers knockdown stun on EVERY single landed hit (never requires 3 hits),
-                        // then immediately launches Mirror Replay (or Mind Control when <= 22% HP) upon rising!
+                        // Mind Reader: triggers knockdown stun on every landed breakthrough hit (outside 10s finale stagger),
+                        // then launches Mirror Replay (or Mind Control when <= 22% HP) upon rising!
                         if (isMindBreakthrough &&
                             state.screenMode == ScreenMode.PLAYING &&
                             state.boss.action != BossAction.DEFEATED
@@ -1894,6 +1897,15 @@ class CombatEngine(
         else -> false
     }
 
+    private fun computeMindEffectiveLag(attackLag: Float, movementLag: Float): Float {
+        return if (attackLag >= MIND_ATTACK_LAG_TARGET_SEC && movementLag >= MIND_MOVEMENT_LAG_TARGET_SEC) {
+            (attackLag + movementLag).coerceAtMost(MIND_LAG_MAX_SEC)
+        } else {
+            // Neither sword spam alone nor movement spam alone can crack Mind Reader's block — BOTH must fill!
+            (min(attackLag, movementLag) * 0.40f).coerceAtMost(0.052f)
+        }
+    }
+
     private fun notifyMindReaderOfPlayerMove(move: MindMoveKind) {
         if (state.bossType != BossType.MIND_READER || state.screenMode != ScreenMode.PLAYING) return
         val b = state.boss
@@ -1905,18 +1917,21 @@ class CombatEngine(
         // Record EVERY player move (jumps, crouches, dodges, attacks in exact order!) for Mirror Playback!
         val recorded = (m.recordedMoves + MindRecordedMove(move, dtSinceLast.coerceIn(0.06f, 0.55f))).takeLast(12)
 
-        // Any non-attack mix-up (jump, crouch, dodge left/right) unlocks & builds ms input-read lag!
-        // Pure attack spam alone (without mixing in movement) NEVER triggers or builds lag!
-        val isMixup = !move.isAttack
-        val nextHasMixup = m.hasMixupBeforeLag || isMixup
-        val lagDelta = if (!nextHasMixup) {
-            0f
-        } else if (dtSinceLast < 0.85f) {
-            if (move.isAttack) MIND_LAG_PER_ATTACK_SEC else MIND_LAG_PER_MIXUP_SEC
+        // Separate MS accumulation for SWORD ATTACKS vs NON-ATTACK MOVEMENTS (jump/crouch/dodge left-right).
+        // BOTH buckets must reach 100% before Mind Reader's input-read lag opens a breakthrough window!
+        val rapidFactor = if (dtSinceLast < 0.95f) 1.0f else 0.75f
+        val nextAttackLag = if (move.isAttack) {
+            (m.attackLagSec + MIND_LAG_PER_ATTACK_SEC * rapidFactor).coerceAtMost(MIND_ATTACK_LAG_TARGET_SEC)
         } else {
-            if (isMixup) MIND_LAG_PER_MIXUP_SEC * 0.6f else 0.006f
+            m.attackLagSec
         }
-        val nextLag = if (!nextHasMixup) 0f else (m.readLagSec + lagDelta).coerceAtMost(MIND_LAG_MAX_SEC)
+        val nextMovementLag = if (!move.isAttack) {
+            (m.movementLagSec + MIND_LAG_PER_MIXUP_SEC * rapidFactor).coerceAtMost(MIND_MOVEMENT_LAG_TARGET_SEC)
+        } else {
+            m.movementLagSec
+        }
+        val nextLag = computeMindEffectiveLag(nextAttackLag, nextMovementLag)
+        val nextHasMixup = nextMovementLag > 0f
 
         var nextPendingBlock = m.pendingBlockTimer
         var nextPendingMirror = m.pendingMirrorMove
@@ -1924,7 +1939,7 @@ class CombatEngine(
 
         var nextBoss = b
         if (move.isAttack) {
-            // Schedule Mind Reader's block reaction after accumulated ms lag + guard prep
+            // Schedule Mind Reader's block reaction after effective ms lag + guard prep
             nextPendingBlock = nextLag + MIND_BLOCK_PREP_SEC
             if (nextPendingBlock > 0.085f && b.action == BossAction.MIND_BOSS_BLOCK && b.actionTimer > 0.05f) {
                 nextBoss = b.copy(action = BossAction.MIND_READ_STANCE, actionTimer = 0f)
@@ -1939,6 +1954,8 @@ class CombatEngine(
             boss = nextBoss,
             mindReader = m.copy(
                 readLagSec = nextLag,
+                attackLagSec = nextAttackLag,
+                movementLagSec = nextMovementLag,
                 hasMixupBeforeLag = nextHasMixup,
                 recordedMoves = recorded,
                 pendingBlockTimer = nextPendingBlock,
@@ -2224,14 +2241,20 @@ class CombatEngine(
             BossAction.MIND_MIRROR_CROUCH,
             BossAction.MIND_MIRROR_DODGE_LEFT,
             BossAction.MIND_MIRROR_DODGE_RIGHT -> {
-                // Decay accumulated input-read ms lag when player pauses!
+                // Decay BOTH independent sword & movement ms lag buckets gently when player pauses!
                 val idleGap = state.worldTime - m.lastPlayerInputWorldTime
-                val decayedLag = if (idleGap > 0.65f) {
-                    max(0f, m.readLagSec - MIND_LAG_DECAY_PER_SEC * dt)
+                val decayedAttackLag = if (idleGap > 0.75f) {
+                    max(0f, m.attackLagSec - MIND_LAG_DECAY_PER_SEC * dt)
                 } else {
-                    m.readLagSec
+                    m.attackLagSec
                 }
-                val stillHasMixup = if (idleGap > 1.20f && decayedLag <= 0f) false else m.hasMixupBeforeLag
+                val decayedMovementLag = if (idleGap > 0.75f) {
+                    max(0f, m.movementLagSec - MIND_LAG_DECAY_PER_SEC * dt)
+                } else {
+                    m.movementLagSec
+                }
+                val decayedLag = computeMindEffectiveLag(decayedAttackLag, decayedMovementLag)
+                val stillHasMixup = decayedMovementLag > 0f
 
                 var nextAction = b.action
                 var nextTimer = b.actionTimer + dt
@@ -2350,6 +2373,8 @@ class CombatEngine(
                     ),
                     mindReader = m.copy(
                         readLagSec = decayedLag,
+                        attackLagSec = decayedAttackLag,
+                        movementLagSec = decayedMovementLag,
                         hasMixupBeforeLag = stillHasMixup,
                         pendingBlockTimer = pendingBlock,
                         pendingMirrorMove = pendingMirror,
@@ -2433,7 +2458,15 @@ class CombatEngine(
                 if (move == null) {
                     state = state.copy(
                         boss = b.copy(action = BossAction.MIND_READ_STANCE, actionTimer = 0f, telegraphGlintAlpha = 0f, hurtFlashTimer = nextHurtFlash),
-                        mindReader = m.copy(hitsTakenSinceReplay = 0, recordedMoves = emptyList(), replayQueue = emptyList(), readLagSec = 0f)
+                        mindReader = m.copy(
+                            hitsTakenSinceReplay = 0,
+                            recordedMoves = emptyList(),
+                            replayQueue = emptyList(),
+                            readLagSec = 0f,
+                            attackLagSec = 0f,
+                            movementLagSec = 0f,
+                            hasMixupBeforeLag = false
+                        )
                     )
                     return
                 }
@@ -2494,33 +2527,77 @@ class CombatEngine(
                         )
                         launchMindReplayMove(m.replayQueue[nextIdx].kind, nextIdx)
                     } else {
-                        // Finished replaying player's entire recorded sequence! Return to watchful reading stance.
-                        state = state.copy(
-                            boss = state.boss.copy(
-                                x = nextX,
-                                y = nextY,
-                                vx = 0f,
-                                vy = nextVy,
-                                facing = dirToPlayer,
-                                action = BossAction.MIND_READ_STANCE,
-                                actionTimer = 0f,
-                                telegraphGlintAlpha = 0f,
-                                hurtFlashTimer = nextHurtFlash
-                            ),
-                            mindReader = state.mindReader.copy(
-                                hitsTakenSinceReplay = 0,
-                                recordedMoves = emptyList(),
-                                replayQueue = emptyList(),
-                                replayIndex = 0,
-                                replayCurrentMove = null,
-                                replayHitEvaluated = false,
-                                readLagSec = 0f,
-                                hasMixupBeforeLag = false,
-                                pendingBlockTimer = -1f,
-                                pendingMirrorMove = null,
-                                pendingMirrorTimer = -1f
+                        val curMind = state.mindReader
+                        if (curMind.mindControlActive && curMind.mindControlHitsCompleted >= 2) {
+                            // Final Phase Complete: Hit 1 -> Replay 1 -> Hit 2 -> Replay 2 => 10s Stagger Finale!
+                            emitSound(CombatSoundEvent.SlowMoTrigger)
+                            spawnHitSparks(nextX, 150f, SunsetGold, 28)
+                            spawnCallout("ZİHİN KIRILDI!", nextX, 224f, SunsetGold, 1.38f)
+                            state = state.copy(
+                                boss = state.boss.copy(
+                                    x = nextX,
+                                    y = 0f,
+                                    vx = 0f,
+                                    vy = 0f,
+                                    facing = dirToPlayer,
+                                    action = BossAction.STAGGERED,
+                                    actionTimer = 0f,
+                                    actionDuration = BOSS_ULTIMATE_STAGGER_SEC,
+                                    telegraphGlintAlpha = 0f,
+                                    dangerWarningAlpha = 0f,
+                                    hurtFlashTimer = nextHurtFlash
+                                ),
+                                mindReader = curMind.copy(
+                                    mindControlActive = false,
+                                    mindControlFinaleStaggerUnlocked = true,
+                                    controlMapping = defaultControlMapping(),
+                                    hitsTakenSinceReplay = 0,
+                                    recordedMoves = emptyList(),
+                                    replayQueue = emptyList(),
+                                    replayIndex = 0,
+                                    replayCurrentMove = null,
+                                    replayHitEvaluated = false,
+                                    readLagSec = 0f,
+                                    attackLagSec = 0f,
+                                    movementLagSec = 0f,
+                                    hasMixupBeforeLag = false,
+                                    pendingBlockTimer = -1f,
+                                    pendingMirrorMove = null,
+                                    pendingMirrorTimer = -1f
+                                ),
+                                camera = state.camera.copy(shakeIntensity = max(state.camera.shakeIntensity, 16f))
                             )
-                        )
+                        } else {
+                            // Finished replaying player's recorded sequence! Return to watchful reading stance.
+                            state = state.copy(
+                                boss = state.boss.copy(
+                                    x = nextX,
+                                    y = nextY,
+                                    vx = 0f,
+                                    vy = nextVy,
+                                    facing = dirToPlayer,
+                                    action = BossAction.MIND_READ_STANCE,
+                                    actionTimer = 0f,
+                                    telegraphGlintAlpha = 0f,
+                                    hurtFlashTimer = nextHurtFlash
+                                ),
+                                mindReader = curMind.copy(
+                                    hitsTakenSinceReplay = 0,
+                                    recordedMoves = emptyList(),
+                                    replayQueue = emptyList(),
+                                    replayIndex = 0,
+                                    replayCurrentMove = null,
+                                    replayHitEvaluated = false,
+                                    readLagSec = 0f,
+                                    attackLagSec = 0f,
+                                    movementLagSec = 0f,
+                                    hasMixupBeforeLag = false,
+                                    pendingBlockTimer = -1f,
+                                    pendingMirrorMove = null,
+                                    pendingMirrorTimer = -1f
+                                )
+                            )
+                        }
                     }
                 } else {
                     state = state.copy(
@@ -2582,12 +2659,16 @@ class CombatEngine(
                         mindReader = state.mindReader.copy(
                             mindControlActive = true,
                             mindControlStage = 3,
+                            mindControlHitsCompleted = 0,
+                            mindControlFinaleStaggerUnlocked = false,
                             controlMapping = scrambled,
                             scrambleGeneration = state.mindReader.scrambleGeneration + 1,
                             hitsTakenSinceReplay = 0,
                             hitsRequiredForReplay = 1,
                             recordedMoves = emptyList(),
                             readLagSec = 0f,
+                            attackLagSec = 0f,
+                            movementLagSec = 0f,
                             hasMixupBeforeLag = false
                         )
                     )
@@ -2603,6 +2684,40 @@ class CombatEngine(
                         } else {
                             state.camera
                         }
+                    )
+                }
+            }
+
+            BossAction.STAGGERED -> {
+                val timer = b.actionTimer + dt
+                if (timer >= b.actionDuration) {
+                    state = state.copy(
+                        boss = b.copy(
+                            x = nextX,
+                            y = nextY,
+                            vx = 0f,
+                            vy = nextVy,
+                            facing = dirToPlayer,
+                            action = BossAction.MIND_READ_STANCE,
+                            actionTimer = 0f,
+                            telegraphGlintAlpha = 0f,
+                            dangerWarningAlpha = 0f,
+                            hurtFlashTimer = nextHurtFlash
+                        )
+                    )
+                } else {
+                    state = state.copy(
+                        boss = b.copy(
+                            x = nextX,
+                            y = nextY,
+                            vx = nextVx,
+                            vy = nextVy,
+                            facing = dirToPlayer,
+                            actionTimer = timer,
+                            telegraphGlintAlpha = 0f,
+                            dangerWarningAlpha = 0f,
+                            hurtFlashTimer = nextHurtFlash
+                        )
                     )
                 }
             }
@@ -3264,18 +3379,28 @@ class CombatEngine(
             return
         }
 
-        // Launch 100 bodies in crisp waves:
-        // - Overhead diving kicks: brisk waves of 2 or 3 simultaneously (with guaranteed safe dodge lane!)
-        // - Side ground sprints: frequent single edge-coiled sprints, plus RARE synchronized Left + Right pairs!
+        // Launch 100 bodies in crisp concurrent waves:
+        // - Overhead diving kicks (5-6 per wave) NEVER wait for active ground side-sprint sliders!
+        // - Ground side sprints track only active ground runners so aerial and ground pressure overlap smoothly.
         var spawned = state.cloneStormSpawnedCount
         val activeClones = state.flyingKickClones.toMutableList()
-        val hasActiveAttacker = activeClones.any {
-            it.phase == FlyingKickPhase.TELEGRAPH || it.phase == FlyingKickPhase.DIVING
-        }
-        if (!hasActiveAttacker && spawned < state.cloneStormTotal) {
-            cloneSpawnTimer -= dt
-            if (cloneSpawnTimer <= 0f) {
-                val firstSlot = CLONE_STORM_SLOTS[CLONE_STORM_LAUNCH_ORDER[spawned]]
+        if (spawned < state.cloneStormTotal) {
+            val upcomingSlot = CLONE_STORM_SLOTS[CLONE_STORM_LAUNCH_ORDER[spawned]]
+            val hasBlockingSameLane = if (upcomingSlot.kickType == FlyingKickType.OVERHEAD_DIVE) {
+                activeClones.any {
+                    it.kickType == FlyingKickType.OVERHEAD_DIVE &&
+                        (it.phase == FlyingKickPhase.TELEGRAPH || it.phase == FlyingKickPhase.DIVING)
+                }
+            } else {
+                activeClones.any {
+                    it.kickType == FlyingKickType.SIDE_LOW_SWEEP &&
+                        (it.phase == FlyingKickPhase.TELEGRAPH || it.phase == FlyingKickPhase.DIVING)
+                }
+            }
+            if (!hasBlockingSameLane) {
+                cloneSpawnTimer -= dt
+                if (cloneSpawnTimer <= 0f) {
+                    val firstSlot = upcomingSlot
 
                 // Rare synchronized dual side sprint (BOTH Left & Right at the exact same timing so 1 jump clears both!)
                 val canSyncDualSide = firstSlot.kickType == FlyingKickType.SIDE_LOW_SWEEP &&
@@ -3385,6 +3510,7 @@ class CombatEngine(
                     }
                 }
                 cloneSpawnTimer = 0f
+                }
             }
         }
 
@@ -4573,6 +4699,29 @@ class CombatEngine(
                 )
             )
             return
+        }
+
+        // Boss 3 Final Phase (Mind Control): Require 2 separate breakthrough hits + 2 blocked replays -> 10s Stagger!
+        if (state.bossType == BossType.MIND_READER &&
+            state.mindReader.mindControlActive &&
+            !state.mindReader.mindControlFinaleStaggerUnlocked
+        ) {
+            val hitsDone = state.mindReader.mindControlHitsCompleted
+            if (hitsDone == 0) {
+                nextHp = max(68, min(b.hp - 1, nextHp))
+                state = state.copy(
+                    boss = b.copy(hp = nextHp, hurtFlashTimer = 0.28f),
+                    mindReader = state.mindReader.copy(mindControlHitsCompleted = 1)
+                )
+                return
+            } else if (hitsDone == 1) {
+                nextHp = max(25, min(b.hp - 1, nextHp))
+                state = state.copy(
+                    boss = b.copy(hp = nextHp, hurtFlashTimer = 0.28f),
+                    mindReader = state.mindReader.copy(mindControlHitsCompleted = 2)
+                )
+                return
+            }
         }
 
         if (nextHp <= 0) {

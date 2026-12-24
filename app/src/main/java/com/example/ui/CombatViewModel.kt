@@ -59,6 +59,9 @@ data class CombatHudState(
     val showStaggerBadge: Boolean,
     val hasCallouts: Boolean,
     val mindControlActive: Boolean,
+    val mindControlHitsCompleted: Int,
+    val mindAttackLagPct: Int,
+    val mindMovementLagPct: Int,
     val mindHitsTaken: Int,
     val mindHitsRequired: Int,
     val resultStats: CombatStats?
@@ -78,6 +81,8 @@ data class CombatHudState(
                 b.frenzyCurrentStrikeDur < 0.26f -> 2
                 else -> 1
             }
+            val atkPct = (((m.attackLagSec / CombatEngine.MIND_ATTACK_LAG_TARGET_SEC).coerceIn(0f, 1f) * 20f).roundToInt() * 5).coerceIn(0, 100)
+            val movPct = (((m.movementLagSec / CombatEngine.MIND_MOVEMENT_LAG_TARGET_SEC).coerceIn(0f, 1f) * 20f).roundToInt() * 5).coerceIn(0, 100)
             return CombatHudState(
                 screenMode = s.screenMode,
                 bossType = s.bossType,
@@ -108,10 +113,13 @@ data class CombatHudState(
                 frenzyTotalHits = b.frenzyTotalHits,
                 frenzyUrgencyTier = urgency,
                 frenzyBossOnRight = b.x >= p.x,
-                showComboBadge = isPlaying && b.action == BossAction.SWORD_COMBO && b.activePattern != null,
-                showStaggerBadge = isPlaying && b.action == BossAction.STAGGERED,
+                showComboBadge = false,
+                showStaggerBadge = false,
                 hasCallouts = s.screenMode != ScreenMode.TITLE && s.callouts.isNotEmpty(),
                 mindControlActive = isPlaying && s.bossType == BossType.MIND_READER && m.mindControlActive,
+                mindControlHitsCompleted = m.mindControlHitsCompleted,
+                mindAttackLagPct = atkPct,
+                mindMovementLagPct = movPct,
                 mindHitsTaken = m.hitsTakenSinceReplay,
                 mindHitsRequired = m.hitsRequiredForReplay,
                 resultStats = if (isResult) s.stats else null

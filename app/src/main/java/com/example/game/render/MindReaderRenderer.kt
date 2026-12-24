@@ -40,6 +40,7 @@ internal object MindReaderRenderer {
     private val PsychicCore = Color(0xFFF6D9FF)
 
     private val tendrilPathScratch = Path()
+    private val coatTailScratch = ArrayList<ScarfNode>(10)
 
     fun DrawScope.drawMindReaderBoss(
         boss: BossState,
@@ -106,14 +107,22 @@ internal object MindReaderRenderer {
             }
         }
 
-        // 3. Tattered pitch-black shadow coat tails trailing dynamically behind Yomi
+        // 3. Sleek pitch-black shadow coat tails anchored cleanly at waist/pelvis (never floating across shoulders)
         with(CharacterRenderer) {
+            coatTailScratch.clear()
+            for (idx in boss.cloak.indices) {
+                val node = boss.cloak[idx]
+                coatTailScratch.add(
+                    if (idx == 0) ScarfNode(joints.pelvis.x - boss.facing * 6f, joints.pelvis.y + 4f)
+                    else ScarfNode(node.x, (node.y - 46f).coerceAtLeast(16f))
+                )
+            }
             drawFlowingRibbon(
-                nodes = boss.cloak,
+                nodes = coatTailScratch,
                 tr = tr,
-                baseWidth = tr.len(20f),
+                baseWidth = tr.len(11f),
                 fillColor = if (hurtFlash) Color(0xFF6B1028) else ShadowInk,
-                highlightColor = if (isMindControl) PsychicMagenta.copy(alpha = 0.72f) else PsychicViolet.copy(alpha = 0.52f)
+                highlightColor = if (isMindControl) PsychicMagenta.copy(alpha = 0.65f) else PsychicViolet.copy(alpha = 0.45f)
             )
         }
 
@@ -206,13 +215,15 @@ internal object MindReaderRenderer {
             }
         }
 
-        // 6b. Knockdown Stun orbiting gold-violet stars while slammed onto the stone floor!
-        if (boss.action == BossAction.MIND_KNOCKDOWN_STUN) {
-            val haloY = pHead.y - tr.len(26f)
-            for (i in 0 until 3) {
-                val angle = worldTime * 7.4f + i * (PI.toFloat() * 2f / 3f)
-                val sx = pHead.x + cos(angle) * tr.len(24f)
-                val sy = haloY + sin(angle) * tr.len(8f)
+        // 6b. Knockdown Stun & 10s Stagger orbiting gold-violet stars (pure character feedback, zero HUD box!)
+        if (boss.action == BossAction.MIND_KNOCKDOWN_STUN || boss.action == BossAction.STAGGERED) {
+            val isLongStagger = boss.action == BossAction.STAGGERED
+            val haloY = pHead.y - tr.len(if (isLongStagger) 32f else 26f)
+            val starCount = if (isLongStagger) 4 else 3
+            for (i in 0 until starCount) {
+                val angle = worldTime * (if (isLongStagger) 6.2f else 7.4f) + i * (PI.toFloat() * 2f / starCount)
+                val sx = pHead.x + cos(angle) * tr.len(if (isLongStagger) 28f else 24f)
+                val sy = haloY + sin(angle) * tr.len(8.5f)
                 drawCircle(
                     color = if (i % 2 == 0) SunsetGold else PsychicViolet,
                     radius = tr.len(4.6f),
@@ -343,6 +354,20 @@ internal object MindReaderRenderer {
             pNeck.x + (pPelvis.x - pNeck.x) * 0.16f - facing * tr.len(3f),
             pNeck.y + (pPelvis.y - pNeck.y) * 0.16f
         )
+        val bArmDx = pBHand.x - pBElbow.x
+        val bArmDy = pBHand.y - pBElbow.y
+        val bArmLen = hypot(bArmDx, bArmDy).coerceAtLeast(1f)
+        val pBHandGrip = Offset(
+            pBHand.x + (bArmDx / bArmLen) * tr.len(3.5f * scale),
+            pBHand.y + (bArmDy / bArmLen) * tr.len(3.5f * scale)
+        )
+        val fArmDx = pFHand.x - pFElbow.x
+        val fArmDy = pFHand.y - pFElbow.y
+        val fArmLen = hypot(fArmDx, fArmDy).coerceAtLeast(1f)
+        val pFHandGrip = Offset(
+            pFHand.x + (fArmDx / fArmLen) * tr.len(3.5f * scale),
+            pFHand.y + (fArmDy / fArmLen) * tr.len(3.5f * scale)
+        )
 
         with(AnimeBoneDrawer) {
             // 1. Back Leg
@@ -352,12 +377,12 @@ internal object MindReaderRenderer {
             spriteBank.mindShin?.let {
                 drawBoneSprite(it, pBKnee, pBFoot, facing, thicknessScale = 1.00f, overlapRatio = 0.15f, hurtFlash = hurtFlash, colorFilterOverride = backLimbDepthFilter)
             }
-            // 2. Back Arm
+            // 2. Back Arm (balanced sleeve & proportional forearm/fist)
             spriteBank.mindUpperArm?.let {
-                drawBoneSprite(it, pShoulder, pBElbow, facing, thicknessScale = 0.90f, overlapRatio = 0.15f, hurtFlash = hurtFlash, colorFilterOverride = backLimbDepthFilter)
+                drawBoneSprite(it, pShoulder, pBElbow, facing, thicknessScale = 0.80f, overlapRatio = 0.14f, hurtFlash = hurtFlash, colorFilterOverride = backLimbDepthFilter)
             }
             spriteBank.mindForearm?.let {
-                drawBoneSprite(it, pBElbow, pBHand, facing, thicknessScale = 0.80f, overlapRatio = 0.10f, hurtFlash = hurtFlash, colorFilterOverride = backLimbDepthFilter)
+                drawBoneSprite(it, pBElbow, pBHandGrip, facing, thicknessScale = 1.08f, overlapRatio = 0.18f, hurtFlash = hurtFlash, colorFilterOverride = backLimbDepthFilter)
             }
             // 3. High-Collared Black Occult Coat Torso
             spriteBank.mindTorso?.let {
@@ -384,7 +409,7 @@ internal object MindReaderRenderer {
             }
             // 6. Front Arm Upper Sleeve
             spriteBank.mindUpperArm?.let {
-                drawBoneSprite(it, pShoulder, pFElbow, facing, thicknessScale = 0.92f, overlapRatio = 0.15f, hurtFlash = hurtFlash)
+                drawBoneSprite(it, pShoulder, pFElbow, facing, thicknessScale = 0.82f, overlapRatio = 0.14f, hurtFlash = hurtFlash)
             }
             // 7. Obsidian Psychic-Edged Katana
             spriteBank.mindBlade?.let {
@@ -396,13 +421,13 @@ internal object MindReaderRenderer {
                     thicknessScale = 1.06f,
                     overlapRatio = 0.10f,
                     horizontalBoneAxis = true,
-                    handlePivotFrac = 0.24f,
+                    handlePivotFrac = 0.22f,
                     hurtFlash = hurtFlash
                 )
             }
-            // 8. Front Forearm gripping blade
+            // 8. Front Forearm gripping blade (proportional wrist & fist)
             spriteBank.mindForearm?.let {
-                drawBoneSprite(it, pFElbow, pFHand, facing, thicknessScale = 0.82f, overlapRatio = 0.10f, hurtFlash = hurtFlash)
+                drawBoneSprite(it, pFElbow, pFHandGrip, facing, thicknessScale = 1.12f, overlapRatio = 0.18f, hurtFlash = hurtFlash)
             }
         }
     }
