@@ -169,8 +169,8 @@ class CombatEngine(
         const val COSMIC_STARFALL_VERT_DASH_SPEED = 860f
         const val COSMIC_STARFALL_MAX_STARS = 460
         const val COSMIC_STARFALL_STAR_DAMAGE = 10
-        const val COSMIC_STARFALL_HITBOX_STAR_MULT = 0.68f
-        const val COSMIC_STARFALL_HERO_CORE_RADIUS = 10.0f
+        const val COSMIC_STARFALL_HITBOX_STAR_MULT = 0.62f
+        const val COSMIC_STARFALL_HERO_CORE_RADIUS = 8.8f
         const val COSMIC_RIFT_ZOOM = 0.50f
         const val COSMIC_RIFT_MIN_WAVES = 12
         const val COSMIC_RIFT_MAX_WAVES = 15

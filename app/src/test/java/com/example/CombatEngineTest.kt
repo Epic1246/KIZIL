@@ -2164,14 +2164,14 @@ class CombatEngineTest {
 
     @Test
     fun `angel invisible combo shimmers faintly at start, vanish lasts longer with levitation, invisible parry is -165 +165ms, and star hitbox is slightly bigger`() {
-        // 1. Verify slightly tighter Starfall star hitbox constants
+        // 1. Verify balanced Starfall star hitbox constants (slightly tighter than original, forgiving without i-frames)
         assertTrue(
-            "Starfall star hitbox multiplier must be slightly less forgiving (0.64..0.74, was ${CombatEngine.COSMIC_STARFALL_HITBOX_STAR_MULT})",
-            CombatEngine.COSMIC_STARFALL_HITBOX_STAR_MULT in 0.64f..0.74f
+            "Starfall star hitbox multiplier must be balanced (0.58..0.66, was ${CombatEngine.COSMIC_STARFALL_HITBOX_STAR_MULT})",
+            CombatEngine.COSMIC_STARFALL_HITBOX_STAR_MULT in 0.58f..0.66f
         )
         assertTrue(
-            "Starfall hero core radius must be slightly less forgiving (9.5..11.0, was ${CombatEngine.COSMIC_STARFALL_HERO_CORE_RADIUS})",
-            CombatEngine.COSMIC_STARFALL_HERO_CORE_RADIUS in 9.5f..11.0f
+            "Starfall hero core radius must be balanced (8.2..9.4, was ${CombatEngine.COSMIC_STARFALL_HERO_CORE_RADIUS})",
+            CombatEngine.COSMIC_STARFALL_HERO_CORE_RADIUS in 8.2f..9.4f
         )
 
         // 2. Verify longer Angel slow-mo vanish with dramatic levitation
