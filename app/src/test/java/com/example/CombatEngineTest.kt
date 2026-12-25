@@ -1930,6 +1930,76 @@ class CombatEngineTest {
     }
 
     @Test
+    fun `boss 5 phase 4 starfall rapid left right swiping grants no iframes and does not prevent star damage`() {
+        val dmgMethod = CombatEngine::class.java.getDeclaredMethod("applyDamageToBoss", Int::class.javaPrimitiveType, Boolean::class.javaPrimitiveType).apply { isAccessible = true }
+        val stateField = CombatEngine::class.java.getDeclaredField("state").apply { isAccessible = true }
+
+        val engine = CombatEngine()
+        engine.startBattleForBoss(BossType.COSMIC_ENTITY)
+        dmgMethod.invoke(engine, 520, true) // Phase 2
+        dmgMethod.invoke(engine, 520, true) // Phase 3
+        dmgMethod.invoke(engine, 520, true) // Phase 4 -> Starfall Bullet Hell
+        advance(engine, 2.0f)
+
+        // Rapidly alternate left/right/up/down swipes: iFramesTimer must remain 0f (no invincibility exploit)
+        for (i in 0 until 12) {
+            when (i % 4) {
+                0 -> engine.onDodgeSwipe(-1f)
+                1 -> engine.onDodgeSwipe(1f)
+                2 -> engine.onJumpSwipe()
+                else -> engine.onCrouchSwipe()
+            }
+            val afterSwipe = engine.getSnapshot()
+            assertEquals("Swiping in Starfall Bullet Hell must NOT grant fresh i-frames", 0f, afterSwipe.player.iFramesTimer, 0.0001f)
+            advance(engine, 0.08f)
+        }
+
+        // Place a star directly on the hero while actively swiping left/right and confirm damage is taken
+        val beforeHit = engine.getSnapshot()
+        val initialHp = beforeHit.player.hp
+        val directStar = com.example.game.model.CosmicFallingStar(
+            id = 999999L,
+            x = beforeHit.player.x,
+            y = beforeHit.player.y + 72f,
+            vx = 0f,
+            vy = -240f,
+            radius = 10.5f,
+            colorKind = 1
+        )
+        stateField.set(
+            engine,
+            beforeHit.copy(
+                player = beforeHit.player.copy(iFramesTimer = 0f),
+                cosmic = beforeHit.cosmic.copy(starfallStars = listOf(directStar))
+            )
+        )
+        engine.onDodgeSwipe(1f)
+        assertEquals("Dodge swipe before impact must not create i-frames", 0f, engine.getSnapshot().player.iFramesTimer, 0.0001f)
+        engine.tick(1f / 60f)
+
+        val afterHit = engine.getSnapshot()
+        assertTrue(
+            "Hero must take star damage even while dodging during Starfall (before=$initialHp, after=${afterHit.player.hp})",
+            afterHit.player.hp < initialHp
+        )
+        assertTrue("Post-hit grace i-frames should still be granted after taking damage", afterHit.player.iFramesTimer > 0.25f)
+
+        // Advance past the 0.07s rapid-dash gate so the reverse swipe actually executes, then verify post-hit grace i-frames are preserved without extending
+        advance(engine, 0.08f)
+        val graceBeforeSwipe = engine.getSnapshot().player.iFramesTimer
+        assertTrue("Post-hit grace i-frames should still be active before reverse swipe", graceBeforeSwipe > 0.20f)
+        engine.onDodgeSwipe(-1f)
+        val afterReverseSwipe = engine.getSnapshot()
+        assertEquals("Reverse swipe should execute after dash gate", PlayerAction.DODGE_LEFT, afterReverseSwipe.player.action)
+        assertEquals(
+            "Post-hit grace i-frames must be preserved without extending on swipe",
+            graceBeforeSwipe,
+            afterReverseSwipe.player.iFramesTimer,
+            0.001f
+        )
+    }
+
+    @Test
     fun `boss 5 phase 5 ceiling dimensional rifts drop from sky, never sit on ground, yank back up, randomize order, and end in 10s stagger`() {
         val dmgMethod = CombatEngine::class.java.getDeclaredMethod("applyDamageToBoss", Int::class.javaPrimitiveType, Boolean::class.javaPrimitiveType).apply { isAccessible = true }
         val exitPullMethod = CombatEngine::class.java.getDeclaredMethod("beginCosmicRiftExitPull").apply { isAccessible = true }
@@ -2094,14 +2164,14 @@ class CombatEngineTest {
 
     @Test
     fun `angel invisible combo shimmers faintly at start, vanish lasts longer with levitation, invisible parry is -165 +165ms, and star hitbox is slightly bigger`() {
-        // 1. Verify slightly larger yet still forgiving Starfall star hitbox constants
+        // 1. Verify slightly tighter Starfall star hitbox constants
         assertTrue(
-            "Starfall star hitbox multiplier must be slightly enlarged yet still forgiving (0.52..0.64, was ${CombatEngine.COSMIC_STARFALL_HITBOX_STAR_MULT})",
-            CombatEngine.COSMIC_STARFALL_HITBOX_STAR_MULT in 0.52f..0.64f
+            "Starfall star hitbox multiplier must be slightly less forgiving (0.64..0.74, was ${CombatEngine.COSMIC_STARFALL_HITBOX_STAR_MULT})",
+            CombatEngine.COSMIC_STARFALL_HITBOX_STAR_MULT in 0.64f..0.74f
         )
         assertTrue(
-            "Starfall hero core radius must remain forgiving (7.5..9.0, was ${CombatEngine.COSMIC_STARFALL_HERO_CORE_RADIUS})",
-            CombatEngine.COSMIC_STARFALL_HERO_CORE_RADIUS in 7.5f..9.0f
+            "Starfall hero core radius must be slightly less forgiving (9.5..11.0, was ${CombatEngine.COSMIC_STARFALL_HERO_CORE_RADIUS})",
+            CombatEngine.COSMIC_STARFALL_HERO_CORE_RADIUS in 9.5f..11.0f
         )
 
         // 2. Verify longer Angel slow-mo vanish with dramatic levitation
