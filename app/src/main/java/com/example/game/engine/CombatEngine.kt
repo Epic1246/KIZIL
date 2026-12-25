@@ -169,8 +169,8 @@ class CombatEngine(
         const val COSMIC_STARFALL_VERT_DASH_SPEED = 860f
         const val COSMIC_STARFALL_MAX_STARS = 460
         const val COSMIC_STARFALL_STAR_DAMAGE = 10
-        const val COSMIC_STARFALL_HITBOX_STAR_MULT = 0.58f
-        const val COSMIC_STARFALL_HERO_CORE_RADIUS = 8.0f
+        const val COSMIC_STARFALL_HITBOX_STAR_MULT = 0.62f
+        const val COSMIC_STARFALL_HERO_CORE_RADIUS = 8.8f
         const val COSMIC_RIFT_ZOOM = 0.50f
         const val COSMIC_RIFT_MIN_WAVES = 12
         const val COSMIC_RIFT_MAX_WAVES = 15
@@ -1016,7 +1016,8 @@ class CombatEngine(
                     action = PlayerAction.DODGE_UP,
                     actionTimer = 0f,
                     actionDuration = CLOUD_DASH_DURATION_SEC,
-                    iFramesTimer = CLOUD_DASH_IFRAMES_SEC,
+                    // Bullet Hell (Starfall): dashes reposition only — never grant fresh i-frames (preserve any post-hit grace).
+                    iFramesTimer = if (inStarfall) p.iFramesTimer else CLOUD_DASH_IFRAMES_SEC,
                     crouchHeld = false,
                     vx = 0f,
                     vy = dashSpeed,
@@ -1074,7 +1075,8 @@ class CombatEngine(
                     action = PlayerAction.DODGE_DOWN,
                     actionTimer = 0f,
                     actionDuration = CLOUD_DASH_DURATION_SEC,
-                    iFramesTimer = CLOUD_DASH_IFRAMES_SEC,
+                    // Bullet Hell (Starfall): dashes reposition only — never grant fresh i-frames (preserve any post-hit grace).
+                    iFramesTimer = if (inStarfall) p.iFramesTimer else CLOUD_DASH_IFRAMES_SEC,
                     crouchHeld = false,
                     vx = 0f,
                     vy = -dashSpeed,
@@ -1141,7 +1143,9 @@ class CombatEngine(
             else -> DODGE_DURATION_SEC
         }
         val iframes = when {
-            inSkyDash -> CLOUD_DASH_IFRAMES_SEC
+            // Bullet Hell (Starfall): horizontal swipes never grant fresh i-frames (prevents left-right spam invincibility).
+            inStarfall -> p.iFramesTimer
+            inCloud -> CLOUD_DASH_IFRAMES_SEC
             inCloneStorm -> STORM_DODGE_IFRAMES_SEC
             else -> DODGE_IFRAMES_SEC
         }
@@ -6434,6 +6438,7 @@ class CombatEngine(
                 action = PlayerAction.IDLE,
                 actionTimer = 0f,
                 crouchHeld = false,
+                iFramesTimer = 0f,
                 parryWindowTimer = 0f,
                 queuedAttack = false
             ),
