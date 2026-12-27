@@ -6,20 +6,29 @@
 
 <p>
   <a href="https://github.com/Epic1246/KIZIL/releases/latest">
-    <img src="https://img.shields.io/github/v/release/Epic1246/KIZIL?style=for-the-badge&color=C8282B&label=APK%20%C4%B0ND%C4%B0R&logo=android&logoColor=white" alt="Son Sürüm APK İndir" />
+    <img src="https://img.shields.io/github/v/release/Epic1246/KIZIL?style=for-the-badge&color=C8282B&label=S%C3%9CR%C3%9CM" alt="Son Sürüm" />
   </a>
   <img src="https://img.shields.io/badge/Android-API%2024%2B-18181D?style=for-the-badge&logo=android&logoColor=3DDC84" alt="Android 24+" />
   <img src="https://img.shields.io/badge/Kotlin%20%2B%20Compose-Saf%20Canvas-18181D?style=for-the-badge&logo=kotlin&logoColor=7F52FF" alt="Kotlin + Compose" />
   <img src="https://img.shields.io/badge/120Hz%20%7C%20%C3%87evrimd%C4%B1%C5%9F%C4%B1-Boss%20Rush-18181D?style=for-the-badge" alt="120Hz Çevrimdışı" />
 </p>
 
-<p>
-  <a href="https://github.com/Epic1246/KIZIL/releases/latest">
-    <strong>⬇️ SON SÜRÜM RELEASE APK'YI İNDİR (LATEST)</strong>
-  </a>
-</p>
+<br/>
 
-<img src="app/src/main/res/drawable-nodpi/anime_bg_ronin.webp" alt="Kızıl Kılıç" width="100%" />
+<a href="https://github.com/Epic1246/KIZIL/releases/latest">
+  <img src="https://img.shields.io/badge/APK_%C4%B0ND%C4%B0R-Latest_Release-C8282B?style=for-the-badge&labelColor=18181D&logo=android&logoColor=white" alt="Son Sürüm Kızıl Kılıç Release APK İndir" height="62" />
+</a>
+
+<br/>
+
+<sub><a href="https://github.com/Epic1246/KIZIL/releases/latest">Son Sürüm · İmzalı R8 Release APK</a></sub>
+
+<br/>
+<br/>
+
+<a href="https://raw.githubusercontent.com/Epic1246/KIZIL/main/app/src/main/res/drawable-nodpi/anime_bg_ronin.webp" target="_blank" rel="noopener noreferrer">
+  <img src="app/src/main/res/drawable-nodpi/anime_bg_ronin.webp" alt="Kızıl Kılıç" width="100%" />
+</a>
 
 </div>
 
@@ -38,29 +47,42 @@
 <table>
   <tr>
     <td align="center" width="20%">
-      <img src="app/src/main/res/drawable-nodpi/anime_ronin_kf_guillotine.webp" alt="Boss 1 — Karan" height="175" /><br/>
+      <a href="https://raw.githubusercontent.com/Epic1246/KIZIL/main/app/src/main/res/drawable-nodpi/anime_ronin_kf_guillotine.webp" target="_blank" rel="noopener noreferrer">
+        <img src="app/src/main/res/drawable-nodpi/anime_ronin_kf_guillotine.webp" alt="Boss 1 — Karan" height="175" />
+      </a><br/>
       <strong>I · KARAN</strong><br/>
       <sub>Kızıl Ronin</sub>
     </td>
     <td align="center" width="20%">
-      <img src="app/src/main/res/drawable-nodpi/anime_yukina_kf_kujiin.webp" alt="Boss 2 — Yukina" height="175" /><br/>
+      <a href="https://raw.githubusercontent.com/Epic1246/KIZIL/main/app/src/main/res/drawable-nodpi/anime_yukina_kf_kujiin.webp" target="_blank" rel="noopener noreferrer">
+        <img src="app/src/main/res/drawable-nodpi/anime_yukina_kf_kujiin.webp" alt="Boss 2 — Yukina" height="175" />
+      </a><br/>
       <strong>II · YUKİNA</strong><br/>
       <sub>Beyaz Gölge</sub>
     </td>
     <td align="center" width="20%">
-      <img src=".github/assets/boss_mystery_3.png" alt="Boss 3 — Kilitli" height="175" /><br/>
-      <strong>III · ???</strong><br/>
-      <sub>Kilitli</sub>
+      <a href="https://raw.githubusercontent.com/Epic1246/KIZIL/main/.github/assets/boss_mystery_3.png" target="_blank" rel="noopener noreferrer">
+        <img src=".github/assets/boss_mystery_3.png" alt="Boss 3 — Yomi" height="175" />
+      </a><br/>
+      <a href="https://raw.githubusercontent.com/Epic1246/KIZIL/main/.github/assets/boss_name_3.png" target="_blank" rel="noopener noreferrer">
+        <img src=".github/assets/boss_name_3.png" alt="III · YOMİ — Zihin Okuyan" width="150" />
+      </a>
     </td>
     <td align="center" width="20%">
-      <img src=".github/assets/boss_mystery_4.png" alt="Boss 4 — Kilitli" height="175" /><br/>
-      <strong>IV · ???</strong><br/>
-      <sub>Kilitli</sub>
+      <a href="https://raw.githubusercontent.com/Epic1246/KIZIL/main/.github/assets/boss_mystery_4.png" target="_blank" rel="noopener noreferrer">
+        <img src=".github/assets/boss_mystery_4.png" alt="Boss 4 — Seraf" height="175" />
+      </a><br/>
+      <a href="https://raw.githubusercontent.com/Epic1246/KIZIL/main/.github/assets/boss_name_4.png" target="_blank" rel="noopener noreferrer">
+        <img src=".github/assets/boss_name_4.png" alt="IV · SERAF — Gök Meleği" width="150" />
+      </a>
     </td>
     <td align="center" width="20%">
-      <img src=".github/assets/boss_mystery_5.png" alt="Boss 5 — Son Boss" height="175" /><br/>
-      <strong>V · ???</strong><br/>
-      <sub>Son Boss</sub>
+      <a href="https://raw.githubusercontent.com/Epic1246/KIZIL/main/.github/assets/boss_mystery_5.png" target="_blank" rel="noopener noreferrer">
+        <img src=".github/assets/boss_mystery_5.png" alt="Boss 5 — Astralis" height="175" />
+      </a><br/>
+      <a href="https://raw.githubusercontent.com/Epic1246/KIZIL/main/.github/assets/boss_name_5.png" target="_blank" rel="noopener noreferrer">
+        <img src=".github/assets/boss_name_5.png" alt="V · ASTRALİS — Kozmik Varlık" width="150" />
+      </a>
     </td>
   </tr>
 </table>
@@ -74,12 +96,3 @@
 | Sol Dokun | Sağ Dokun | ↑ Yukarı | ↓ Aşağı Tut | ← / → Yatay |
 | :---: | :---: | :---: | :---: | :---: |
 | 🛡️ **Blok** *(+5 HP)* | ⚔️ **Saldırı** | 🦘 **Zıpla** | 🥷 **Eğil** | 💨 **Kaçın** |
-
----
-
-## 📲 Kurulum & Derleme
-
-- **Android Kurulum:** [Releases → Latest](https://github.com/Epic1246/KIZIL/releases/latest) sayfasından son `KizilKilic-v1.0.x-release.apk` dosyasını indirip kurun. Tüm sürümler sabit sertifikayla imzalandığı için eski sürümü silmeden **doğrudan üstüne** kurulabilir.
-- **Windows Yerel Release Derleme:** `build-release.bat`
-- **Test & Debug (Linux/macOS):** `./gradlew :app:testDebugUnitTest assembleDebug`
-- **Teknik Dokümantasyon:** [`docs/`](docs/)
