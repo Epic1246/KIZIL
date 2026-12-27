@@ -91,14 +91,6 @@ jobs:
           echo "apk_name=$OUT_NAME" >> "$GITHUB_OUTPUT"
           ls -lh "$OUT_NAME"
 
-      - name: Upload Release APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: KizilKilic-Release-APK-v1.0.${{ github.run_number }}
-          path: ${{ steps.package.outputs.apk_name }}
-          retention-days: 30
-          if-no-files-found: error
-
       - name: Publish to GitHub Latest Release
         uses: softprops/action-gh-release@v2
         with:
@@ -107,6 +99,15 @@ jobs:
           make_latest: true
           generate_release_notes: true
           files: ${{ steps.package.outputs.apk_name }}
+
+      - name: Upload Release APK artifact
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: KizilKilic-Release-APK-v1.0.${{ github.run_number }}
+          path: ${{ steps.package.outputs.apk_name }}
+          retention-days: 7
+          if-no-files-found: error
 
       - name: Clean up decoded keystores
         if: always()
