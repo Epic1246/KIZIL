@@ -2,7 +2,6 @@ name: Fast Signed Android Release APK
 
 on:
   push:
-    branches: [ main, master ]
   workflow_dispatch:
 
 permissions:
@@ -55,6 +54,11 @@ jobs:
             echo "STORE_PASSWORD=$RELEASE_STORE_PASS" >> "$GITHUB_ENV"
             echo "KEY_PASSWORD=$RELEASE_KEY_PASS" >> "$GITHUB_ENV"
             echo "Signed with persistent Release keystore from GitHub Secrets."
+          elif [ -f ".github/ci-upload.keystore.b64" ]; then
+            base64 --decode .github/ci-upload.keystore.b64 > my-upload-key.jks
+            echo "STORE_PASSWORD=android" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=android" >> "$GITHUB_ENV"
+            echo "Signed with persistent CI upload certificate (.github/ci-upload.keystore.b64) for seamless in-place upgrades."
           elif [ -f ".github/ci-debug.keystore.b64" ]; then
             base64 --decode .github/ci-debug.keystore.b64 > my-upload-key.jks
             keytool -changealias -keystore my-upload-key.jks -storepass android -alias androiddebugkey -destalias upload -keypass android
