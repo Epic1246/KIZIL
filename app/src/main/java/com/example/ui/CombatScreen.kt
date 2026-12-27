@@ -664,7 +664,23 @@ private fun CombatHudOverlay(
                     }
                 }
 
-                if (hud.cosmicRiftActive && hud.cosmicRiftWaveTotal > 0) {
+                if (hud.cosmicQuadActive) {
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = GameStrings.cosmicQuadAssaultBadge(
+                            remainingSec = hud.cosmicQuadRemainingSec,
+                            lang = hud.language
+                        ),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = MarcellusFontFamily,
+                            fontSize = 10.sp,
+                            letterSpacing = 1.6.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            shadow = hudTextHalo
+                        ),
+                        color = hudSumi
+                    )
+                } else if (hud.cosmicRiftActive && hud.cosmicRiftWaveTotal > 0) {
                     Spacer(modifier = Modifier.height(3.dp))
                     Text(
                         text = GameStrings.cosmicRiftBadge(

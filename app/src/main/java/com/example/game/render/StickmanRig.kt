@@ -1359,6 +1359,105 @@ object StickmanRig {
                 )
             }
 
+            BossAction.COSMIC_GIANT_SWORD_FINALE -> {
+                val drawPose = idle.copy(
+                    hipHeight = 96f,
+                    torsoLeanDeg = -10f,
+                    headTiltDeg = 6f,
+                    frontShoulderDeg = 104f,
+                    frontElbowDeg = 132f,
+                    backShoulderDeg = 122f,
+                    backElbowDeg = 148f,
+                    swordAngleDeg = 124f
+                )
+                val deepCoilPose = idle.copy(
+                    hipHeight = 82f,
+                    torsoLeanDeg = -32f,
+                    headTiltDeg = 14f,
+                    frontShoulderDeg = 148f,
+                    frontElbowDeg = 172f,
+                    backShoulderDeg = 158f,
+                    backElbowDeg = 176f,
+                    frontHipDeg = -52f,
+                    frontKneeDeg = -102f,
+                    backHipDeg = -134f,
+                    backKneeDeg = -150f,
+                    swordAngleDeg = 198f
+                )
+                val cleavePose = idle.copy(
+                    hipHeight = 58f,
+                    torsoLeanDeg = 44f,
+                    headTiltDeg = -14f,
+                    frontShoulderDeg = -58f,
+                    frontElbowDeg = -46f,
+                    backShoulderDeg = -72f,
+                    backElbowDeg = -60f,
+                    frontHipDeg = -26f,
+                    frontKneeDeg = -120f,
+                    backHipDeg = -142f,
+                    backKneeDeg = -158f,
+                    swordAngleDeg = -64f
+                )
+                val pant = sin(worldTime * 7.8f)
+                val tiredPose = idle.copy(
+                    hipHeight = 52f + pant * 4.5f,
+                    torsoLeanDeg = 42f + pant * 5f,
+                    headTiltDeg = -20f + pant * 4f,
+                    frontShoulderDeg = -76f,
+                    frontElbowDeg = -94f,
+                    backShoulderDeg = -96f,
+                    backElbowDeg = -112f,
+                    frontHipDeg = -26f,
+                    frontKneeDeg = -118f,
+                    backHipDeg = -144f,
+                    backKneeDeg = -160f
+                )
+                val flyPose = idle.copy(
+                    hipHeight = 104f + sin(worldTime * 5f) * 4f,
+                    torsoLeanDeg = -12f,
+                    headTiltDeg = 10f,
+                    frontShoulderDeg = 32f,
+                    frontElbowDeg = 18f,
+                    backShoulderDeg = 152f,
+                    backElbowDeg = 166f,
+                    frontHipDeg = -74f,
+                    frontKneeDeg = -112f,
+                    backHipDeg = -104f,
+                    backKneeDeg = -128f
+                )
+                when (cosmic.giantSwordStage) {
+                    CosmicGiantSwordStage.DRAW -> {
+                        val t = easeOutCubic((cosmic.giantSwordStageTimer / CombatEngine.COSMIC_GIANT_SWORD_DRAW_SEC).coerceIn(0f, 1f))
+                        lerpPose(idle, drawPose, t)
+                    }
+                    CosmicGiantSwordStage.WINDUP -> {
+                        val dur = cosmic.giantSwordWindupDuration.coerceAtLeast(1.0f)
+                        val t = (cosmic.giantSwordStageTimer / dur).coerceIn(0f, 1f)
+                        val coil = easeOutCubic(t)
+                        val tremor = if (t > 0.55f) sin(worldTime * 46f) * 2.4f * ((t - 0.55f) / 0.45f) else 0f
+                        val lerped = lerpPose(drawPose, deepCoilPose, coil)
+                        lerped.copy(
+                            torsoLeanDeg = lerped.torsoLeanDeg + tremor,
+                            swordAngleDeg = lerped.swordAngleDeg + tremor * 1.4f
+                        )
+                    }
+                    CosmicGiantSwordStage.STRIKE -> {
+                        val t = (cosmic.giantSwordStageTimer / CombatEngine.COSMIC_GIANT_SWORD_STRIKE_SEC).coerceIn(0f, 1f)
+                        lerpPose(deepCoilPose, cleavePose, t * t * t)
+                    }
+                    CosmicGiantSwordStage.RECOVERY -> {
+                        val t = easeInOutCubic((cosmic.giantSwordStageTimer / CombatEngine.COSMIC_GIANT_SWORD_RECOVERY_SEC).coerceIn(0f, 1f))
+                        lerpPose(cleavePose, drawPose, t * 0.72f)
+                    }
+                    CosmicGiantSwordStage.TIRED -> tiredPose
+                    CosmicGiantSwordStage.SHRINK_FLY -> {
+                        val t = easeOutCubic((cosmic.giantSwordStageTimer / 0.45f).coerceIn(0f, 1f))
+                        lerpPose(tiredPose, flyPose, t)
+                    }
+                    CosmicGiantSwordStage.NONE -> idle
+                }
+            }
+
             BossAction.COSMIC_STARFALL_HELL, BossAction.COSMIC_RIFT_GAUNTLET -> {
                 // Ominous floating Alien X meditation/channeling pose controlling the maze or dimensional rifts!
                 val hover = sin(worldTime * 3.6f) * 4f
@@ -1811,6 +1910,74 @@ object StickmanRig {
                 frontShoulderDeg = 136f,
                 frontElbowDeg = 160f,
                 swordAngleDeg = 184f
+            )
+            return lerpPose(basePose, recoilPose, impulse)
+        }
+        return basePose
+    }
+
+    /**
+     * Computes sword-strike, parry recoil, and exhausted tired poses for each of the 4 bosses
+     * summoned simultaneously during Boss 5 Phase 5's Quad-Portal Climax.
+     */
+    fun computeQuadFighterPose(
+        fighter: QuadRiftFighter,
+        worldTime: Float,
+        preset: AttackSpeedPreset = AttackSpeedPreset.FLUID
+    ): StickPose {
+        val breathe = sin(worldTime * 4.8f + fighter.bossType.orderNumber * 1.3f)
+        val template = when (fighter.bossType) {
+            BossType.WHITE_KUNOICHI -> kunoichiIdleBase
+            BossType.MIND_READER -> mindReaderIdleBase
+            BossType.CELESTIAL_ANGEL -> angelIdleBase
+            else -> bossIdleBase
+        }
+        val idle = template.copy(
+            hipHeight = template.hipHeight + breathe * 2.4f,
+            torsoLeanDeg = template.torsoLeanDeg + breathe * 2.2f,
+            frontShoulderDeg = template.frontShoulderDeg + breathe * 3.5f,
+            swordAngleDeg = template.swordAngleDeg + breathe * 3f
+        )
+
+        if (fighter.isTired) {
+            val pant = sin(worldTime * 7.8f + fighter.bossType.orderNumber)
+            return bossStaggered.copy(
+                hipHeight = 64f + pant * 3.5f,
+                torsoLeanDeg = 34f + pant * 4.5f,
+                headTiltDeg = -22f + pant * 3f
+            )
+        }
+
+        val basePose = if (!fighter.isActiveAttacker || fighter.currentHit == null) {
+            idle
+        } else {
+            val (windPose, strikePose) = swordStylePoses(fighter.currentStyle, idle)
+            when (fighter.hitSubPhase) {
+                HitSubPhase.WINDUP -> {
+                    val t = easeOutCubic((fighter.hitSubTimer / CombatEngine.COSMIC_QUAD_STRIKE_WINDUP_SEC).coerceIn(0f, 1f))
+                    lerpPose(idle, windPose, t)
+                }
+                HitSubPhase.ACTIVE -> {
+                    val norm = (fighter.hitSubTimer / CombatEngine.COSMIC_QUAD_STRIKE_ACTIVE_SEC).coerceIn(0f, 1f)
+                    val curved = preset.applyCurve(norm)
+                    lerpPose(windPose, strikePose, curved)
+                }
+                HitSubPhase.RECOVERY -> {
+                    val t = easeInOutCubic((fighter.hitSubTimer / 0.16f).coerceIn(0f, 1f))
+                    lerpPose(strikePose, idle, t)
+                }
+            }
+        }
+
+        if (fighter.parryRecoilTimer > 0f) {
+            val u = (fighter.parryRecoilTimer / fighter.parryRecoilDuration.coerceAtLeast(0.01f)).coerceIn(0f, 1f)
+            val impulse = u * u
+            val recoilPose = basePose.copy(
+                hipOffsetX = basePose.hipOffsetX - 14f,
+                torsoLeanDeg = basePose.torsoLeanDeg - 18f,
+                frontShoulderDeg = 138f,
+                frontElbowDeg = 162f,
+                swordAngleDeg = 186f
             )
             return lerpPose(basePose, recoilPose, impulse)
         }

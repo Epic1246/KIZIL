@@ -97,6 +97,8 @@ object GameStrings {
     fun twinCloneBadge(lang: GameLanguage) = pick(lang, "İKİZ GÖLGE", "TWIN SHADOW")
     fun cosmicRiftBadge(wave: Int, total: Int, lang: GameLanguage) =
         pick(lang, "BOYUT YARIĞI  ·  $wave / $total", "DIMENSIONAL RIFT  ·  $wave / $total")
+    fun cosmicQuadAssaultBadge(remainingSec: Int, lang: GameLanguage) =
+        pick(lang, "4 BOSS SALDIRISI  ·  ${remainingSec}s", "QUAD BOSS ASSAULT  ·  ${remainingSec}s")
     fun cloneStormTitle(lang: GameLanguage) = pick(lang, "YÜZ GÖLGE", "HUNDRED SHADOWS")
     fun cloneStormUnit(lang: GameLanguage) = pick(lang, "BEDEN", "CLONES")
     fun mindControlBadge(lang: GameLanguage) = pick(lang, "ZİHİN KONTROLÜ", "MIND CONTROL")
@@ -258,6 +260,14 @@ object GameStrings {
         pick(lang, "YERE ÇAKILDI! 10s SERSEMLEDİ!", "CRASHED DOWN! 10s STAGGERED!")
     fun calloutRiftCollapsedStagger(lang: GameLanguage) =
         pick(lang, "BOYUTLAR ÇÖKTÜ — 10s SERSEMLEDİ!", "DIMENSIONS COLLAPSED — 10s STAGGERED!")
+    fun calloutGiantSwordDraw(lang: GameLanguage) =
+        pick(lang, "DEV KILIÇ — BLOKLA!", "COLOSSAL BLADE — PARRY!")
+    fun calloutGiantExhausted(lang: GameLanguage) =
+        pick(lang, "YORULDU!", "EXHAUSTED!")
+    fun calloutQuadPortalsOpen(lang: GameLanguage) =
+        pick(lang, "4 BOYUT YARIĞI AÇILDI!", "4 DIMENSIONAL RIFTS OPENED!")
+    fun calloutQuadAllTired(lang: GameLanguage) =
+        pick(lang, "TÜM BOSSLAR YORULDU!", "ALL BOSSES EXHAUSTED!")
     fun calloutAttackCopied(lang: GameLanguage) = pick(lang, "SALDIRI KOPYALANDI!", "ATTACK COPIED!")
     fun calloutMindBroken(lang: GameLanguage) = pick(lang, "ZİHİN KIRILDI!", "MIND SHATTERED!")
 

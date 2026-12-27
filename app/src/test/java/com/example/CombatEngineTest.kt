@@ -1857,11 +1857,13 @@ class CombatEngineTest {
     fun `boss 5 phase 4 starfall bullet hell zooms ultra-far out, rains countless stars, supports 4-way sky dodging, and enters phase 5 on survival`() {
         val dmgMethod = CombatEngine::class.java.getDeclaredMethod("applyDamageToBoss", Int::class.javaPrimitiveType, Boolean::class.javaPrimitiveType).apply { isAccessible = true }
 
+        val startStarfallMethod = CombatEngine::class.java.getDeclaredMethod("startCosmicStarfallPhase").apply { isAccessible = true }
+
         val engine = CombatEngine()
         engine.startBattleForBoss(BossType.COSMIC_ENTITY)
         dmgMethod.invoke(engine, 520, true) // Phase 2
         dmgMethod.invoke(engine, 520, true) // Phase 3
-        dmgMethod.invoke(engine, 520, true) // Phase 4 -> Slow-Mo Ultra-Zoom Starfall Bullet Hell!
+        startStarfallMethod.invoke(engine)  // Phase 4 -> Slow-Mo Ultra-Zoom Starfall Bullet Hell!
 
         val startSnap = engine.getSnapshot()
         assertEquals(4, startSnap.boss.phase)
@@ -1932,13 +1934,14 @@ class CombatEngineTest {
     @Test
     fun `boss 5 phase 4 starfall rapid left right swiping grants no iframes and does not prevent star damage`() {
         val dmgMethod = CombatEngine::class.java.getDeclaredMethod("applyDamageToBoss", Int::class.javaPrimitiveType, Boolean::class.javaPrimitiveType).apply { isAccessible = true }
+        val startStarfallMethod = CombatEngine::class.java.getDeclaredMethod("startCosmicStarfallPhase").apply { isAccessible = true }
         val stateField = CombatEngine::class.java.getDeclaredField("state").apply { isAccessible = true }
 
         val engine = CombatEngine()
         engine.startBattleForBoss(BossType.COSMIC_ENTITY)
         dmgMethod.invoke(engine, 520, true) // Phase 2
         dmgMethod.invoke(engine, 520, true) // Phase 3
-        dmgMethod.invoke(engine, 520, true) // Phase 4 -> Starfall Bullet Hell
+        startStarfallMethod.invoke(engine)  // Phase 4 -> Starfall Bullet Hell
         advance(engine, 2.0f)
 
         // Rapidly alternate left/right/up/down swipes: iFramesTimer must remain 0f (no invincibility exploit)
@@ -2002,14 +2005,15 @@ class CombatEngineTest {
     @Test
     fun `boss 5 phase 5 ceiling dimensional rifts drop from sky, never sit on ground, yank back up, randomize order, and end in 10s stagger`() {
         val dmgMethod = CombatEngine::class.java.getDeclaredMethod("applyDamageToBoss", Int::class.javaPrimitiveType, Boolean::class.javaPrimitiveType).apply { isAccessible = true }
+        val startRiftMethod = CombatEngine::class.java.getDeclaredMethod("startCosmicRiftPhase5").apply { isAccessible = true }
         val exitPullMethod = CombatEngine::class.java.getDeclaredMethod("beginCosmicRiftExitPull").apply { isAccessible = true }
+        val stateField = CombatEngine::class.java.getDeclaredField("state").apply { isAccessible = true }
 
         fun enterPhase5(eng: CombatEngine) {
             eng.startBattleForBoss(BossType.COSMIC_ENTITY)
             dmgMethod.invoke(eng, 520, true) // Phase 2
             dmgMethod.invoke(eng, 520, true) // Phase 3
-            dmgMethod.invoke(eng, 520, true) // Phase 4
-            dmgMethod.invoke(eng, 520, true) // Phase 5!
+            startRiftMethod.invoke(eng)      // Phase 5!
         }
 
         // 1. Multiple runs randomize the Dimensional Rift wave sequence!
@@ -2029,7 +2033,7 @@ class CombatEngineTest {
 
         // 2. Verify overhead ceiling drop-in (ENTER_DROP, slightly slower), portal STAYS OPEN overhead during attack,
         //    pulls boss back into the EXACT SAME portal (EXIT_PULL), then opens a DIFFERENT portal for next wave,
-        //    invisible Seraf attack uses Boss 4's AngelSwordCue, and gauntlet ends in 10.0s STAGGER!
+        //    invisible Seraf attack uses Boss 4's AngelSwordCue, and then enters 4-portal quad climax -> 10.0s STAGGER!
         assertTrue(
             "Phase 5 ceiling drop must be a notch slower than before (>= 0.38s, was ${CombatEngine.COSMIC_RIFT_ENTER_DROP_SEC})",
             CombatEngine.COSMIC_RIFT_ENTER_DROP_SEC >= 0.38f
@@ -2131,7 +2135,7 @@ class CombatEngineTest {
                 sawExitPullIntoSamePortal = true
             }
             prevWavePortalX = wavePortalX
-            // Finish EXIT_PULL -> closes old portal and advances cleanly to next wave (or 10s finale stagger after last wave)
+            // Finish EXIT_PULL -> closes old portal and advances cleanly to next wave (or 4-portal climax after last wave)
             advance(engine, CombatEngine.COSMIC_RIFT_EXIT_PULL_SEC * 0.65f)
         }
         assertTrue(
@@ -2151,9 +2155,29 @@ class CombatEngineTest {
         assertTrue("Phase 5 must pull summoned bosses back into the EXACT SAME ceiling portal", sawExitPullIntoSamePortal)
         assertTrue("Phase 5 must open a DIFFERENT ceiling portal on the next wave", sawDifferentPortalNextWave)
         assertTrue("Shortened final-phase attacks must appear inside the 12..15 wave Phase 5 gauntlet", sawShortenedUltimateChecked)
+
+        // After the random single-portal waves, Phase 5 MUST enter the 4-portal simultaneous quad climax!
+        val quadStart = engine.getSnapshot()
+        assertEquals(
+            "Finishing random single-portal waves must open 4 simultaneous portals",
+            com.example.game.model.CosmicQuadStage.OPENING_PORTALS,
+            quadStart.cosmic.quadStage
+        )
+        assertEquals("Quad climax must summon all 4 previous bosses", 4, quadStart.cosmic.quadFighters.size)
+
+        // Survive through OPENING_PORTALS + DROPPING + 15s ASSAULT_15S + ALL_TIRED + MAIN_BOSS_DROP -> 10s classic STAGGER!
+        for (f in 0 until 1500) {
+            val s = engine.getSnapshot()
+            if (!s.cosmic.riftActive && s.boss.action == BossAction.STAGGERED) break
+            if (s.player.hp < 60) {
+                stateField.set(engine, s.copy(player = s.player.copy(hp = 100)))
+            }
+            if (s.pendingImpacts.isNotEmpty()) engine.onParryInput()
+            engine.tick(1f / 60f)
+        }
         val finale = engine.getSnapshot()
-        assertTrue("Dimensional Rift gauntlet must end after final wave", !finale.cosmic.riftActive)
-        assertEquals("Surviving Phase 5 rift gauntlet must stagger Astralis", BossAction.STAGGERED, finale.boss.action)
+        assertTrue("Dimensional Rift gauntlet must end after quad climax", !finale.cosmic.riftActive)
+        assertEquals("Surviving Phase 5 rift gauntlet + quad climax must stagger Astralis", BossAction.STAGGERED, finale.boss.action)
         assertEquals(
             "Astralis Phase 5 finale stagger must last a full 10 seconds",
             CombatEngine.BOSS_ULTIMATE_STAGGER_SEC,
@@ -2164,14 +2188,15 @@ class CombatEngineTest {
 
     @Test
     fun `angel invisible combo shimmers faintly at start, vanish lasts longer with levitation, invisible parry is -165 +165ms, and star hitbox is slightly bigger`() {
-        // 1. Verify balanced Starfall star hitbox constants (slightly tighter than original, forgiving without i-frames)
+        // 1. Verify 1-2 notches more forgiving Starfall star hitbox constants (without reducing star count!)
+        assertEquals("Starfall star count must NOT be reduced", 460, CombatEngine.COSMIC_STARFALL_MAX_STARS)
         assertTrue(
-            "Starfall star hitbox multiplier must be balanced (0.58..0.66, was ${CombatEngine.COSMIC_STARFALL_HITBOX_STAR_MULT})",
-            CombatEngine.COSMIC_STARFALL_HITBOX_STAR_MULT in 0.58f..0.66f
+            "Starfall star hitbox multiplier must be 1-2 notches more forgiving (0.46..0.56, was ${CombatEngine.COSMIC_STARFALL_HITBOX_STAR_MULT})",
+            CombatEngine.COSMIC_STARFALL_HITBOX_STAR_MULT in 0.46f..0.56f
         )
         assertTrue(
-            "Starfall hero core radius must be balanced (8.2..9.4, was ${CombatEngine.COSMIC_STARFALL_HERO_CORE_RADIUS})",
-            CombatEngine.COSMIC_STARFALL_HERO_CORE_RADIUS in 8.2f..9.4f
+            "Starfall hero core radius must be 1-2 notches more forgiving (6.2..7.4, was ${CombatEngine.COSMIC_STARFALL_HERO_CORE_RADIUS})",
+            CombatEngine.COSMIC_STARFALL_HERO_CORE_RADIUS in 6.2f..7.4f
         )
 
         // 2. Verify longer Angel slow-mo vanish with dramatic levitation
@@ -2531,13 +2556,15 @@ class CombatEngineTest {
         assertTrue("Hard mode must NOT increase sword hit damage (remains 10)", hardComboHits.all { it.damage == 10 })
 
         // 3. Hard mode Phase 4 Starfall lasts longer (32s) and Phase 5 Rift has more waves (16..20)
+        val startStarfallMethod = CombatEngine::class.java.getDeclaredMethod("startCosmicStarfallPhase").apply { isAccessible = true }
+        val startRiftMethod = CombatEngine::class.java.getDeclaredMethod("startCosmicRiftPhase5").apply { isAccessible = true }
         dmgMethod.invoke(hardEngine, 800, true) // Phase 2
         dmgMethod.invoke(hardEngine, 800, true) // Phase 3
-        dmgMethod.invoke(hardEngine, 800, true) // Phase 4
+        startStarfallMethod.invoke(hardEngine)  // Phase 4
         val hardP4 = hardEngine.getSnapshot()
         assertEquals(CombatEngine.HARD_MODE_STARFALL_DURATION_SEC, hardP4.cosmic.starfallDuration, 0.01f)
 
-        dmgMethod.invoke(hardEngine, 800, true) // Phase 5
+        startRiftMethod.invoke(hardEngine)      // Phase 5
         val hardP5 = hardEngine.getSnapshot()
         assertTrue(
             "Hard mode Phase 5 rift waves must be extended (16..20, got ${hardP5.cosmic.riftQueue.size})",
@@ -2592,6 +2619,310 @@ class CombatEngineTest {
         assertTrue(
             "English tutorial early parry feedback must be in English (got '${tutSnap.tutorial.feedbackText}')",
             tutSnap.tutorial.feedbackText.contains("EARLY", ignoreCase = true)
+        )
+    }
+
+    @Test
+    fun `shockwaves cannot be dodged through left or right anywhere in the game and Cosmic Phase 3 uses shorter knockdown stun`() {
+        val stateField = CombatEngine::class.java.getDeclaredField("state").apply { isAccessible = true }
+        val dmgMethod = CombatEngine::class.java.getDeclaredMethod("applyDamageToBoss", Int::class.javaPrimitiveType, Boolean::class.javaPrimitiveType).apply { isAccessible = true }
+
+        // 1. General game-wide check on Boss 1 (Crimson Ronin): swiping right directly into an approaching shockwave MUST hit!
+        val boss1 = CombatEngine()
+        boss1.startBattleForBoss(BossType.CRIMSON_RONIN)
+        val b1Snap = boss1.getSnapshot()
+        val waveBoss1 = com.example.game.model.Shockwave(
+            id = 77701L,
+            x = b1Snap.player.x + 55f,
+            vx = -650f,
+            width = 54f,
+            height = 76f,
+            life = 1.6f,
+            maxLife = 1.6f
+        )
+        stateField.set(boss1, b1Snap.copy(shockwaves = listOf(waveBoss1)))
+        val b1HpBefore = boss1.getSnapshot().player.hp
+        boss1.onDodgeSwipe(1f) // Dodge RIGHT into approaching wave (has dodge iFrames!)
+        assertTrue("Normal horizontal dodge grants iFramesTimer", boss1.getSnapshot().player.iFramesTimer > 0f)
+        advance(boss1, 0.08f)
+        val b1AfterDodge = boss1.getSnapshot()
+        assertEquals("Shockwave must hit player even when dodging sideways", b1HpBefore - 25, b1AfterDodge.player.hp)
+        assertEquals("Shockwave must still knock down player", PlayerAction.KNOCKDOWN_STUN, b1AfterDodge.player.action)
+        assertEquals(
+            "Boss 1 shockwave must keep standard knockdown stun duration",
+            CombatEngine.KNOCKDOWN_STUN_DURATION_SEC,
+            b1AfterDodge.player.actionDuration,
+            0.01f
+        )
+
+        // 2. Jumping cleanly over a shockwave avoids all damage
+        val jumpEng = CombatEngine()
+        jumpEng.startBattleForBoss(BossType.CRIMSON_RONIN)
+        jumpEng.onJumpSwipe()
+        advance(jumpEng, 0.14f)
+        val midAirSnap = jumpEng.getSnapshot()
+        assertTrue("Hero must be high above wave height", midAirSnap.player.y > 90f)
+        stateField.set(
+            jumpEng,
+            midAirSnap.copy(
+                shockwaves = listOf(
+                    com.example.game.model.Shockwave(
+                        id = 77702L,
+                        x = midAirSnap.player.x + 30f,
+                        vx = -700f,
+                        width = 54f,
+                        height = 76f
+                    )
+                )
+            )
+        )
+        advance(jumpEng, 0.12f)
+        assertEquals("Jumping over shockwave must deal 0 damage", 100, jumpEng.getSnapshot().player.hp)
+
+        // 3. Boss 5 Phase 3: shockwave ALSO cannot be dodged through sideways AND applies shorter Cosmic Phase 3 stun!
+        assertTrue(
+            "Cosmic Phase 3 knockdown stun must be shorter than default 0.84s",
+            CombatEngine.COSMIC_PHASE3_KNOCKDOWN_STUN_SEC < CombatEngine.KNOCKDOWN_STUN_DURATION_SEC
+        )
+        val cosmic = CombatEngine()
+        cosmic.startBattleForBoss(BossType.COSMIC_ENTITY)
+        dmgMethod.invoke(cosmic, 520, true) // Phase 2
+        dmgMethod.invoke(cosmic, 520, true) // Phase 3
+        advance(cosmic, CombatEngine.COSMIC_GIANT_GROW_SEC + 0.15f)
+        val cSnap = cosmic.getSnapshot()
+        val waveCosmic = com.example.game.model.Shockwave(
+            id = 77703L,
+            x = cSnap.player.x + 65f,
+            vx = -760f,
+            width = 76f,
+            height = 88f,
+            life = 2.6f,
+            maxLife = 2.6f
+        )
+        stateField.set(
+            cosmic,
+            cSnap.copy(
+                player = cSnap.player.copy(hp = 100, y = 0f, action = PlayerAction.IDLE, iFramesTimer = 0f),
+                shockwaves = listOf(waveCosmic)
+            )
+        )
+        cosmic.onDodgeSwipe(1f) // Try to dash right through the Cosmic Phase 3 shockwave
+        advance(cosmic, 0.08f)
+        val cAfter = cosmic.getSnapshot()
+        assertEquals("Cosmic Phase 3 shockwave must NOT be passable by sideways dodge", 75, cAfter.player.hp)
+        assertEquals(PlayerAction.KNOCKDOWN_STUN, cAfter.player.action)
+        assertEquals(
+            "Cosmic Phase 3 must use shorter knockdown stun duration exclusively for Phase 3",
+            CombatEngine.COSMIC_PHASE3_KNOCKDOWN_STUN_SEC,
+            cAfter.player.actionDuration,
+            0.01f
+        )
+    }
+
+    @Test
+    fun `boss 5 phase 3 giant sword finale before phase 4 has random 1 to 2_5s windups, cannot be dodged sideways, parries on reflex, tires out, and shrinks flying into phase 4`() {
+        val dmgMethod = CombatEngine::class.java.getDeclaredMethod("applyDamageToBoss", Int::class.javaPrimitiveType, Boolean::class.javaPrimitiveType).apply { isAccessible = true }
+        val stateField = CombatEngine::class.java.getDeclaredField("state").apply { isAccessible = true }
+
+        fun triggerGiantSwordFinale(): CombatEngine {
+            val e = CombatEngine()
+            e.startBattleForBoss(BossType.COSMIC_ENTITY)
+            dmgMethod.invoke(e, 520, true) // Phase 2
+            dmgMethod.invoke(e, 520, true) // Phase 3
+            advance(e, CombatEngine.COSMIC_GIANT_GROW_SEC + 0.10f)
+            dmgMethod.invoke(e, 520, true) // Drops HP to Phase 4 threshold -> triggers Giant Sword Finale FIRST!
+            return e
+        }
+
+        // 1. Triggering Phase 4 HP threshold starts COSMIC_GIANT_SWORD_FINALE instead of skipping straight to Phase 4!
+        val engine = triggerGiantSwordFinale()
+        val initSnap = engine.getSnapshot()
+        assertEquals("Must still be Phase 3 during giant sword finale", 3, initSnap.boss.phase)
+        assertEquals(BossAction.COSMIC_GIANT_SWORD_FINALE, initSnap.boss.action)
+        assertEquals(com.example.game.model.CosmicGiantSwordStage.DRAW, initSnap.cosmic.giantSwordStage)
+
+        // 2. Verify sideways dodge CANNOT avoid the giant sword strike (test on 1st strike)
+        var testedSideDodgeHit = false
+        var testedReflexParry = false
+        var sawTiredStage = false
+        var sawShrinkFlyStage = false
+        var shrinkScaleMin = CombatEngine.COSMIC_GIANT_SCALE
+        var shrinkMaxY = 0f
+        var observedWindups: List<Float> = emptyList()
+
+        for (f in 0 until 2400) {
+            val s = engine.getSnapshot()
+            if (s.boss.phase == 4 && s.boss.action == BossAction.COSMIC_STARFALL_HELL) break
+            if (s.cosmic.giantSwordObservedWindups.size > observedWindups.size) {
+                observedWindups = s.cosmic.giantSwordObservedWindups
+            }
+            if (s.player.hp < 60) {
+                stateField.set(engine, s.copy(player = s.player.copy(hp = 100)))
+            }
+            when (s.cosmic.giantSwordStage) {
+                com.example.game.model.CosmicGiantSwordStage.STRIKE -> {
+                    if (!testedSideDodgeHit && s.cosmic.giantSwordStrikesDone == 0 && !s.cosmic.giantSwordHitEvaluated) {
+                        val hpBefore = s.player.hp
+                        engine.onDodgeSwipe(-1f) // Try to dodge sideways!
+                        advance(engine, CombatEngine.COSMIC_GIANT_SWORD_STRIKE_SEC)
+                        val after = engine.getSnapshot()
+                        assertTrue(
+                            "Swiping left/right MUST NOT evade the Phase 3 Giant Sword strike (before=$hpBefore, after=${after.player.hp})",
+                            after.player.hp < hpBefore
+                        )
+                        testedSideDodgeHit = true
+                        continue
+                    } else if (!testedReflexParry && s.cosmic.giantSwordStrikesDone >= 1 && s.pendingImpacts.isNotEmpty()) {
+                        val parriesBefore = s.stats.perfectParries
+                        val hpBefore = s.player.hp
+                        engine.onParryInput()
+                        val after = engine.getSnapshot()
+                        assertEquals("Reflex parry on Giant Sword must succeed", parriesBefore + 1, after.stats.perfectParries)
+                        assertTrue("Reflex parry must prevent damage and heal +5 up to max", after.player.hp >= hpBefore)
+                        assertTrue("Giant boss must recoil on parry", after.boss.parryRecoilTimer > 0f)
+                        testedReflexParry = true
+                    } else if (s.pendingImpacts.isNotEmpty()) {
+                        engine.onParryInput()
+                    }
+                }
+                com.example.game.model.CosmicGiantSwordStage.TIRED -> {
+                    sawTiredStage = true
+                }
+                com.example.game.model.CosmicGiantSwordStage.SHRINK_FLY -> {
+                    sawShrinkFlyStage = true
+                    if (s.cosmic.giantScale < shrinkScaleMin) shrinkScaleMin = s.cosmic.giantScale
+                    if (s.boss.y > shrinkMaxY) shrinkMaxY = s.boss.y
+                }
+                else -> {
+                    if (s.pendingImpacts.isNotEmpty()) engine.onParryInput()
+                }
+            }
+            engine.tick(1f / 60f)
+        }
+
+        assertTrue("Must test that sideways dodge gets hit by giant sword", testedSideDodgeHit)
+        assertTrue("Must test that reflex parry cleanly blocks giant sword", testedReflexParry)
+        assertTrue("Giant sword finale must enter TIRED exhaustion animation after strikes", sawTiredStage)
+        assertTrue("Giant sword finale must shrink & fly upward before Phase 4", sawShrinkFlyStage)
+        assertTrue("Boss must visibly shrink during SHRINK_FLY (minScale=$shrinkScaleMin)", shrinkScaleMin < 2.0f)
+        assertTrue("Boss must fly upward during SHRINK_FLY (maxY=$shrinkMaxY)", shrinkMaxY > 400f)
+        assertTrue("Must execute at least 4 giant sword strikes with random windups (got ${observedWindups.size})", observedWindups.size >= 4)
+        assertTrue(
+            "Every giant sword windup must be in 1.00..2.55s range (got $observedWindups)",
+            observedWindups.all { it in CombatEngine.COSMIC_GIANT_SWORD_MIN_WINDUP_SEC..CombatEngine.COSMIC_GIANT_SWORD_MAX_WINDUP_SEC }
+        )
+        assertTrue(
+            "Consecutive giant sword windups must vary randomly (got $observedWindups)",
+            observedWindups.distinct().size >= 2
+        )
+
+        val p4 = engine.getSnapshot()
+        assertEquals("After tired + shrink & fly, boss must enter Phase 4", 4, p4.boss.phase)
+        assertEquals(BossAction.COSMIC_STARFALL_HELL, p4.boss.action)
+        assertTrue("Phase 4 Starfall must be active", p4.cosmic.starfallActive)
+        assertTrue("Boss must remain shrunk on entering Phase 4 (scale=${p4.cosmic.giantScale})", p4.cosmic.giantScale <= 1.25f)
+    }
+
+    @Test
+    fun `boss 5 phase 5 quad portal climax opens 4 portals simultaneously, runs 15s zero-wait sequential relay, tires all 4, then drops main boss into 10s stagger`() {
+        val startQuadMethod = CombatEngine::class.java.getDeclaredMethod("startCosmicQuadRiftClimax").apply { isAccessible = true }
+        val startRiftMethod = CombatEngine::class.java.getDeclaredMethod("startCosmicRiftPhase5").apply { isAccessible = true }
+        val stateField = CombatEngine::class.java.getDeclaredField("state").apply { isAccessible = true }
+
+        val engine = CombatEngine()
+        engine.startBattleForBoss(BossType.COSMIC_ENTITY)
+        startRiftMethod.invoke(engine)
+        advance(engine, 1.65f) // clear Phase 5 intro slow-mo
+        startQuadMethod.invoke(engine)
+
+        // 1. Verify 4 overhead ceiling portals open simultaneously & wait briefly
+        val openSnap = engine.getSnapshot()
+        assertEquals(com.example.game.model.CosmicQuadStage.OPENING_PORTALS, openSnap.cosmic.quadStage)
+        assertEquals("Must open 4 portals for all 4 previous bosses", 4, openSnap.cosmic.quadFighters.size)
+        assertEquals(
+            "All 4 distinct previous bosses must be summoned",
+            setOf(BossType.CRIMSON_RONIN, BossType.WHITE_KUNOICHI, BossType.MIND_READER, BossType.CELESTIAL_ANGEL),
+            openSnap.cosmic.quadFighters.map { it.bossType }.toSet()
+        )
+        assertEquals(
+            "All 4 portals must have distinct X coordinates in the air",
+            4,
+            openSnap.cosmic.quadFighters.map { it.portalX }.distinct().size
+        )
+
+        // Advance into DROPPING -> verify all 4 bosses drop together from ceiling
+        advance(engine, CombatEngine.COSMIC_QUAD_PORTAL_WAIT_SEC + 0.15f)
+        val dropSnap = engine.getSnapshot()
+        assertEquals(com.example.game.model.CosmicQuadStage.DROPPING, dropSnap.cosmic.quadStage)
+        assertTrue("All 4 bosses must drop simultaneously", dropSnap.cosmic.quadFighters.all { it.y > 0f && it.y < CombatEngine.COSMIC_RIFT_CEILING_Y })
+
+        // Advance into ASSAULT_15S -> verify 15s of zero-wait sequential relay across ALL 4 bosses!
+        advance(engine, CombatEngine.COSMIC_QUAD_DROP_SEC)
+        val assaultStart = engine.getSnapshot()
+        assertEquals(com.example.game.model.CosmicQuadStage.ASSAULT_15S, assaultStart.cosmic.quadStage)
+
+        val attackersSeen = mutableSetOf<BossType>()
+        var framesWithoutActiveAttacker = 0
+        var quadParries = 0
+        var sawAllTired = false
+        var sawMainBossDropping = false
+        var maxMainDropY = 0f
+
+        for (f in 0 until 1500) {
+            val s = engine.getSnapshot()
+            if (!s.cosmic.riftActive && s.boss.action == BossAction.STAGGERED) break
+            if (s.player.hp < 60) {
+                stateField.set(engine, s.copy(player = s.player.copy(hp = 100)))
+            }
+            when (s.cosmic.quadStage) {
+                com.example.game.model.CosmicQuadStage.ASSAULT_15S -> {
+                    val active = s.cosmic.quadFighters.filter { it.isActiveAttacker }
+                    if (active.size != 1) {
+                        framesWithoutActiveAttacker++
+                    } else {
+                        attackersSeen.add(active.first().bossType)
+                    }
+                    if (s.pendingImpacts.isNotEmpty()) {
+                        val beforeP = s.stats.perfectParries
+                        engine.onParryInput()
+                        if (engine.getSnapshot().stats.perfectParries > beforeP) quadParries++
+                    }
+                }
+                com.example.game.model.CosmicQuadStage.ALL_TIRED -> {
+                    sawAllTired = true
+                    assertTrue(
+                        "After 15s, ALL 4 bosses must be in tired state",
+                        s.cosmic.quadFighters.size == 4 && s.cosmic.quadFighters.all { it.isTired && !it.isActiveAttacker }
+                    )
+                }
+                com.example.game.model.CosmicQuadStage.MAIN_BOSS_DROP -> {
+                    sawMainBossDropping = true
+                    if (s.boss.y > maxMainDropY) maxMainDropY = s.boss.y
+                }
+                else -> Unit
+            }
+            engine.tick(1f / 60f)
+        }
+
+        assertEquals("Zero frames during 15s assault may have idle wait between bosses", 0, framesWithoutActiveAttacker)
+        assertEquals(
+            "All 4 bosses must take sequential turns attacking during the 15s relay",
+            setOf(BossType.CRIMSON_RONIN, BossType.WHITE_KUNOICHI, BossType.MIND_READER, BossType.CELESTIAL_ANGEL),
+            attackersSeen
+        )
+        assertTrue("Player must be able to parry sequential 4-boss relay attacks cleanly (parries=$quadParries)", quadParries >= 10)
+        assertTrue("All 4 bosses must enter tired animation after 15 seconds", sawAllTired)
+        assertTrue("Main boss Astralis must drop from the air after the 4 bosses tire out", sawMainBossDropping && maxMainDropY > 150f)
+
+        val finale = engine.getSnapshot()
+        assertTrue("Phase 5 rift must conclude after main boss drops", !finale.cosmic.riftActive)
+        assertEquals("Main boss must land at ground y = 0", 0f, finale.boss.y, 0.01f)
+        assertEquals("Main boss must enter classic STAGGERED state", BossAction.STAGGERED, finale.boss.action)
+        assertEquals(
+            "Main boss must stagger for the classic 10.0 seconds",
+            CombatEngine.BOSS_ULTIMATE_STAGGER_SEC,
+            finale.boss.actionDuration,
+            0.01f
         )
     }
 }

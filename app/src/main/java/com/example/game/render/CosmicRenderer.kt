@@ -89,6 +89,34 @@ internal object CosmicRenderer {
             return
         }
 
+        // Phase 3 Giant Sword Reflex Finale: ominous cosmic tension ring & strike flash (no premature exact-ms giveaway)
+        if (b.action == BossAction.COSMIC_GIANT_SWORD_FINALE &&
+            (c.giantSwordStage == CosmicGiantSwordStage.WINDUP || c.giantSwordStage == CosmicGiantSwordStage.STRIKE)
+        ) {
+            val isStrike = c.giantSwordStage == CosmicGiantSwordStage.STRIKE
+            val windupFrac = if (isStrike) 1f else (c.giantSwordStageTimer / c.giantSwordWindupDuration.coerceAtLeast(1f)).coerceIn(0f, 1f)
+            val auraCenter = tr.toScreen(b.x + b.facing * 70f, 220f)
+            val rx = tr.len(165f + windupFrac * 85f)
+            val ry = tr.len(36f + windupFrac * 14f)
+            val color = if (isStrike) SunsetGold else CosmicCyan
+            drawOval(
+                color = color.copy(alpha = (0.14f + 0.24f * windupFrac)),
+                topLeft = Offset(auraCenter.x - rx, auraCenter.y - ry),
+                size = Size(rx * 2f, ry * 2f)
+            )
+            if (isStrike) {
+                val groundPt = tr.toScreen(snapshot.player.x, 0f)
+                val slashHalfW = tr.len(120f)
+                drawOval(
+                    color = SunsetGold.copy(alpha = 0.45f),
+                    topLeft = Offset(groundPt.x - slashHalfW, groundPt.y - tr.len(22f)),
+                    size = Size(slashHalfW * 2f, tr.len(44f)),
+                    style = Stroke(width = tr.len(5f))
+                )
+            }
+            return
+        }
+
         if (b.action != BossAction.COSMIC_GIANT_STOMP) return
         if (c.giantStompStage != SkyLeapStage.ASCEND &&
             c.giantStompStage != SkyLeapStage.APEX &&
@@ -221,8 +249,8 @@ internal object CosmicRenderer {
     }
 
     /**
-     * Draws Phase 5's OVERHEAD CEILING Dimensional Rift Portal (NEVER on the ground!).
-     * Opens horizontally high in the ceiling during ENTER_DROP (boss plummets fast) and EXIT_PULL (boss yanked back up!).
+     * Draws Phase 5's OVERHEAD CEILING Dimensional Rift Portal(s) (NEVER on the ground!).
+     * Supports both the randomized single-portal waves AND the 4-portal simultaneous climax!
      */
     fun DrawScope.drawCosmicDimensionalRiftPortal(
         snapshot: CombatSnapshot,
@@ -230,18 +258,62 @@ internal object CosmicRenderer {
     ) {
         if (snapshot.bossType != BossType.COSMIC_ENTITY || !snapshot.cosmic.riftActive) return
         val c = snapshot.cosmic
+        val wt = snapshot.worldTime
+
+        // Phase 5 Climax: 4 Simultaneous Overhead Ceiling Portals!
+        if (c.quadStage != CosmicQuadStage.NONE) {
+            val quadOpen = c.quadPortalOpen.coerceIn(0f, 1f)
+            if (quadOpen <= 0.02f) return
+            val showDropBeam = c.quadStage == CosmicQuadStage.DROPPING || c.quadStage == CosmicQuadStage.OPENING_PORTALS
+            for ((idx, fighter) in c.quadFighters.withIndex()) {
+                drawSingleCeilingPortal(
+                    portalX = fighter.portalX,
+                    portalY = CombatEngine.COSMIC_RIFT_CEILING_Y,
+                    open = quadOpen,
+                    wt = wt + idx * 0.8f,
+                    tr = tr,
+                    showDropBeam = showDropBeam,
+                    pullBossPos = null
+                )
+            }
+            return
+        }
+
         val open = c.riftPortalOpen.coerceIn(0f, 1f)
         if (open <= 0.02f) return
-        val wt = snapshot.worldTime
-        val center = tr.toScreen(c.riftPortalX, c.riftPortalY)
-        val rx = tr.len(138f * open)
-        val ry = tr.len(34f * open)
+        val pullTarget = if (c.riftStage == CosmicRiftStage.EXIT_PULL) {
+            tr.toScreen(snapshot.boss.x, snapshot.boss.y + 84f)
+        } else {
+            null
+        }
+        drawSingleCeilingPortal(
+            portalX = c.riftPortalX,
+            portalY = c.riftPortalY,
+            open = open,
+            wt = wt,
+            tr = tr,
+            showDropBeam = c.riftStage == CosmicRiftStage.ENTER_DROP,
+            pullBossPos = pullTarget
+        )
+    }
+
+    private fun DrawScope.drawSingleCeilingPortal(
+        portalX: Float,
+        portalY: Float,
+        open: Float,
+        wt: Float,
+        tr: WorldTransform,
+        showDropBeam: Boolean,
+        pullBossPos: Offset?
+    ) {
+        val center = tr.toScreen(portalX, portalY)
+        val rx = tr.len(118f * open)
+        val ry = tr.len(30f * open)
         val pulse = 0.85f + 0.15f * sin(wt * 18f)
 
-        // Overhead warp beam: vertical drop beam during ENTER_DROP; angled tractor pull beam back to SAME portal during EXIT_PULL!
-        if (c.riftStage == CosmicRiftStage.ENTER_DROP) {
-            val groundPt = tr.toScreen(c.riftPortalX, 0f)
-            val beamW = tr.len(54f * open)
+        if (showDropBeam) {
+            val groundPt = tr.toScreen(portalX, 0f)
+            val beamW = tr.len(48f * open)
             drawRect(
                 brush = Brush.verticalGradient(
                     colors = listOf(
@@ -255,8 +327,7 @@ internal object CosmicRenderer {
                 topLeft = Offset(center.x - beamW * 0.5f, center.y),
                 size = Size(beamW, (groundPt.y - center.y).coerceAtLeast(1f))
             )
-        } else if (c.riftStage == CosmicRiftStage.EXIT_PULL) {
-            val bossPt = tr.toScreen(snapshot.boss.x, snapshot.boss.y + 84f)
+        } else if (pullBossPos != null) {
             drawLine(
                 brush = Brush.linearGradient(
                     colors = listOf(
@@ -265,17 +336,17 @@ internal object CosmicRenderer {
                         CosmicGold.copy(alpha = 0.24f * open)
                     ),
                     start = center,
-                    end = bossPt
+                    end = pullBossPos
                 ),
                 start = center,
-                end = bossPt,
+                end = pullBossPos,
                 strokeWidth = tr.len(46f * open),
                 cap = StrokeCap.Round
             )
             drawLine(
                 color = Color.White.copy(alpha = 0.55f * open),
                 start = center,
-                end = bossPt,
+                end = pullBossPos,
                 strokeWidth = tr.len(10f * open),
                 cap = StrokeCap.Round
             )
@@ -374,10 +445,13 @@ internal object CosmicRenderer {
             )
         }
 
+        val isSwordFinaleTiredOrFly = boss.action == BossAction.COSMIC_GIANT_SWORD_FINALE &&
+            (cosmic.giantSwordStage == CosmicGiantSwordStage.TIRED || cosmic.giantSwordStage == CosmicGiantSwordStage.SHRINK_FLY)
         val showSword = boss.action != BossAction.COSMIC_GIANT_STOMP &&
             boss.action != BossAction.COSMIC_GIANT_HAND_SLAM &&
             boss.action != BossAction.COSMIC_GIANT_BREATHER &&
-            boss.action != BossAction.COSMIC_STARFALL_HELL
+            boss.action != BossAction.COSMIC_STARFALL_HELL &&
+            !isSwordFinaleTiredOrFly
 
         // 3. Character Rig: Redesigned Celestial Sovereign Sprites OR Procedural Fallback
         if (spriteBank != null && spriteBank.hasCosmicRig) {
@@ -425,8 +499,10 @@ internal object CosmicRenderer {
             )
         }
 
-        // 5. Phase 3 Rare Breather panting ring so player spots the punish window instantly!
-        if (boss.action == BossAction.COSMIC_GIANT_BREATHER) {
+        // 5. Phase 3 Rare Breather / Giant Sword Tired panting ring so player spots the exhaustion animation instantly!
+        val isExhaustedBreather = boss.action == BossAction.COSMIC_GIANT_BREATHER ||
+            (boss.action == BossAction.COSMIC_GIANT_SWORD_FINALE && cosmic.giantSwordStage == CosmicGiantSwordStage.TIRED)
+        if (isExhaustedBreather) {
             val puffWave = ((worldTime * 2.4f) % 1f)
             val headGlow = Offset(pHead.x + boss.facing * tr.len(28f * scale), pHead.y + tr.len(10f * scale))
             drawCircle(

@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import com.example.game.engine.CombatEngine
 import com.example.game.model.*
 import com.example.ui.theme.*
 import kotlin.math.PI
@@ -227,15 +228,21 @@ object ArenaRenderer {
             }
         }
 
-        // 7b. Active Boss Rig (Boss 1–5; in Boss 5 Phase 5 Dimensional Rifts, renders the summoned boss while Astralis floats above!)
+        // 7b. Active Boss Rig (Boss 1–5; in Boss 5 Phase 5 Dimensional Rifts, renders the summoned boss or all 4 quad bosses while Astralis floats above!)
+        val isCosmicQuadClimax = snapshot.bossType == BossType.COSMIC_ENTITY &&
+            snapshot.cosmic.riftActive &&
+            snapshot.cosmic.quadStage != CosmicQuadStage.NONE
+        val isCosmicMainBossDrop = isCosmicQuadClimax && snapshot.cosmic.quadStage == CosmicQuadStage.MAIN_BOSS_DROP
         val isCosmicRiftSummon = snapshot.bossType == BossType.COSMIC_ENTITY &&
             snapshot.cosmic.riftActive &&
+            !isCosmicQuadClimax &&
             snapshot.cosmic.riftStage != CosmicRiftStage.IDLE &&
             snapshot.cosmic.riftCurrentBoss != null
         val hideBossDuringRiftIdle = snapshot.bossType == BossType.COSMIC_ENTITY &&
             snapshot.cosmic.riftActive &&
-            snapshot.cosmic.riftStage == CosmicRiftStage.IDLE
-        if (snapshot.bossType == BossType.COSMIC_ENTITY && snapshot.cosmic.riftActive) {
+            ((!isCosmicQuadClimax && snapshot.cosmic.riftStage == CosmicRiftStage.IDLE) ||
+                (isCosmicQuadClimax && !isCosmicMainBossDrop))
+        if (snapshot.bossType == BossType.COSMIC_ENTITY && snapshot.cosmic.riftActive && !isCosmicMainBossDrop) {
             // Astralis hovering majestically above the arena orchestrating the ceiling dimensional rifts!
             val watcherBoss = snapshot.boss.copy(
                 x = sin(snapshot.worldTime * 1.1f) * 110f,
@@ -268,6 +275,103 @@ object ArenaRenderer {
                     spriteBank = spriteBank,
                     alpha = 0.82f
                 )
+            }
+        }
+
+        // 7b-quad. Boss 5 Phase 5 Climax: render all 4 summoned bosses simultaneously (non-active first, active attacker on top!)
+        if (isCosmicQuadClimax && snapshot.cosmic.quadStage != CosmicQuadStage.OPENING_PORTALS) {
+            val orderedFighters = snapshot.cosmic.quadFighters.sortedBy { if (it.isActiveAttacker) 1 else 0 }
+            val fadeAlpha = if (isCosmicMainBossDrop) {
+                (1f - (snapshot.cosmic.quadStageTimer / CombatEngine.COSMIC_QUAD_MAIN_DROP_SEC).coerceIn(0f, 1f)).coerceIn(0f, 1f)
+            } else {
+                1f
+            }
+            if (fadeAlpha > 0.04f) {
+                for (fighter in orderedFighters) {
+                    val fighterPose = StickmanRig.computeQuadFighterPose(
+                        fighter = fighter,
+                        worldTime = snapshot.worldTime,
+                        preset = snapshot.attackSpeedPreset
+                    )
+                    val syntheticBoss = snapshot.boss.copy(
+                        x = fighter.x,
+                        y = fighter.y,
+                        facing = fighter.facing,
+                        action = when {
+                            fighter.isTired -> BossAction.STAGGERED
+                            fighter.isActiveAttacker -> BossAction.SWORD_COMBO
+                            else -> BossAction.IDLE
+                        },
+                        actionTimer = if (fighter.isTired) snapshot.cosmic.quadStageTimer else fighter.hitSubTimer,
+                        actionDuration = if (fighter.isTired) CombatEngine.COSMIC_QUAD_ALL_TIRED_SEC else 0.5f,
+                        telegraphGlintAlpha = fighter.telegraphGlintAlpha,
+                        dangerWarningAlpha = 0f,
+                        hurtFlashTimer = 0f,
+                        parryRecoilTimer = fighter.parryRecoilTimer,
+                        parryRecoilDuration = fighter.parryRecoilDuration
+                    )
+                    when (fighter.bossType) {
+                        BossType.WHITE_KUNOICHI -> {
+                            val joints = StickmanRig.buildSkeleton(
+                                rootX = fighter.x,
+                                rootY = fighter.y,
+                                facing = fighter.facing,
+                                scale = KunoichiRenderer.YUKINA_SCALE,
+                                pose = fighterPose,
+                                swordLength = KunoichiRenderer.YUKINA_SWORD_LEN
+                            )
+                            with(KunoichiRenderer) {
+                                drawKunoichiBoss(syntheticBoss, joints, tr, snapshot.worldTime, spriteBank, phase2SplitT = 1f)
+                            }
+                        }
+                        BossType.MIND_READER -> {
+                            val joints = StickmanRig.buildSkeleton(
+                                rootX = fighter.x,
+                                rootY = fighter.y,
+                                facing = fighter.facing,
+                                scale = MindReaderRenderer.MIND_READER_SCALE,
+                                pose = fighterPose,
+                                swordLength = MindReaderRenderer.MIND_SWORD_LEN
+                            )
+                            with(MindReaderRenderer) {
+                                drawMindReaderBoss(syntheticBoss, snapshot.mindReader, snapshot.player, joints, tr, snapshot.worldTime, spriteBank)
+                            }
+                        }
+                        BossType.CELESTIAL_ANGEL -> {
+                            val joints = StickmanRig.buildSkeleton(
+                                rootX = fighter.x,
+                                rootY = fighter.y,
+                                facing = fighter.facing,
+                                scale = AngelRenderer.ANGEL_SCALE,
+                                pose = fighterPose,
+                                swordLength = AngelRenderer.ANGEL_SWORD_LEN
+                            )
+                            with(AngelRenderer) {
+                                drawAngelBoss(
+                                    boss = syntheticBoss,
+                                    angel = AngelBossState(invisible = false, opacity = fadeAlpha),
+                                    joints = joints,
+                                    tr = tr,
+                                    worldTime = snapshot.worldTime,
+                                    spriteBank = spriteBank
+                                )
+                            }
+                        }
+                        else -> {
+                            val joints = StickmanRig.buildSkeleton(
+                                rootX = fighter.x,
+                                rootY = fighter.y,
+                                facing = fighter.facing,
+                                scale = 1.18f,
+                                pose = fighterPose,
+                                swordLength = 152f
+                            )
+                            with(CharacterRenderer) {
+                                drawBossCharacter(syntheticBoss, joints, tr, snapshot.worldTime, spriteBank)
+                            }
+                        }
+                    }
+                }
             }
         }
 

@@ -155,6 +155,7 @@ enum class BossAction {
     COSMIC_GIANT_STOMP,
     COSMIC_GIANT_HAND_SLAM,
     COSMIC_GIANT_BREATHER,
+    COSMIC_GIANT_SWORD_FINALE,
     COSMIC_STARFALL_HELL,
     COSMIC_RIFT_GAUNTLET,
     STAGGERED,
@@ -210,7 +211,9 @@ data class PendingImpact(
     val isFrenzyHit: Boolean = false,
     val attackerX: Float = contactX,
     val fromClone: Boolean = false,
-    val sourceId: Long = 0L
+    val sourceId: Long = 0L,
+    val isGiantSwordFinale: Boolean = false,
+    val fromQuadFighterIndex: Int = -1
 )
 
 enum class FlyingKickPhase {
@@ -616,6 +619,46 @@ enum class CosmicRiftAttackKind(
     SERAF_MINI_INVISIBLE_SWORD(BossType.CELESTIAL_ANGEL, "SERAF • KISA GÖRÜNMEZ İLAHİ", isFinalPhaseShortened = true)
 }
 
+enum class CosmicGiantSwordStage {
+    NONE,
+    DRAW,
+    WINDUP,
+    STRIKE,
+    RECOVERY,
+    TIRED,
+    SHRINK_FLY
+}
+
+enum class CosmicQuadStage {
+    NONE,
+    OPENING_PORTALS,
+    DROPPING,
+    ASSAULT_15S,
+    ALL_TIRED,
+    MAIN_BOSS_DROP
+}
+
+data class QuadRiftFighter(
+    val bossType: BossType,
+    val portalX: Float,
+    val homeX: Float,
+    val x: Float,
+    val y: Float = 475f,
+    val facing: Float = -1f,
+    val isActiveAttacker: Boolean = false,
+    val hitSubPhase: HitSubPhase = HitSubPhase.WINDUP,
+    val hitSubTimer: Float = 0f,
+    val currentStyle: SwordSwingStyle = SwordSwingStyle.OVERHEAD_CHOP,
+    val currentHit: SwordHitSpec? = null,
+    val hitEvaluated: Boolean = false,
+    val telegraphGlintAlpha: Float = 0f,
+    val parryRecoilTimer: Float = 0f,
+    val parryRecoilDuration: Float = 0.13f,
+    val dashStartX: Float = homeX,
+    val dashTargetX: Float = homeX,
+    val isTired: Boolean = false
+)
+
 data class CosmicEntityState(
     val giantScale: Float = 1f,
     val giantStompCount: Int = 0,
@@ -627,6 +670,16 @@ data class CosmicEntityState(
     val giantHandSlamRemaining: Int = 0,
     val giantHandSlamDoneInCycle: Boolean = false,
     val giantHandSlamTargetX: Float = 0f,
+    // Phase 3 Finale (right before Phase 4): Giant Sword Random-Delay Reflex Strikes -> Tired -> Shrink & Fly into Phase 4!
+    val giantSwordFinaleTriggered: Boolean = false,
+    val giantSwordStage: CosmicGiantSwordStage = CosmicGiantSwordStage.NONE,
+    val giantSwordStageTimer: Float = 0f,
+    val giantSwordWindupDuration: Float = 1.5f,
+    val giantSwordStrikesDone: Int = 0,
+    val giantSwordTotalStrikes: Int = 4,
+    val giantSwordHitEvaluated: Boolean = false,
+    val giantSwordLastWindupSec: Float = 0f,
+    val giantSwordObservedWindups: List<Float> = emptyList(),
     val phaseSlowMoTimer: Float = 0f,
     val phaseSlowMoDuration: Float = 0f,
     val phase3Triggered: Boolean = false,
@@ -653,7 +706,19 @@ data class CosmicEntityState(
     val riftExitStartY: Float = 0f,
     val riftTransitionTimer: Float = 0f,
     val riftCurrentBoss: BossType? = null,
-    val riftCurrentKind: CosmicRiftAttackKind? = null
+    val riftCurrentKind: CosmicRiftAttackKind? = null,
+    // Phase 5 Climax: 4 simultaneous overhead portals -> 4 bosses drop together -> 15s zero-wait sequential assault -> all tired -> main boss drop -> 10s stagger!
+    val quadStage: CosmicQuadStage = CosmicQuadStage.NONE,
+    val quadStageTimer: Float = 0f,
+    val quadAssaultTimer: Float = 0f,
+    val quadAssaultDuration: Float = 15.0f,
+    val quadPortalOpen: Float = 0f,
+    val quadFighters: List<QuadRiftFighter> = emptyList(),
+    val quadActiveAttackerIndex: Int = 0,
+    val quadRelayStrikesCount: Int = 0,
+    val quadMainDropStartX: Float = 0f,
+    val quadMainDropStartY: Float = 360f,
+    val quadMainDropTargetX: Float = 185f
 )
 
 data class CombatSnapshot(
