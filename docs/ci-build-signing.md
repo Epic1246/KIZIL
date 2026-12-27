@@ -2,7 +2,7 @@
 
 ## Genel Bakış
 
-`.github/workflows/android-build.yml` iş akışı, her `main`/`master` push işleminde veya manuel tetiklemede (`workflow_dispatch`) hızlı önbellekli ve **sabit imzalı** APK üretir.
+`.github/workflows/android-build.yml` iş akışı, herhangi bir branch'e yapılan her `push` işleminde veya manuel tetiklemede (`workflow_dispatch`) hızlı önbellekli, **R8 optimize ve sabit imzalı Release APK** (`KizilKilic-v1.0.<run_number>-release.apk`) üretir; hem Actions artifact olarak yükler hem de doğrudan GitHub **Latest Release** (`make_latest: true`) olarak yayınlar.
 
 ## Üstüne Kurulabilirlik (In-Place Upgrade) Nasıl Garanti Edilir?
 
@@ -10,20 +10,25 @@ Android'de yeni bir APK'nın eskisini silmeden doğrudan üstüne kurulabilmesi 
 
 1. **Sabit Paket Kimliği:** `applicationId = "com.aistudio.kizilkilic.vqxrmp"` değiştirilmez.
 2. **Sabit İmza Anahtarı (Keystore):**
-   - **Varsayılan (Sıfır Kurulum):** İş akışı `.github/ci-debug.keystore.b64` dosyasını çözer (`debug.keystore`) ve APK'yı her GitHub derlemesinde aynı sertifikayla (10.000 gün geçerli 2048-bit RSA) imzalar. Böylece GitHub'dan alınan tüm sonraki sürümler eskisinin üstüne doğrudan kurulur.
-   - **İsteğe Bağlı Release Anahtarı (GitHub Secrets):** İleride kendi özel Release anahtarınızla imzalamak isterseniz GitHub repo ayarlarında şu 3 Secret'ı tanımlamanız yeterlidir (`keyAlias = "upload"`):
+   - **Öncelikli Release Anahtarı (GitHub Secrets — İsteğe Bağlı):** İleride kendi özel Release anahtarınızla imzalamak isterseniz GitHub repo ayarlarında şu 3 Secret'ı tanımlamanız yeterlidir (`keyAlias = "upload"`):
      - `KEYSTORE_BASE64` (`.jks` dosyasının base64 çıktısı)
      - `STORE_PASSWORD`
      - `KEY_PASSWORD`
-     Bu 3 Secret tanımlıysa iş akışı otomatik olarak `:app:assembleRelease` ile imzalı Release APK üretir.
+   - **Varsayılan Kalıcı Upload Anahtarı (Sıfır Kurulum):** Secret tanımlı değilse iş akışı önce `.github/ci-upload.keystore.b64` dosyasını `my-upload-key.jks` olarak çözer (`alias = "upload"`, `STORE_PASSWORD`/`KEY_PASSWORD = "android"`). Bu dosya yoksa yedek olarak `.github/ci-debug.keystore.b64` çözülüp `keytool -changealias` ile `upload` alias'ına dönüştürülür (ikisi aynı 2048-bit RSA sertifikasını paylaşır). Böylece GitHub'dan ve yerel Windows derlemelerinden çıkan tüm sürümler birbirinin üstüne doğrudan kurulur.
 3. **Artan `versionCode`:** GitHub Actions her çalıştırmada `-PciVersionCode=${{ github.run_number }}` ve `-PciVersionName=1.0.${{ github.run_number }}` parametrelerini geçirir. Yerel derlemelerde varsayılan `1` / `"1.0"` korunur.
+
+## Yerel Windows Release Derlemesi (`gradlew.bat` & `build-release.bat`)
+
+- **`build-release.bat`:** Çift tıklamayla veya terminalden kök dizinde `gradlew.bat :app:assembleRelease --no-configuration-cache` komutunu çalıştırıp `app\build\outputs\apk\release\app-release.apk` çıktısını üretir.
+- **Otomatik İmza Hazırlığı (`gradlew.bat`):** Özel `KEYSTORE_PATH` / `STORE_PASSWORD` verilmemişse `.github/ci-upload.keystore.b64` dosyasını `keytool` gerektirmeden PowerShell ile doğrudan `my-upload-key.jks` olarak (ve gerekiyorsa `.github/ci-debug.keystore.b64` dosyasını `debug.keystore` olarak) çözer ve varsayılan imza ortam değişkenlerini (`android`) ayarlar.
+- **`.gitignore` Koruması:** Derleme çıktıları (`app/build/`, `**/build/`, `.build-outputs/`) ile çözülmüş keystore dosyaları (`debug.keystore`, `my-upload-key.jks`) GitHub senkronizasyonuna takılmaması ve repoya sızmaması için kök `.gitignore` içinde hariç tutulur.
 
 ## Hız Optimizasyonları
 
 - `gradle/actions/setup-gradle@v4` ile Gradle bağımlılık ve build önbelleği otomatik saklanır.
 - Android SDK 37 platformu `actions/cache@v4` ile önbelleklenir.
 - `concurrency` kuralı ile art arda push yapıldığında eski bekleyen iş akışları otomatik iptal edilir.
-- Hızlı APK çıktısı için yalnızca hedef `assemble*` görevi `--build-cache --parallel --no-daemon` bayraklarıyla çalıştırılır ve APK doğrudan Actions artifact olarak (`KizilKilic-APK-v1.0.<run_number>`) indirilebilir hâle gelir.
+- Hızlı APK çıktısı için yalnızca `:app:assembleRelease` görevi `--build-cache --parallel --no-daemon` bayraklarıyla çalıştırılır; APK hem Actions artifact (`KizilKilic-Release-APK-v1.0.<run_number>`) hem de GitHub Latest Release (`v1.0.<run_number>`) olarak yayınlanır.
 
 ---
 

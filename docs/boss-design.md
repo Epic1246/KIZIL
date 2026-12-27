@@ -70,7 +70,7 @@ Yeni bir boss eklerken harici bir talimat dosyasına ihtiyaç duymadan aşağıd
   - Faz geçişi ve HP eşik kilidi,
   - Özel mekanik / ultimate akışı ve bitiminde sersemleme.
 - **`./gradlew :app:testDebugUnitTest assembleDebug`** çalıştırıp tüm testlerin `%100` geçtiğini doğrulayın.
-- **AI Studio uyumluluk kontrolü:** Yeni `.java`, XML layout, C/C++, ekstra modül yok; `app/build.gradle.kts` (`signingConfigs`), `settings.gradle.kts`, `metadata.json` dokunulmamış; `tmp_art_refs/` ve `debug.keystore` temizlenmiş olmalı.
+- **AI Studio uyumluluk kontrolü:** Yeni `.java`, XML layout, C/C++, ekstra modül yok; `app/build.gradle.kts` (`signingConfigs`), `settings.gradle.kts`, `metadata.json` dokunulmamış; `tmp_art_refs/`, `debug.keystore` ve `my-upload-key.jks` temizlenmiş olmalı.
 - **`agent.md`, `docs/boss-design.md` ve `docs/animation-rendering.md`** dosyalarına yeni sürüm özetini kaydedin.
 
 ---

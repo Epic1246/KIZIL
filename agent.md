@@ -24,7 +24,7 @@
    - `app/build.gradle.kts` içindeki `signingConfigs`, `settings.gradle.kts` ve kök `metadata.json` dosyalarına **dokunmayın**.
 2. **Başlangıç Performansı & Asset Sınırı:**
    - Tüm bitmap/WebP yüklemeleri **`Dispatchers.IO`** (`AnimeSpriteBank.loadFromResources`) üzerinde asenkron, her görsel alan **nullable** ve prosedürel Canvas fallback'li olmalıdır.
-   - `app/src/main/res/drawable-nodpi/` `< 15 MB` tutulmalı; geçici dosyalar (`tmp_art_refs/`, `debug.keystore`) teslim öncesi mutlaka silinmelidir.
+   - `app/src/main/res/drawable-nodpi/` `< 15 MB` tutulmalı; geçici dosyalar (`tmp_art_refs/`, `debug.keystore`, `my-upload-key.jks`) teslim öncesi mutlaka silinmelidir.
 3. **Görsel Tutarlılık:**
    - Saldırı vuruşları arasında **boyut sıçraması** olmamalıdır (saldırıda ölçek değiştiren tam-boy keyframe veya gereksiz alev/ateş efektleri eklemeyin).
    - Çoklu klon sahnelerinde 60 FPS için arka plan figürleri hafif çizimle, aktif saldıranlar tam savaş boyutunda ve okunaklı gerilme (*telegraph*) ipuçlarıyla çizilmelidir.
@@ -46,7 +46,7 @@ Kullanıcı açıkça istemedikçe aşağıdaki güncel dengeyi bozmayın:
 
 - **Başlatma Sırası NPE:** `CombatEngine` içinde `rng`, `state`'ten önce tanımlanmalıdır.
 - **İlk Kare Donması (`SurfaceSyncGroup 1000ms`):** `CombatSoundEngine` (`SoundPool` + `res/raw/sfx_*.m4a`, 165 KB toplam) yüklemesini arka plan iş parçacığında, `CombatScreen` görsel çözümlemelerini `Dispatchers.IO`'da ve `hideSystemBars()` çağrısını `decorView.post` içinde tutun.
-- **Derleme & CI İmza:** Kök `.env.example` silinmemeli (`Secrets Gradle Plugin` zorunlu kılar); CI imzası `.github/ci-debug.keystore.b64` üzerinden gelir (`debug.keystore` repoda bırakılmamalı).
+- **Derleme & CI İmza:** Kök `.env.example` silinmemeli (`Secrets Gradle Plugin` zorunlu kılar); CI ve yerel Windows (`gradlew.bat` / `build-release.bat`) imzası öncelikle `.github/ci-upload.keystore.b64` (yedek `.github/ci-debug.keystore.b64`) üzerinden gelir (`debug.keystore` ve `my-upload-key.jks` repoya eklenmemeli, `.gitignore` ile hariç tutulur).
 - **Zemin / Tünel Geçme / Oyuncu Kayması:**
   - Zıplamada zemin altına düşmeyi önlemek için `nextY < 0f` sıfırlama kilidini koruyun.
   - Yüksek hızlı yatay saldırılarda oyuncuyu atlamamak (*tunneling*) için **sürekli taramalı X-segment kesişimi** kullanın.
