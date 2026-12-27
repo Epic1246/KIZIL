@@ -1,6 +1,7 @@
 package com.example.game.model
 
 import androidx.compose.ui.graphics.Color
+import com.example.game.i18n.GameLanguage
 
 /**
  * Locked on user-chosen "3. Keskin İvme" (whip ease-in cubic curve)
@@ -711,7 +712,8 @@ data class CombatSnapshot(
     val tutorial: TutorialState = TutorialState(),
     val bossIntroTimer: Float = 0f,
     val bossIntroDuration: Float = 1.85f,
-    val hardMode: Boolean = false
+    val hardMode: Boolean = false,
+    val language: GameLanguage = GameLanguage.TR
 ) {
     val pendingImpact: PendingImpact?
         get() = pendingImpacts.minByOrNull { it.remainingSec }

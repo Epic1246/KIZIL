@@ -8,6 +8,8 @@ import com.example.game.boss.CosmicEntityBoss
 import com.example.game.boss.CrimsonRoninBoss
 import com.example.game.boss.MindReaderBoss
 import com.example.game.boss.WhiteShadowKunoichiBoss
+import com.example.game.i18n.GameLanguage
+import com.example.game.i18n.GameStrings
 import com.example.game.model.*
 import com.example.ui.theme.*
 import kotlin.math.PI
@@ -24,7 +26,8 @@ import kotlin.random.Random
 class CombatEngine(
     initialBossDef: BossDefinition = CrimsonRoninBoss,
     private val onSoundEvent: (CombatSoundEvent) -> Unit = {},
-    private val enforceProgressionLock: Boolean = false
+    private val enforceProgressionLock: Boolean = false,
+    initialLanguage: GameLanguage = GameLanguage.TR
 ) {
     companion object {
         const val ARENA_HALF_WIDTH = 460f
@@ -377,6 +380,7 @@ class CombatEngine(
 
     private var bossDef: BossDefinition = initialBossDef
     private val rng = Random(System.nanoTime() xor (System.identityHashCode(this).toLong() shl 20))
+    private var language: GameLanguage = initialLanguage
     private var unlockedBossCount: Int = 1
     private var tutorialCompleted: Boolean = false
     private var hardModeEnabled: Boolean = false
@@ -391,6 +395,16 @@ class CombatEngine(
     private var state = createInitialSnapshot(ScreenMode.TITLE, AttackSpeedPreset.FLUID)
 
     fun getSnapshot(): CombatSnapshot = state
+
+    fun setLanguage(lang: GameLanguage) {
+        if (language == lang && state.language == lang) return
+        language = lang
+        state = state.copy(
+            language = lang,
+            bossTitle = GameStrings.bossTitle(state.bossType, lang),
+            bossName = GameStrings.bossName(state.bossType, lang)
+        )
+    }
 
     private fun isActiveCombatMode(): Boolean =
         state.screenMode == ScreenMode.PLAYING || state.screenMode == ScreenMode.TUTORIAL
@@ -408,8 +422,8 @@ class CombatEngine(
             unlockedBossCount = unlockedBossCount,
             tutorialCompleted = tutorialCompleted,
             bossType = bossDef.bossType,
-            bossTitle = bossDef.title,
-            bossName = bossDef.name
+            bossTitle = GameStrings.bossTitle(bossDef.bossType, language),
+            bossName = GameStrings.bossName(bossDef.bossType, language)
         )
     }
 
@@ -431,8 +445,8 @@ class CombatEngine(
         return CombatSnapshot(
             screenMode = mode,
             bossType = bossDef.bossType,
-            bossTitle = bossDef.title,
-            bossName = bossDef.name,
+            bossTitle = GameStrings.bossTitle(bossDef.bossType, language),
+            bossName = GameStrings.bossName(bossDef.bossType, language),
             bossTotalPhases = bossDef.totalPhases,
             bossPhase2ThresholdRatio = bossDef.phase2HpThresholdRatio,
             bossPhase3ThresholdRatio = bossDef.phase3HpThresholdRatio,
@@ -470,7 +484,8 @@ class CombatEngine(
             tutorial = tutorialState,
             bossIntroTimer = bossIntroTimer,
             bossIntroDuration = BOSS_INTRO_DURATION_SEC,
-            hardMode = hardModeEnabled
+            hardMode = hardModeEnabled,
+            language = language
         )
     }
 
@@ -1184,7 +1199,7 @@ class CombatEngine(
                         advanceTutorialStep(
                             nextStep = TutorialStep.COMPLETE,
                             nextTarget = 1,
-                            feedback = "MÜKEMMEL KAÇINMA — HAZIRSIN!"
+                            feedback = GameStrings.tutDodgeComplete(language)
                         )
                     } else {
                         emitSound(CombatSoundEvent.ParryClang(1))
@@ -1192,7 +1207,7 @@ class CombatEngine(
                             tutorial = tut.copy(
                                 stepProgress = nextCount,
                                 currentRepCounted = true,
-                                feedbackText = "MÜKEMMEL KAÇIŞ!  $nextCount / ${tut.stepTarget}",
+                                feedbackText = GameStrings.tutDodgeProgress(nextCount, tut.stepTarget, language),
                                 feedbackTimer = 1.35f,
                                 feedbackIsError = false
                             )
@@ -1201,7 +1216,7 @@ class CombatEngine(
                 }
             } else {
                 setTutorialFeedback(
-                    message = "KIRMIZI UYARIDA ← VEYA → KAYDIR",
+                    message = GameStrings.tutRedWarningHint(language),
                     isError = false,
                     durationSec = 1.25f
                 )
@@ -1543,14 +1558,14 @@ class CombatEngine(
                         advanceTutorialStep(
                             nextStep = TutorialStep.CROUCH_BEAM,
                             nextTarget = 2,
-                            feedback = "HARİKA ZIPLAYIŞ! ŞİMDİ IŞINDA BASILI EĞİL"
+                            feedback = GameStrings.tutJumpComplete(language)
                         )
                     } else {
                         state = state.copy(
                             tutorial = curTut.copy(
                                 stepProgress = nextCount,
                                 lastCountedWaveId = clearedWave.id,
-                                feedbackText = "GÜZEL ZIPLAYIŞ!  $nextCount / ${curTut.stepTarget}",
+                                feedbackText = GameStrings.tutJumpProgress(nextCount, curTut.stepTarget, language),
                                 feedbackTimer = 1.35f,
                                 feedbackIsError = false
                             )
@@ -1578,7 +1593,7 @@ class CombatEngine(
                                         advanceTutorialStep(
                                             nextStep = TutorialStep.DODGE_SWIPE,
                                             nextTarget = 2,
-                                            feedback = "MÜKEMMEL! ŞİMDİ AĞIR DARBEDEN KAÇIN"
+                                            feedback = GameStrings.tutCrouchComplete(language)
                                         )
                                     } else {
                                         state = state.copy(
@@ -1592,7 +1607,7 @@ class CombatEngine(
                                                 stepProgress = nextCount,
                                                 beamCrouchHoldSec = 0f,
                                                 currentRepCounted = true,
-                                                feedbackText = "HARİKA EĞİLME!  $nextCount / ${curTut.stepTarget}",
+                                                feedbackText = GameStrings.tutCrouchProgress(nextCount, curTut.stepTarget, language),
                                                 feedbackTimer = 1.35f,
                                                 feedbackIsError = false
                                             )
@@ -1605,7 +1620,7 @@ class CombatEngine(
                                 state = state.copy(
                                     tutorial = curTut.copy(
                                         beamCrouchHoldSec = 0f,
-                                        feedbackText = "ERKEN BIRAKTIN — BASILI TUT!",
+                                        feedbackText = GameStrings.tutCrouchEarlyRelease(language),
                                         feedbackTimer = 1.45f,
                                         feedbackIsError = true
                                     )
@@ -1780,13 +1795,13 @@ class CombatEngine(
 
             if (isFinalFrenzy) {
                 if (isCosmicRift) {
-                    spawnCallout("YARIK HİDDETİ SAVUŞTURULDU!", p.x, 198f, SunsetGold, 1.16f)
+                    spawnCallout(GameStrings.calloutRiftFrenzyRepelled(language), p.x, 198f, SunsetGold, 1.16f)
                     beginCosmicRiftExitPull()
                 } else {
                     triggerBossStagger(
                         comboHitCount = FRENZY_99_TOTAL_HITS,
                         durationSec = BOSS_ULTIMATE_STAGGER_SEC,
-                        customCallout = "99/99 SERSEMLEDİ! (10s)"
+                        customCallout = GameStrings.callout99FullStagger(language)
                     )
                 }
             }
@@ -1869,7 +1884,7 @@ class CombatEngine(
 
         if (isFullComboParry) {
             if (isCosmicRift) {
-                spawnCallout("YARIK KAPANDI!", p.x, 196f, SunsetGold, 1.12f)
+                spawnCallout(GameStrings.calloutRiftClosed(language), p.x, 196f, SunsetGold, 1.12f)
                 beginCosmicRiftExitPull()
             } else {
                 triggerSlowMoCounter(pending.totalHits)
@@ -1891,13 +1906,13 @@ class CombatEngine(
                         advanceTutorialStep(
                             nextStep = TutorialStep.PARRY_COMBO,
                             nextTarget = 2,
-                            feedback = "MÜKEMMEL BLOK! ŞİMDİ 2'Lİ KOMBO"
+                            feedback = GameStrings.tutParryComplete(language)
                         )
                     } else {
                         state = state.copy(
                             tutorial = state.tutorial.copy(
                                 stepProgress = nextCount,
-                                feedbackText = "MÜKEMMEL BLOK!  $nextCount / ${state.tutorial.stepTarget}",
+                                feedbackText = GameStrings.tutParryProgress(nextCount, state.tutorial.stepTarget, language),
                                 feedbackTimer = 1.35f,
                                 feedbackIsError = false
                             )
@@ -1911,13 +1926,13 @@ class CombatEngine(
                             advanceTutorialStep(
                                 nextStep = TutorialStep.ATTACK,
                                 nextTarget = 3,
-                                feedback = "KOMBO BLOKLANDI! ŞİMDİ SALDIR"
+                                feedback = GameStrings.tutComboComplete(language)
                             )
                         } else {
                             state = state.copy(
                                 tutorial = state.tutorial.copy(
                                     stepProgress = nextCount,
-                                    feedbackText = "KOMBO BLOK!  $nextCount / ${state.tutorial.stepTarget}",
+                                    feedbackText = GameStrings.tutComboProgress(nextCount, state.tutorial.stepTarget, language),
                                     feedbackTimer = 1.35f,
                                     feedbackIsError = false
                                 )
@@ -1925,7 +1940,7 @@ class CombatEngine(
                         }
                     } else {
                         setTutorialFeedback(
-                            message = "DEVAM — 2. VURUŞU DA BLOKLA!",
+                            message = GameStrings.tutComboSecondHit(language),
                             isError = false,
                             durationSec = 0.90f
                         )
@@ -2001,7 +2016,7 @@ class CombatEngine(
             camera = state.camera.copy(shakeIntensity = max(state.camera.shakeIntensity, 18f))
         )
 
-        spawnCallout("KIZIL KARŞI DARBE!", (p.x + b.x) * 0.5f, b.y + 214f, SunsetGold, 1.30f)
+        spawnCallout(GameStrings.calloutCrimsonCounter(language), (p.x + b.x) * 0.5f, b.y + 214f, SunsetGold, 1.30f)
     }
 
     /**
@@ -2046,7 +2061,7 @@ class CombatEngine(
         )
 
         val durLabel = if (durationSec % 1f == 0f) "${durationSec.toInt()}s" else "${durationSec}s"
-        val calloutText = customCallout ?: "SERSEMLEDİ! ($durLabel)"
+        val calloutText = customCallout ?: GameStrings.calloutStaggered(durLabel, language)
         spawnCallout(calloutText, (p.x + b.x) * 0.5f, b.y + 212f, SunsetGold, 1.38f)
     }
 
@@ -2098,7 +2113,7 @@ class CombatEngine(
                         parryFlashAlpha = 0.82f,
                         camera = state.camera.copy(shakeIntensity = 24f)
                     )
-                    spawnCallout("SERSEMLEDİ! (1.25s)", b.x, b.y + 215f, SunsetGold, 1.38f)
+                    spawnCallout(GameStrings.calloutStaggered("1.25s", language), b.x, b.y + 215f, SunsetGold, 1.38f)
                 }
             }
             else -> {
@@ -2261,7 +2276,7 @@ class CombatEngine(
                             (state.tutorial.step == TutorialStep.PARRY_TIMING || state.tutorial.step == TutorialStep.PARRY_COMBO)
                         ) {
                             setTutorialFeedback(
-                                message = "ERKEN BASTIN — KILIÇ TAM DEĞDİĞİNDE DOKUN",
+                                message = GameStrings.tutEarlyParry(language),
                                 isError = true,
                                 durationSec = 1.65f
                             )
@@ -2346,7 +2361,7 @@ class CombatEngine(
                         emitSound(CombatSoundEvent.ParryClang(1))
                         spawnParrySparks(clashX, clashY, 16)
                         spawnParryMetallicFlash(clashX, clashY, 1.15f)
-                        spawnCallout("OKUNDU!", b.x, 206f, ArcaneViolet, 1.02f)
+                        spawnCallout(GameStrings.calloutRead(language), b.x, 206f, ArcaneViolet, 1.02f)
                         hitstopTimer = 0.020f
                         state = state.copy(
                             boss = b.copy(
@@ -2392,7 +2407,7 @@ class CombatEngine(
                         )
                         if (isStaggerPunish || isMindBreakthrough) {
                             spawnCallout(
-                                if (isMindBreakthrough) "YERE SERİLDİ! -$dmg" else "-$dmg",
+                                if (isMindBreakthrough) GameStrings.calloutKnockedDownDmg(dmg, language) else "-$dmg",
                                 targetX,
                                 targetY + 198f,
                                 SunsetGold,
@@ -3178,13 +3193,13 @@ class CombatEngine(
 
         emitSound(CombatSoundEvent.Phase2Roar)
         spawnHitSparks(b.x, 148f, ArcaneViolet, 26)
-        spawnCallout("SALDIRI KOPYALANDI!", b.x, 224f, ArcaneViolet, 1.38f)
+        spawnCallout(GameStrings.calloutAttackCopied(language), b.x, 224f, ArcaneViolet, 1.38f)
 
         state = state.copy(
             pendingImpacts = emptyList(),
             phase2BannerTimer = 1.15f,
-            phaseBannerTitle = "SALDIRI KOPYALANDI!",
-            phaseBannerSubtitle = "HAREKETLERİN SANA KARŞI KULLANILIYOR!",
+            phaseBannerTitle = GameStrings.calloutAttackCopied(language),
+            phaseBannerSubtitle = GameStrings.bannerAttackCopiedSub(language),
             boss = b.copy(
                 facing = dir,
                 action = BossAction.MIND_REPLAY_INTRO,
@@ -3258,8 +3273,8 @@ class CombatEngine(
                 recordedMoves = emptyList()
             ),
             phase2BannerTimer = 2.6f,
-            phaseBannerTitle = "ZİHİN KONTROLÜ",
-            phaseBannerSubtitle = "ZİHNİN ELE GEÇİRİLDİ...",
+            phaseBannerTitle = GameStrings.mindControlBadge(language),
+            phaseBannerSubtitle = GameStrings.bannerMindControlSubIntro(language),
             camera = state.camera.copy(shakeIntensity = 20f)
         )
     }
@@ -3739,7 +3754,7 @@ class CombatEngine(
                             // Final Phase Complete: Hit 1 -> Replay 1 -> Hit 2 -> Replay 2 => 10s Stagger Finale!
                             emitSound(CombatSoundEvent.SlowMoTrigger)
                             spawnHitSparks(nextX, 150f, SunsetGold, 28)
-                            spawnCallout("ZİHİN KIRILDI!", nextX, 224f, SunsetGold, 1.38f)
+                            spawnCallout(GameStrings.calloutMindBroken(language), nextX, 224f, SunsetGold, 1.38f)
                             state = state.copy(
                                 boss = state.boss.copy(
                                     x = nextX,
@@ -3838,8 +3853,8 @@ class CombatEngine(
                     state = state.copy(
                         mindReader = state.mindReader.copy(mindControlStage = 2),
                         phase2BannerTimer = 2.4f,
-                        phaseBannerTitle = "FAZ II — ZİHİN KONTROLÜ",
-                        phaseBannerSubtitle = "TÜM KONTROLLER RASTGELE DEĞİŞTİ!",
+                        phaseBannerTitle = GameStrings.bannerPhase2MindControlTitle(language),
+                        phaseBannerSubtitle = GameStrings.bannerPhase2MindControlSub(language),
                         camera = state.camera.copy(shakeIntensity = 18f)
                     )
                 }
@@ -3961,8 +3976,8 @@ class CombatEngine(
             pendingImpacts = emptyList(),
             beam = ArcaneBeamState(),
             phase2BannerTimer = 2.4f,
-            phaseBannerTitle = "FAZ III — SONSUZ KIYAMET",
-            phaseBannerSubtitle = "99 VURUŞ FIRTINASI — TÜM DARBELERİ BLOKLA!",
+            phaseBannerTitle = GameStrings.bannerPhase3FrenzyTitle(language),
+            phaseBannerSubtitle = GameStrings.bannerPhase3FrenzySub(language),
             boss = b.copy(
                 phase = 3,
                 facing = dir,
@@ -4072,7 +4087,7 @@ class CombatEngine(
                     triggerBossStagger(
                         comboHitCount = FRENZY_99_TOTAL_HITS,
                         durationSec = BOSS_ULTIMATE_STAGGER_SEC,
-                        customCallout = "99 VURUŞ BİTTİ — 10s SERSEMLEDİ!"
+                        customCallout = GameStrings.callout99EndedStagger(language)
                     )
                 }
             } else {
@@ -4432,7 +4447,7 @@ class CombatEngine(
         if (dist > BOSS_SWORD_REACH + 16f || p.y > 125f) return
 
         if (p.iFramesTimer > 0f) {
-            spawnCallout("KAÇIŞ!", p.x, 190f, SunsetPaleGold, 0.95f)
+            spawnCallout(GameStrings.calloutDodge(language), p.x, 190f, SunsetPaleGold, 0.95f)
             state = state.copy(stats = state.stats.copy(dodges = state.stats.dodges + 1))
             return
         }
@@ -4518,8 +4533,8 @@ class CombatEngine(
             cloneStormCompletedCount = 0,
             cloneStormTotal = if (state.hardMode) HARD_MODE_CLONE_STORM_TOTAL else CLONE_STORM_TOTAL_KICKS,
             phase2BannerTimer = 2.6f,
-            phaseBannerTitle = "FAZ III — YÜZ GÖLGE FIRTINASI",
-            phaseBannerSubtitle = "100 BEDEN — SAĞ/SOL KAÇIN VE ZIPLA!",
+            phaseBannerTitle = GameStrings.bannerPhase3CloneStormTitle(language),
+            phaseBannerSubtitle = GameStrings.bannerPhase3CloneStormSub(language),
             boss = b.copy(
                 phase = 3,
                 action = BossAction.CLONE_STORM_100,
@@ -4738,7 +4753,7 @@ class CombatEngine(
         var hitByOverheadThisFrame = false
         var overheadKnockDir = 1f
         var dodgedSparkPos: Pair<Float, Float>? = null
-        var dodgedCalloutLabel = "KAÇIŞ!"
+        var dodgedCalloutLabel = GameStrings.calloutDodge(language)
 
         for (c in activeClones) {
             val nextTimer = c.timer + dt
@@ -4792,7 +4807,7 @@ class CombatEngine(
                                     if (p.iFramesTimer > 0f) {
                                         dodged = true
                                         dodgedSparkPos = curX to curY
-                                        dodgedCalloutLabel = "KAÇIŞ!"
+                                        dodgedCalloutLabel = GameStrings.calloutDodge(language)
                                     } else {
                                         hasHit = true
                                         hitByOverheadThisFrame = true
@@ -4809,11 +4824,11 @@ class CombatEngine(
                                     if (p.y >= 46f) {
                                         dodged = true
                                         dodgedSparkPos = p.x to 46f
-                                        dodgedCalloutLabel = "KAÇIŞ!"
+                                        dodgedCalloutLabel = GameStrings.calloutDodge(language)
                                     } else if (p.iFramesTimer > 0f) {
                                         dodged = true
                                         dodgedSparkPos = curX to 48f
-                                        dodgedCalloutLabel = "KAÇIŞ!"
+                                        dodgedCalloutLabel = GameStrings.calloutDodge(language)
                                     } else {
                                         hasHit = true
                                         hitBySideThisFrame = true
@@ -4918,7 +4933,7 @@ class CombatEngine(
                 triggerBossStagger(
                     comboHitCount = CLONE_STORM_TOTAL_KICKS,
                     durationSec = BOSS_ULTIMATE_STAGGER_SEC,
-                    customCallout = "100 BEDEN BİTTİ — 10s SERSEMLEDİ!"
+                    customCallout = GameStrings.callout100ClonesEndedStagger(language)
                 )
             }
         }
@@ -5121,8 +5136,8 @@ class CombatEngine(
             timeScale = 0.22f,
             slowMoOverlayAlpha = 0.56f,
             phase2BannerTimer = 3.2f,
-            phaseBannerTitle = "FAZ II — GÖRÜNMEZ NUR",
-            phaseBannerSubtitle = "AĞIR ÇEKİMDE KAYBOLDU — RUHANİ SESLERLE BLOKLA & EĞİL",
+            phaseBannerTitle = GameStrings.bannerPhase2AngelTitle(language),
+            phaseBannerSubtitle = GameStrings.bannerPhase2AngelSub(language),
             boss = b.copy(
                 phase = 2,
                 action = BossAction.ANGEL_VANISH_SLOWMO,
@@ -5265,8 +5280,8 @@ class CombatEngine(
             timeScale = 1f,
             slowMoOverlayAlpha = 0f,
             phase2BannerTimer = 3.0f,
-            phaseBannerTitle = "FAZ III — GÖK BULUTLARI",
-            phaseBannerSubtitle = "4 YÖNLÜ KAYDIRMA İLE KAÇIN  ·  GÖRÜNMEZ KILIÇLARI SESTEN BLOKLA",
+            phaseBannerTitle = GameStrings.bannerPhase3AngelTitle(language),
+            phaseBannerSubtitle = GameStrings.bannerPhase3AngelSub(language),
             player = p.copy(
                 action = PlayerAction.CLOUD_ASCENT,
                 actionTimer = 0f,
@@ -5474,7 +5489,7 @@ class CombatEngine(
             triggerBossStagger(
                 comboHitCount = 1,
                 durationSec = BOSS_ULTIMATE_STAGGER_SEC,
-                customCallout = "YERE ÇAKILDI! 10s SERSEMLEDİ!"
+                customCallout = GameStrings.calloutAngelCrashedStagger(language)
             )
         } else {
             state = state.copy(
@@ -5759,7 +5774,7 @@ class CombatEngine(
                             if (p.iFramesTimer > 0f && perpendicularDodge) {
                                 if (!dodged) {
                                     dodged = true
-                                    spawnCallout("KAÇIŞ!", p.x, p.y + 188f, Color(0xFFFFF0A8), 1.05f)
+                                    spawnCallout(GameStrings.calloutDodge(language), p.x, p.y + 188f, Color(0xFFFFF0A8), 1.05f)
                                     state = state.copy(stats = state.stats.copy(dodges = state.stats.dodges + 1))
                                 }
                             } else {
@@ -5779,7 +5794,7 @@ class CombatEngine(
                                 if (!dodged) {
                                     dodged = true
                                     spawnHitSparks(p.x, 96f, Color(0xFFFFF4C2), 10)
-                                    spawnCallout("KAÇIŞ!", p.x, 165f, Color(0xFFFFF0A8), 1.05f)
+                                    spawnCallout(GameStrings.calloutDodge(language), p.x, 165f, Color(0xFFFFF0A8), 1.05f)
                                     state = state.copy(stats = state.stats.copy(dodges = state.stats.dodges + 1))
                                 }
                             } else {
@@ -5937,8 +5952,8 @@ class CombatEngine(
             timeScale = 0.25f,
             slowMoOverlayAlpha = 0.48f,
             phase2BannerTimer = 2.85f,
-            phaseBannerTitle = "FAZ III — DEV KOZMİK EZİŞ",
-            phaseBannerSubtitle = "DEVASA BÜYÜDÜ — SAĞ/SOL KAÇIN VE EL ŞOK DALGALARINDAN ZIPLA!",
+            phaseBannerTitle = GameStrings.bannerPhase3CosmicTitle(language),
+            phaseBannerSubtitle = GameStrings.bannerPhase3CosmicSub(language),
             boss = b.copy(
                 phase = 3,
                 y = 0f,
@@ -6167,7 +6182,7 @@ class CombatEngine(
                         state = state.copy(stats = state.stats.copy(dodges = state.stats.dodges + 1))
                         if (state.worldTime - lastDodgeCalloutTime > 0.45f) {
                             lastDodgeCalloutTime = state.worldTime
-                            spawnCallout("EZİLMEKTEN KAÇTIN!", p.x, 195f, SunsetPaleGold, 1.05f)
+                            spawnCallout(GameStrings.calloutDodgedCrush(language), p.x, 195f, SunsetPaleGold, 1.05f)
                         }
                     }
 
@@ -6427,7 +6442,7 @@ class CombatEngine(
             timeScale = 0.25f,
             slowMoOverlayAlpha = 0.46f,
             phase2BannerTimer = 2.8f,
-            phaseBannerTitle = "FAZ IV — YILDIZ KIYAMETİ",
+            phaseBannerTitle = GameStrings.bannerPhase4CosmicTitle(language),
             phaseBannerSubtitle = "",
             player = state.player.copy(
                 x = 0f,
@@ -6687,7 +6702,7 @@ class CombatEngine(
             timeScale = 0.26f,
             slowMoOverlayAlpha = 0.46f,
             phase2BannerTimer = 2.8f,
-            phaseBannerTitle = "FAZ V — BOYUT YARIĞI",
+            phaseBannerTitle = GameStrings.bannerPhase5CosmicTitle(language),
             phaseBannerSubtitle = "",
             player = state.player.copy(
                 x = -165f,
@@ -6881,7 +6896,7 @@ class CombatEngine(
         val c = state.cosmic
         val dir = if (p.x >= landX) 1f else -1f
 
-        spawnCallout("${c.riftWaveIndex + 1}/${c.riftQueue.size} • ${kind.displayLabel}", landX, 232f, Color(0xFFA6F2FF), 1.06f)
+        spawnCallout("${c.riftWaveIndex + 1}/${c.riftQueue.size} • ${GameStrings.cosmicRiftKindLabel(kind, language)}", landX, 232f, Color(0xFFA6F2FF), 1.06f)
 
         // Portal STAYS OPEN high up in the ceiling (never on the ground!) until the boss is pulled back into it!
         state = state.copy(
@@ -7110,7 +7125,7 @@ class CombatEngine(
             triggerBossStagger(
                 comboHitCount = c.riftQueue.size,
                 durationSec = BOSS_ULTIMATE_STAGGER_SEC,
-                customCallout = "BOYUTLAR ÇÖKTÜ — 10s SERSEMLEDİ!"
+                customCallout = GameStrings.calloutRiftCollapsedStagger(language)
             )
         } else {
             state = state.copy(
@@ -7536,7 +7551,7 @@ class CombatEngine(
         if (dist > BOSS_SWORD_REACH || verticalMiss) return
 
         if (p.iFramesTimer > 0f && (dodgeSuccessChance >= 1.0f || rng.nextFloat() < dodgeSuccessChance)) {
-            spawnCallout("KAÇIŞ!", p.x, p.y + 190f, SunsetPaleGold, 0.95f)
+            spawnCallout(GameStrings.calloutDodge(language), p.x, p.y + 190f, SunsetPaleGold, 0.95f)
             state = state.copy(stats = state.stats.copy(dodges = state.stats.dodges + 1))
             return
         }
@@ -7627,14 +7642,14 @@ class CombatEngine(
                             p.action == PlayerAction.DODGE_LEFT ||
                             p.action == PlayerAction.DODGE_RIGHT
                         if (isSideDodging) {
-                            spawnCallout("MÜKEMMEL KAÇIŞ!", p.x, 198f, SunsetGold, 1.15f)
+                            spawnCallout(GameStrings.calloutPerfectDodge(language), p.x, 198f, SunsetGold, 1.15f)
                             state = state.copy(stats = state.stats.copy(dodges = state.stats.dodges + 1))
                             emitSound(CombatSoundEvent.DodgeWhoosh)
                         } else {
                             applyDamageToPlayer(25, b.facing, knockdownStun = true)
                         }
                     } else if (p.action == PlayerAction.DODGE_LEFT || p.action == PlayerAction.DODGE_RIGHT || p.iFramesTimer > 0f) {
-                        spawnCallout("MÜKEMMEL KAÇIŞ!", p.x, 198f, SunsetGold, 1.12f)
+                        spawnCallout(GameStrings.calloutPerfectDodge(language), p.x, 198f, SunsetGold, 1.12f)
                         state = state.copy(stats = state.stats.copy(dodges = state.stats.dodges + 1))
                     }
                 }
@@ -7999,12 +8014,7 @@ class CombatEngine(
             emitSound(CombatSoundEvent.PlayerHurt)
             spawnHitSparks(p.x, p.y + 108f, UnblockableRed, 8)
             val feedback = when (state.tutorial.step) {
-                TutorialStep.PARRY_TIMING -> "KILIÇ TAM DEĞDİĞİNDE SOLA DOKUN — ÖNCEDEN BASMA"
-                TutorialStep.PARRY_COMBO -> "ART ARDA 2 VURUŞTA SOLA DOKUN"
-                TutorialStep.JUMP_SHOCKWAVE -> "BOSS ZIPLADIKTAN SONRA DALGADAN ↑ ATLA"
-                TutorialStep.CROUCH_BEAM -> "AŞAĞI KAYDIRIP BASILI TUT — BIRAKMA!"
-                TutorialStep.DODGE_SWIPE -> "KIRMIZI UYARIDA ← VEYA → KAYDIR"
-                else -> "TEKRAR DENE"
+                else -> GameStrings.tutDamageHint(state.tutorial.step, language)
             }
             state = state.copy(
                 player = p.copy(
@@ -8091,7 +8101,7 @@ class CombatEngine(
                 playerDamageVignette = 0.94f,
                 camera = state.camera.copy(shakeIntensity = max(state.camera.shakeIntensity, 19f))
             )
-            spawnCallout("YERE SERİLDİN!", p.x, 196f, UnblockableRed, 1.15f)
+            spawnCallout(GameStrings.calloutPlayerKnockedDown(language), p.x, 196f, UnblockableRed, 1.15f)
         } else {
             state = state.copy(
                 player = p.copy(
@@ -8129,13 +8139,13 @@ class CombatEngine(
                     advanceTutorialStep(
                         nextStep = TutorialStep.JUMP_SHOCKWAVE,
                         nextTarget = 2,
-                        feedback = "HARİKA SALDIRI! ŞİMDİ DALGADAN ZIPLA"
+                        feedback = GameStrings.tutAttackComplete(language)
                     )
                 } else {
                     state = state.copy(
                         tutorial = state.tutorial.copy(
                             stepProgress = nextCount,
-                            feedbackText = "GÜZEL VURUŞ!  $nextCount / ${state.tutorial.stepTarget}",
+                            feedbackText = GameStrings.tutAttackProgress(nextCount, state.tutorial.stepTarget, language),
                             feedbackTimer = 1.25f,
                             feedbackIsError = false
                         )
@@ -8329,8 +8339,8 @@ class CombatEngine(
                     timeScale = 0.24f,
                     slowMoOverlayAlpha = 0.48f,
                     phase2BannerTimer = 2.85f,
-                    phaseBannerTitle = "FAZ II — HIZLI GALAKSİ KILICI",
-                    phaseBannerSubtitle = "0.75 HIZDA 10 KOMBO — REFLEKSLERİNİ ZORLA!",
+                    phaseBannerTitle = GameStrings.bannerPhase2CosmicTitle(language),
+                    phaseBannerSubtitle = GameStrings.bannerPhase2CosmicSub(language),
                     boss = b.copy(
                         hp = nextHp,
                         phase = 2,
@@ -8375,11 +8385,11 @@ class CombatEngine(
                 beam = ArcaneBeamState(),
                 twinClone = spawnedClone,
                 phase2BannerTimer = if (isKunoichi) 2.85f else 2.5f,
-                phaseBannerTitle = if (isKunoichi) "FAZ II — İKİZ GÖLGE" else "FAZ II — KIZIL ÖFKE",
+                phaseBannerTitle = if (isKunoichi) GameStrings.bannerPhase2KunoichiTitle(language) else GameStrings.defaultPhase2Banner(language),
                 phaseBannerSubtitle = if (isKunoichi) {
-                    "SAĞ VE SOLDAN SIRALI 8/8 SALDIRI — OTOMATİK YÖNLÜ BLOK"
+                    GameStrings.bannerPhase2KunoichiSub(language)
                 } else {
-                    "KILIÇLAR HIZLANDI — DÖRTLÜ FIRTINA AÇILDI"
+                    GameStrings.bannerPhase2RoninSub(language)
                 },
                 boss = b.copy(
                     hp = nextHp,

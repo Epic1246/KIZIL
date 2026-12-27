@@ -2552,5 +2552,46 @@ class CombatEngineTest {
         dmgMethod.invoke(hardKaran, 950, true) // Phase 3 Frenzy
         assertEquals(CombatEngine.HARD_MODE_FRENZY_TOTAL_HITS, hardKaran.getSnapshot().boss.frenzyTotalHits)
     }
-}
 
+    @Test
+    fun `localization auto-detects system locale and switches TR and EN cleanly without altering gameplay`() {
+        assertEquals(
+            com.example.game.i18n.GameLanguage.TR,
+            com.example.game.i18n.GameLanguage.fromSystemLocale(java.util.Locale.forLanguageTag("tr-TR"))
+        )
+        assertEquals(
+            com.example.game.i18n.GameLanguage.EN,
+            com.example.game.i18n.GameLanguage.fromSystemLocale(java.util.Locale.US)
+        )
+        assertEquals(
+            com.example.game.i18n.GameLanguage.EN,
+            com.example.game.i18n.GameLanguage.fromSystemLocale(java.util.Locale.GERMANY)
+        )
+
+        val engine = CombatEngine(initialLanguage = com.example.game.i18n.GameLanguage.EN)
+        assertEquals(com.example.game.i18n.GameLanguage.EN, engine.getSnapshot().language)
+        assertEquals("CRIMSON RONIN", engine.getSnapshot().bossTitle)
+        assertEquals("KARAN", engine.getSnapshot().bossName)
+
+        engine.selectBoss(BossType.CELESTIAL_ANGEL)
+        assertEquals("CELESTIAL ANGEL", engine.getSnapshot().bossTitle)
+        assertEquals("SERAPH", engine.getSnapshot().bossName)
+
+        engine.setLanguage(com.example.game.i18n.GameLanguage.TR)
+        assertEquals(com.example.game.i18n.GameLanguage.TR, engine.getSnapshot().language)
+        assertEquals("GÖK MELEĞİ", engine.getSnapshot().bossTitle)
+        assertEquals("SERAF", engine.getSnapshot().bossName)
+
+        engine.setLanguage(com.example.game.i18n.GameLanguage.EN)
+        engine.startTutorial()
+        engine.onParryInput()
+        for (i in 0 until 20) {
+            engine.tick(1f / 60f)
+        }
+        val tutSnap = engine.getSnapshot()
+        assertTrue(
+            "English tutorial early parry feedback must be in English (got '${tutSnap.tutorial.feedbackText}')",
+            tutSnap.tutorial.feedbackText.contains("EARLY", ignoreCase = true)
+        )
+    }
+}

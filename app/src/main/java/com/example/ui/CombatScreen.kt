@@ -34,13 +34,11 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import java.util.Locale
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.R
@@ -52,6 +50,8 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
+import com.example.game.i18n.GameLanguage
+import com.example.game.i18n.GameStrings
 import com.example.game.model.BossAction
 import com.example.game.model.BossType
 import com.example.game.model.CombatSnapshot
@@ -177,6 +177,7 @@ fun CombatScreen(
                 target = hud.tutorialTarget,
                 feedbackText = hud.tutorialFeedbackText,
                 feedbackIsError = hud.tutorialFeedbackIsError,
+                language = hud.language,
                 onSkip = { viewModel.skipTutorial() }
             )
         }
@@ -192,11 +193,11 @@ fun CombatScreen(
                 .padding(top = 48.dp)
         ) {
             PhaseTransitionBanner(
-                title = hud.phaseBannerTitle.ifBlank { stringResource(R.string.boss_1_phase2_banner) }
+                title = hud.phaseBannerTitle.ifBlank { GameStrings.defaultPhase2Banner(hud.language) }
             )
         }
 
-        // 5. Title Overlay (Minimalist Cream Top-Left Vertical List with sequential Boss Locking + Hard Mode toggle)
+        // 5. Title Overlay (Minimalist Cream Top-Left Vertical List with sequential Boss Locking + Hard Mode toggle + compact top-right Language switcher)
         AnimatedVisibility(
             visible = hud.screenMode == ScreenMode.TITLE,
             enter = fadeIn(),
@@ -206,8 +207,10 @@ fun CombatScreen(
                 selectedBoss = hud.bossType,
                 unlockedBossCount = hud.unlockedBossCount,
                 hardMode = hud.hardMode,
+                language = hud.language,
                 onSelectBoss = { viewModel.selectBoss(it) },
                 onToggleHardMode = { viewModel.toggleHardMode() },
+                onSelectLanguage = { viewModel.setLanguage(it) },
                 onStartBattle = { viewModel.startBattle() },
                 onStartTutorial = { viewModel.startTutorial() }
             )
@@ -220,6 +223,7 @@ fun CombatScreen(
             exit = fadeOut()
         ) {
             PauseOverlay(
+                language = hud.language,
                 onResume = { viewModel.togglePause() },
                 onRestart = { viewModel.startBattle() },
                 onMainMenu = { viewModel.returnToTitle() }
@@ -243,6 +247,7 @@ fun CombatScreen(
                 bossType = hud.bossType,
                 stats = hud.resultStats ?: CombatStats(),
                 isVictory = hud.screenMode == ScreenMode.VICTORY,
+                language = hud.language,
                 onRematch = { viewModel.startBattle() },
                 onNextBoss = { nextBossType?.let { viewModel.startBattleForBoss(it) } },
                 onMainMenu = { viewModel.returnToTitle() }
@@ -260,6 +265,7 @@ fun CombatScreen(
                 bossTitle = hud.bossTitle,
                 bossName = hud.bossName,
                 hardMode = hud.hardMode,
+                language = hud.language,
                 onTapToSkip = { viewModel.skipBossIntro() }
             )
         }
@@ -348,7 +354,7 @@ private fun CombatHudOverlay(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Pause,
-                        contentDescription = stringResource(R.string.cd_pause_button),
+                        contentDescription = GameStrings.pauseContentDescription(hud.language),
                         tint = hudSumi,
                         modifier = Modifier.size(16.dp)
                     )
@@ -363,7 +369,7 @@ private fun CombatHudOverlay(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "SAVAŞÇI",
+                            text = GameStrings.warriorLabel(hud.language),
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontFamily = MarcellusFontFamily,
                                 fontSize = 11.5.sp,
@@ -471,12 +477,7 @@ private fun CombatHudOverlay(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         if (hud.bossPhase >= 2) {
-                            val phaseLabel = when (hud.bossPhase) {
-                                2 -> "FAZ II"
-                                3 -> "FAZ III"
-                                4 -> "FAZ IV"
-                                else -> "FAZ V"
-                            }
+                            val phaseLabel = GameStrings.phaseLabel(hud.bossPhase, hud.language)
                             Text(
                                 text = phaseLabel,
                                 style = MaterialTheme.typography.labelSmall.copy(
@@ -494,7 +495,7 @@ private fun CombatHudOverlay(
                         }
                         if (hud.hardMode) {
                             Text(
-                                text = "ZOR MOD",
+                                text = GameStrings.hardModeTag(hud.language),
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontFamily = MarcellusFontFamily,
                                     fontSize = 8.5.sp,
@@ -666,7 +667,11 @@ private fun CombatHudOverlay(
                 if (hud.cosmicRiftActive && hud.cosmicRiftWaveTotal > 0) {
                     Spacer(modifier = Modifier.height(3.dp))
                     Text(
-                        text = "BOYUT YARIĞI  ·  ${min(hud.cosmicRiftWaveIndex + 1, hud.cosmicRiftWaveTotal)} / ${hud.cosmicRiftWaveTotal}",
+                        text = GameStrings.cosmicRiftBadge(
+                            wave = min(hud.cosmicRiftWaveIndex + 1, hud.cosmicRiftWaveTotal),
+                            total = hud.cosmicRiftWaveTotal,
+                            lang = hud.language
+                        ),
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontFamily = MarcellusFontFamily,
                             fontSize = 10.sp,
@@ -679,7 +684,7 @@ private fun CombatHudOverlay(
                 } else if (hud.twinCloneActive) {
                     Spacer(modifier = Modifier.height(3.dp))
                     Text(
-                        text = stringResource(R.string.twin_clone_active_badge),
+                        text = GameStrings.twinCloneBadge(hud.language),
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontFamily = MarcellusFontFamily,
                             fontSize = 10.sp,
@@ -724,6 +729,7 @@ private fun CombatHudOverlay(
         // BOSS 3 PHASE 2 — TERRIFYING UPPER-CENTER MIND CONTROL GLITCH TYPOGRAPHY
         if (hud.mindControlActive) {
             MindControlTerrorOverlay(
+                language = hud.language,
                 snapshotState = snapshotState,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
@@ -824,7 +830,7 @@ private fun CloneStorm100Overlay(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
-            text = stringResource(R.string.clone_storm_title),
+            text = GameStrings.cloneStormTitle(hud.language),
             style = MaterialTheme.typography.labelSmall.copy(
                 fontFamily = CinzelFontFamily,
                 fontSize = 11.sp,
@@ -895,7 +901,7 @@ private fun CloneStorm100Overlay(
                 )
             }
             Text(
-                text = "BEDEN",
+                text = GameStrings.cloneStormUnit(hud.language),
                 style = MaterialTheme.typography.labelMedium.copy(
                     fontFamily = CinzelFontFamily,
                     fontSize = 12.sp,
@@ -936,11 +942,12 @@ private fun CloneStorm100Overlay(
 
 @Composable
 private fun MindControlTerrorOverlay(
+    language: GameLanguage,
     snapshotState: State<CombatSnapshot>,
     modifier: Modifier = Modifier
 ) {
-    val titleText = stringResource(R.string.mind_control_active_badge)
-    val subText = stringResource(R.string.mind_control_scrambled_sub)
+    val titleText = GameStrings.mindControlBadge(language)
+    val subText = GameStrings.mindControlScrambledSub(language)
 
     Column(
         modifier = modifier
@@ -1053,9 +1060,9 @@ private fun Frenzy99TerrorOverlay(
     } else {
         "${min(hud.frenzyHitIndex + 1, hud.frenzyTotalHits)}"
     }
-    val secondaryTag = if (hud.frenzyIntroActive) "VURUŞ" else "/ ${hud.frenzyTotalHits}"
+    val secondaryTag = if (hud.frenzyIntroActive) GameStrings.frenzyStrikesUnit(hud.language) else "/ ${hud.frenzyTotalHits}"
 
-    val urgencyText = "PES ETME"
+    val urgencyText = GameStrings.frenzyUrgency(hud.language)
 
     val panelColors = if (isRightSide) {
         listOf(
@@ -1094,7 +1101,7 @@ private fun Frenzy99TerrorOverlay(
         horizontalAlignment = if (isRightSide) Alignment.End else Alignment.Start
     ) {
         Text(
-            text = stringResource(R.string.frenzy_99_title),
+            text = GameStrings.frenzy99Title(hud.language),
             style = MaterialTheme.typography.labelMedium.copy(
                 fontFamily = CinzelFontFamily,
                 fontSize = 15.sp,
@@ -1272,8 +1279,10 @@ private fun TitleScreenOverlay(
     selectedBoss: BossType,
     unlockedBossCount: Int,
     hardMode: Boolean,
+    language: GameLanguage,
     onSelectBoss: (BossType) -> Unit,
     onToggleHardMode: () -> Unit,
+    onSelectLanguage: (GameLanguage) -> Unit,
     onStartBattle: () -> Unit,
     onStartTutorial: () -> Unit
 ) {
@@ -1282,7 +1291,6 @@ private fun TitleScreenOverlay(
     val sumiBlack = Color(0xFF161514)
     val mutedInk = Color(0xFF7D7870)
     val hairlineInk = sumiBlack.copy(alpha = 0.18f)
-    val trLocale = remember { Locale.forLanguageTag("tr-TR") }
 
     Box(
         modifier = Modifier
@@ -1311,13 +1319,25 @@ private fun TitleScreenOverlay(
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(start = 34.dp, top = 20.dp, end = 28.dp, bottom = 14.dp)
         ) {
+            // Compact, aesthetic minimalist language switcher at top-right (TR · EN)
+            MinimalCreamLanguageToggle(
+                language = language,
+                inkColor = sumiBlack,
+                mutedColor = mutedInk,
+                hairlineColor = hairlineInk,
+                onSelectLanguage = onSelectLanguage,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .testTag("language_switcher")
+            )
+
             // Top-left vertical minimalist menu list
             Column(
                 modifier = Modifier.align(Alignment.TopStart),
                 horizontalAlignment = Alignment.Start
             ) {
                 Text(
-                    text = stringResource(R.string.app_name).uppercase(trLocale),
+                    text = GameStrings.appTitle(language),
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontFamily = MarcellusFontFamily,
                         fontSize = 20.sp,
@@ -1331,7 +1351,7 @@ private fun TitleScreenOverlay(
                 Spacer(modifier = Modifier.height(3.dp))
 
                 Text(
-                    text = "紅  ·  KILIÇ DÜELLOSU",
+                    text = GameStrings.menuSubtitle(language),
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontFamily = MarcellusFontFamily,
                         fontSize = 10.5.sp,
@@ -1350,7 +1370,7 @@ private fun TitleScreenOverlay(
                 // Boss list stacked vertically from top-left (sequentially unlocked!)
                 MinimalCreamBossItem(
                     numeral = "I",
-                    name = "KARAN",
+                    name = GameStrings.bossMenuLabel(BossType.CRIMSON_RONIN, language),
                     selected = selectedBoss == BossType.CRIMSON_RONIN,
                     unlocked = BossType.CRIMSON_RONIN.orderNumber <= unlockedBossCount,
                     inkColor = sumiBlack,
@@ -1360,7 +1380,7 @@ private fun TitleScreenOverlay(
                 )
                 MinimalCreamBossItem(
                     numeral = "II",
-                    name = "YUKİNA",
+                    name = GameStrings.bossMenuLabel(BossType.WHITE_KUNOICHI, language),
                     selected = selectedBoss == BossType.WHITE_KUNOICHI,
                     unlocked = BossType.WHITE_KUNOICHI.orderNumber <= unlockedBossCount,
                     inkColor = sumiBlack,
@@ -1370,7 +1390,7 @@ private fun TitleScreenOverlay(
                 )
                 MinimalCreamBossItem(
                     numeral = "III",
-                    name = "ZİHİN OKUYAN",
+                    name = GameStrings.bossMenuLabel(BossType.MIND_READER, language),
                     selected = selectedBoss == BossType.MIND_READER,
                     unlocked = BossType.MIND_READER.orderNumber <= unlockedBossCount,
                     inkColor = sumiBlack,
@@ -1380,7 +1400,7 @@ private fun TitleScreenOverlay(
                 )
                 MinimalCreamBossItem(
                     numeral = "IV",
-                    name = "GÖK MELEĞİ",
+                    name = GameStrings.bossMenuLabel(BossType.CELESTIAL_ANGEL, language),
                     selected = selectedBoss == BossType.CELESTIAL_ANGEL,
                     unlocked = BossType.CELESTIAL_ANGEL.orderNumber <= unlockedBossCount,
                     inkColor = sumiBlack,
@@ -1390,7 +1410,7 @@ private fun TitleScreenOverlay(
                 )
                 MinimalCreamBossItem(
                     numeral = "V",
-                    name = "KOZMİK VARLIK",
+                    name = GameStrings.bossMenuLabel(BossType.COSMIC_ENTITY, language),
                     selected = selectedBoss == BossType.COSMIC_ENTITY,
                     unlocked = BossType.COSMIC_ENTITY.orderNumber <= unlockedBossCount,
                     inkColor = sumiBlack,
@@ -1405,7 +1425,7 @@ private fun TitleScreenOverlay(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // Minimalist Hard Mode difficulty toggle (ZOR MOD: AÇIK / KAPALI)
+                // Minimalist Hard Mode difficulty toggle
                 val hardModeInteraction = remember { MutableInteractionSource() }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -1433,7 +1453,7 @@ private fun TitleScreenOverlay(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = if (hardMode) "ZOR MOD  ·  AÇIK" else "ZOR MOD  ·  KAPALI",
+                        text = GameStrings.hardModeToggle(language, hardMode),
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontFamily = MarcellusFontFamily,
                             fontSize = 11.5.sp,
@@ -1448,7 +1468,7 @@ private fun TitleScreenOverlay(
 
                 // Primary start action shifted comfortably lower (sound toggle removed)
                 MinimalCreamListAction(
-                    text = stringResource(R.string.btn_start_battle),
+                    text = GameStrings.startBattle(language),
                     inkColor = sumiBlack,
                     primary = true,
                     onClick = onStartBattle,
@@ -1458,7 +1478,7 @@ private fun TitleScreenOverlay(
 
             // Quiet bottom-left control guide
             Text(
-                text = "SOL: BLOK   ·   SAĞ: SALDIRI   ·   ↑ ZIPLA   ·   ↓ TUT: EĞİL   ·   ←/→ KAÇIN",
+                text = GameStrings.titleControlGuide(language),
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontFamily = MarcellusFontFamily,
                     fontSize = 10.5.sp,
@@ -1471,13 +1491,105 @@ private fun TitleScreenOverlay(
 
             // Quiet bottom-right replay tutorial link
             MinimalCreamListAction(
-                text = "EĞİTİM",
+                text = GameStrings.tutorialButton(language),
                 inkColor = mutedInk,
                 primary = false,
                 onClick = onStartTutorial,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .testTag("title_tutorial_button")
+            )
+        }
+    }
+}
+
+@Composable
+private fun MinimalCreamLanguageToggle(
+    language: GameLanguage,
+    inkColor: Color,
+    mutedColor: Color,
+    hairlineColor: Color,
+    onSelectLanguage: (GameLanguage) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val trInteraction = remember { MutableInteractionSource() }
+    val enInteraction = remember { MutableInteractionSource() }
+    val crimsonDot = Color(0xFF9E1A2B)
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .border(0.8.dp, hairlineColor, RoundedCornerShape(2.dp))
+            .background(Color(0xFFFAF8F2).copy(alpha = 0.72f), RoundedCornerShape(2.dp))
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+    ) {
+        val isTr = language == GameLanguage.TR
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier
+                .clickable(
+                    interactionSource = trInteraction,
+                    indication = null,
+                    onClick = { onSelectLanguage(GameLanguage.TR) }
+                )
+                .padding(horizontal = 4.dp, vertical = 1.dp)
+                .testTag("lang_tr_button")
+        ) {
+            Text(
+                text = "TR",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFamily = MarcellusFontFamily,
+                    fontSize = 10.5.sp,
+                    letterSpacing = 2.0.sp,
+                    fontWeight = if (isTr) FontWeight.SemiBold else FontWeight.Normal
+                ),
+                color = if (isTr) inkColor else mutedColor.copy(alpha = 0.78f)
+            )
+            Box(
+                modifier = Modifier
+                    .padding(top = 1.5.dp)
+                    .width(12.dp)
+                    .height(1.dp)
+                    .background(if (isTr) crimsonDot else Color.Transparent)
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .padding(horizontal = 4.dp)
+                .width(0.8.dp)
+                .height(11.dp)
+                .background(hairlineColor)
+        )
+
+        val isEn = language == GameLanguage.EN
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier
+                .clickable(
+                    interactionSource = enInteraction,
+                    indication = null,
+                    onClick = { onSelectLanguage(GameLanguage.EN) }
+                )
+                .padding(horizontal = 4.dp, vertical = 1.dp)
+                .testTag("lang_en_button")
+        ) {
+            Text(
+                text = "EN",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFamily = MarcellusFontFamily,
+                    fontSize = 10.5.sp,
+                    letterSpacing = 2.0.sp,
+                    fontWeight = if (isEn) FontWeight.SemiBold else FontWeight.Normal
+                ),
+                color = if (isEn) inkColor else mutedColor.copy(alpha = 0.78f)
+            )
+            Box(
+                modifier = Modifier
+                    .padding(top = 1.5.dp)
+                    .width(12.dp)
+                    .height(1.dp)
+                    .background(if (isEn) crimsonDot else Color.Transparent)
             )
         }
     }
@@ -1603,6 +1715,7 @@ private fun TutorialOverlay(
     target: Int,
     feedbackText: String,
     feedbackIsError: Boolean,
+    language: GameLanguage,
     onSkip: () -> Unit
 ) {
     val sumiBlack = Color(0xFF161514)
@@ -1618,34 +1731,11 @@ private fun TutorialOverlay(
         TutorialStep.JUMP_SHOCKWAVE -> "IV  /  VI"
         TutorialStep.CROUCH_BEAM -> "V  /  VI"
         TutorialStep.DODGE_SWIPE -> "VI  /  VI"
-        TutorialStep.COMPLETE -> "TAMAMLANDI"
+        TutorialStep.COMPLETE -> GameStrings.tutorialCompleteOrdinal(language)
     }
-    val stepTitle = when (step) {
-        TutorialStep.PARRY_TIMING -> "BLOK ZAMANLAMASI"
-        TutorialStep.PARRY_COMBO -> "KOMBO BLOK"
-        TutorialStep.ATTACK -> "SALDIRI"
-        TutorialStep.JUMP_SHOCKWAVE -> "ŞOK DALGASI"
-        TutorialStep.CROUCH_BEAM -> "IŞIN SALDIRISI"
-        TutorialStep.DODGE_SWIPE -> "AĞIR DARBE"
-        TutorialStep.COMPLETE -> "HAZIRSIN"
-    }
-    val mainGuide = when (step) {
-        TutorialStep.PARRY_TIMING -> "KILIÇ TAM DEĞDİĞİNDE SOLA DOKUN"
-        TutorialStep.PARRY_COMBO -> "ART ARDA 2 VURUŞU BLOKLA"
-        TutorialStep.ATTACK -> "SAĞ TARAFA DOKUNARAK SALDIR"
-        TutorialStep.JUMP_SHOCKWAVE -> "BOSS ZIPLADIKTAN SONRA DALGADAN ↑ ATLA"
-        TutorialStep.CROUCH_BEAM -> "IŞIN GELİRKEN ↓ KAYDIRIP BASILI TUT"
-        TutorialStep.DODGE_SWIPE -> "KIRMIZI UYARIDA ← VEYA → KAYDIR"
-        TutorialStep.COMPLETE -> "DÜELLOYA HAZIRSIN"
-    }
-    val emphasisNote = when (step) {
-        TutorialStep.PARRY_TIMING -> "ÖNCEDEN BASMA  ·  TAM TEMAS ANINI BEKLE"
-        TutorialStep.PARRY_COMBO -> "HER VURUŞTA AYRI DOKUN"
-        TutorialStep.JUMP_SHOCKWAVE -> "DALGA GELİRKEN YUKARI KAYDIR"
-        TutorialStep.CROUCH_BEAM -> "IŞIN BİTENE KADAR PARMAĞINI BASILI TUT"
-        TutorialStep.DODGE_SWIPE -> "BLOKLANAMAZ  ·  YANA KAÇIN"
-        else -> null
-    }
+    val stepTitle = GameStrings.tutorialStepTitle(step, language)
+    val mainGuide = GameStrings.tutorialStepInstruction(step, language)
+    val emphasisNote = GameStrings.tutorialStepSubHint(step, language).ifBlank { null }
 
     // Outer Box stays touch-transparent so every tap/swipe goes straight to live practice Canvas!
     Box(
@@ -1669,7 +1759,7 @@ private fun TutorialOverlay(
 
         // Quiet top-right skip button
         MinimalCreamListAction(
-            text = "ATLA",
+            text = GameStrings.tutorialSkip(language),
             inkColor = mutedInk,
             primary = false,
             onClick = onSkip,
@@ -1687,7 +1777,7 @@ private fun TutorialOverlay(
             horizontalAlignment = Alignment.Start
         ) {
             Text(
-                text = "EĞİTİM  ·  $stepOrdinal",
+                text = GameStrings.tutorialHeader(stepOrdinal, language),
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontFamily = MarcellusFontFamily,
                     fontSize = 10.sp,
@@ -1778,7 +1868,7 @@ private fun TutorialOverlay(
 
         // Quiet bottom-center whisper bar
         Text(
-            text = "SOL TARAF: BLOK   ·   SAĞ TARAF: SALDIRI   ·   ↑ ZIPLA   ·   ↓ TUT: EĞİL   ·   ←/→ KAÇIN",
+            text = GameStrings.tutorialControlFooter(language),
             style = MaterialTheme.typography.labelSmall.copy(
                 fontFamily = MarcellusFontFamily,
                 fontSize = 10.sp,
@@ -1797,6 +1887,7 @@ private fun BossIntroCreamOverlay(
     bossTitle: String,
     bossName: String,
     hardMode: Boolean,
+    language: GameLanguage,
     onTapToSkip: () -> Unit
 ) {
     val paperTop = Color(0xFFFAF8F2)
@@ -1807,12 +1898,7 @@ private fun BossIntroCreamOverlay(
     val hairlineInk = sumiBlack.copy(alpha = 0.22f)
     val order = bossType.orderNumber
     val total = BossType.entries.size
-    val baseSubtitle = if (order == total) {
-        "$total BOSTAN $order. BOSS  ·  SON BOSS"
-    } else {
-        "$total BOSTAN $order. BOSS"
-    }
-    val subtitle = if (hardMode) "$baseSubtitle  ·  ZOR MOD" else baseSubtitle
+    val subtitle = GameStrings.bossIntroSubtitle(order, total, hardMode, language)
     val interaction = remember { MutableInteractionSource() }
 
     Box(
@@ -1884,6 +1970,7 @@ private fun BossIntroCreamOverlay(
 
 @Composable
 private fun PauseOverlay(
+    language: GameLanguage,
     onResume: () -> Unit,
     onRestart: () -> Unit,
     onMainMenu: () -> Unit
@@ -1918,7 +2005,7 @@ private fun PauseOverlay(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
-                text = stringResource(R.string.status_paused),
+                text = GameStrings.statusPaused(language),
                 style = MaterialTheme.typography.headlineMedium.copy(
                     fontFamily = MarcellusFontFamily,
                     fontSize = 26.sp,
@@ -1933,7 +2020,7 @@ private fun PauseOverlay(
             Spacer(modifier = Modifier.height(10.dp))
 
             MinimalCreamCenteredAction(
-                text = stringResource(R.string.btn_resume),
+                text = GameStrings.btnResume(language),
                 onClick = onResume,
                 inkColor = sumiBlack,
                 primary = true,
@@ -1947,7 +2034,7 @@ private fun PauseOverlay(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 MinimalCreamCenteredAction(
-                    text = stringResource(R.string.btn_restart),
+                    text = GameStrings.btnRestart(language),
                     onClick = onRestart,
                     inkColor = mutedInk,
                     modifier = Modifier.testTag("pause_restart_button")
@@ -1959,7 +2046,7 @@ private fun PauseOverlay(
                         .background(hairlineInk)
                 )
                 MinimalCreamCenteredAction(
-                    text = stringResource(R.string.btn_main_menu),
+                    text = GameStrings.btnMainMenu(language),
                     onClick = onMainMenu,
                     inkColor = mutedInk,
                     modifier = Modifier.testTag("pause_menu_button")
@@ -1974,6 +2061,7 @@ private fun DuelResultOverlay(
     bossType: BossType,
     stats: CombatStats,
     isVictory: Boolean,
+    language: GameLanguage,
     onRematch: () -> Unit,
     onNextBoss: () -> Unit,
     onMainMenu: () -> Unit
@@ -2016,7 +2104,7 @@ private fun DuelResultOverlay(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                text = stringResource(if (isVictory) R.string.status_victory else R.string.status_defeat),
+                text = if (isVictory) GameStrings.statusVictory(language) else GameStrings.statusDefeat(language),
                 style = MaterialTheme.typography.displayMedium.copy(
                     fontFamily = MarcellusFontFamily,
                     fontSize = 36.sp,
@@ -2031,13 +2119,10 @@ private fun DuelResultOverlay(
             Spacer(modifier = Modifier.height(10.dp))
 
             Text(
-                text = when {
-                    !isVictory -> stringResource(R.string.defeat_subtitle)
-                    bossType == BossType.COSMIC_ENTITY -> stringResource(R.string.victory_boss5_subtitle)
-                    bossType == BossType.CELESTIAL_ANGEL -> stringResource(R.string.victory_boss4_subtitle)
-                    bossType == BossType.MIND_READER -> stringResource(R.string.victory_boss3_subtitle)
-                    bossType == BossType.WHITE_KUNOICHI -> stringResource(R.string.victory_boss2_subtitle)
-                    else -> stringResource(R.string.victory_subtitle)
+                text = if (!isVictory) {
+                    GameStrings.defeatSubtitle(language)
+                } else {
+                    GameStrings.victorySubtitle(bossType, language)
                 },
                 style = MaterialTheme.typography.bodyMedium.copy(
                     fontFamily = MarcellusFontFamily,
@@ -2056,23 +2141,17 @@ private fun DuelResultOverlay(
                 horizontalArrangement = Arrangement.spacedBy(28.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                MinimalStatItem(stringResource(R.string.stat_duration), formattedTime, sumiBlack, mutedInk)
-                MinimalStatItem(stringResource(R.string.stat_parries), stats.perfectParries.toString(), sumiBlack, mutedInk)
-                MinimalStatItem(stringResource(R.string.stat_counters), stats.slowMoCounters.toString(), sumiBlack, mutedInk)
-                MinimalStatItem(stringResource(R.string.stat_max_streak), stats.maxParryStreak.toString(), sumiBlack, mutedInk)
+                MinimalStatItem(GameStrings.statDuration(language), formattedTime, sumiBlack, mutedInk)
+                MinimalStatItem(GameStrings.statParries(language), stats.perfectParries.toString(), sumiBlack, mutedInk)
+                MinimalStatItem(GameStrings.statCounters(language), stats.slowMoCounters.toString(), sumiBlack, mutedInk)
+                MinimalStatItem(GameStrings.statMaxStreak(language), stats.maxParryStreak.toString(), sumiBlack, mutedInk)
             }
 
             Spacer(modifier = Modifier.height(20.dp))
 
             if (showNextBoss) {
-                val nextLabelRes = when (bossType) {
-                    BossType.CRIMSON_RONIN -> R.string.btn_next_boss_yukina
-                    BossType.WHITE_KUNOICHI -> R.string.btn_next_boss_mind_reader
-                    BossType.MIND_READER -> R.string.btn_next_boss_angel
-                    else -> R.string.btn_next_boss_cosmic
-                }
                 MinimalCreamCenteredAction(
-                    text = stringResource(nextLabelRes),
+                    text = GameStrings.nextBossButton(bossType, language),
                     onClick = onNextBoss,
                     inkColor = sumiBlack,
                     primary = true,
@@ -2086,7 +2165,7 @@ private fun DuelResultOverlay(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 MinimalCreamCenteredAction(
-                    text = stringResource(R.string.btn_rematch),
+                    text = GameStrings.btnRematch(language),
                     onClick = onRematch,
                     inkColor = if (!showNextBoss) titleColor else mutedInk,
                     primary = !showNextBoss,
@@ -2099,7 +2178,7 @@ private fun DuelResultOverlay(
                         .background(sumiBlack.copy(alpha = 0.20f))
                 )
                 MinimalCreamCenteredAction(
-                    text = stringResource(R.string.btn_main_menu),
+                    text = GameStrings.btnMainMenu(language),
                     onClick = onMainMenu,
                     inkColor = mutedInk,
                     modifier = Modifier.testTag("result_menu_button")

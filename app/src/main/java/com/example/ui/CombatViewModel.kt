@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.AndroidViewModel
 import com.example.game.audio.CombatSoundEngine
 import com.example.game.engine.CombatEngine
+import com.example.game.i18n.GameLanguage
 import com.example.game.model.AttackSpeedPreset
 import com.example.game.model.BossAction
 import com.example.game.model.BossType
@@ -82,6 +83,7 @@ data class CombatHudState(
     val tutorialFeedbackText: String,
     val tutorialFeedbackIsError: Boolean,
     val hardMode: Boolean,
+    val language: GameLanguage,
     val resultStats: CombatStats?
 ) {
     val controlHintAlpha: Float get() = controlHintStep / 20f
@@ -159,6 +161,7 @@ data class CombatHudState(
                 tutorialFeedbackText = tut.feedbackText,
                 tutorialFeedbackIsError = tut.feedbackIsError,
                 hardMode = s.hardMode,
+                language = s.language,
                 resultStats = if (isResult) s.stats else null
             )
         }
@@ -172,17 +175,21 @@ class CombatViewModel(application: Application) : AndroidViewModel(application) 
         private const val KEY_UNLOCKED_BOSS_COUNT = "unlocked_boss_count"
         private const val KEY_TUTORIAL_COMPLETED = "tutorial_completed"
         private const val KEY_HARD_MODE = "hard_mode_enabled"
+        private const val KEY_LANGUAGE = "app_language"
     }
 
     private val prefs = application.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private var persistedUnlockedCount: Int = prefs.getInt(KEY_UNLOCKED_BOSS_COUNT, 1).coerceIn(1, BossType.entries.size)
     private var persistedTutorialDone: Boolean = prefs.getBoolean(KEY_TUTORIAL_COMPLETED, false)
     private var persistedHardMode: Boolean = prefs.getBoolean(KEY_HARD_MODE, false)
+    private var persistedLanguage: GameLanguage =
+        GameLanguage.fromCode(prefs.getString(KEY_LANGUAGE, null)) ?: GameLanguage.fromSystemLocale()
 
     private val soundEngine = CombatSoundEngine(application.applicationContext)
     private val engine = CombatEngine(
         onSoundEvent = { event -> soundEngine.play(event) },
-        enforceProgressionLock = true
+        enforceProgressionLock = true,
+        initialLanguage = persistedLanguage
     ).apply {
         configureProgression(
             unlockedCount = persistedUnlockedCount,
@@ -293,6 +300,13 @@ class CombatViewModel(application: Application) : AndroidViewModel(application) 
 
     fun toggleHardMode() {
         engine.toggleHardMode()
+        publish()
+    }
+
+    fun setLanguage(language: GameLanguage) {
+        persistedLanguage = language
+        prefs.edit().putString(KEY_LANGUAGE, language.code).apply()
+        engine.setLanguage(language)
         publish()
     }
 

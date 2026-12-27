@@ -1,98 +1,102 @@
 <div align="center">
 
-# 紅 · KIZIL KILIÇ
+# 紅 · CRIMSON BLADE
 
-### *Rastgele basan kaybeder. Çeliğin ritmini okuyan kazanır.*
+### *Button mashers fall. Only those who read the rhythm of steel survive.*
 
 <p>
   <a href="https://github.com/Epic1246/KIZIL/releases/latest">
-    <img src="https://img.shields.io/github/v/release/Epic1246/KIZIL?style=for-the-badge&color=C8282B&label=S%C3%9CR%C3%9CM" alt="Son Sürüm" />
+    <img src="https://img.shields.io/github/v/release/Epic1246/KIZIL?style=for-the-badge&color=C8282B&label=RELEASE" alt="Latest Release" />
   </a>
-  <img src="https://img.shields.io/badge/Android-API%2024%2B-18181D?style=for-the-badge&logo=android&logoColor=3DDC84" alt="Android 24+" />
-  <img src="https://img.shields.io/badge/Kotlin%20%2B%20Compose-Saf%20Canvas-18181D?style=for-the-badge&logo=kotlin&logoColor=7F52FF" alt="Kotlin + Compose" />
-  <img src="https://img.shields.io/badge/120Hz%20%7C%20%C3%87evrimd%C4%B1%C5%9F%C4%B1-Boss%20Rush-18181D?style=for-the-badge" alt="120Hz Çevrimdışı" />
+  <img src="https://img.shields.io/badge/Android-7.0%2B-18181D?style=for-the-badge&logo=android&logoColor=3DDC84" alt="Android 7.0+" />
+  <img src="https://img.shields.io/badge/Kotlin%20%2B%20Compose-Pure%20Canvas-18181D?style=for-the-badge&logo=kotlin&logoColor=7F52FF" alt="Kotlin + Jetpack Compose" />
+</p>
+
+<p>
+  <img src="https://img.shields.io/badge/BOSS_RUSH-120Hz_%C2%B7_100%25_OFFLINE_%C2%B7_EN_%2F_TR-9E1A2B?style=for-the-badge&labelColor=141318" alt="Boss Rush · 120Hz · 100% Offline · EN / TR" height="40" />
 </p>
 
 <br/>
 
 <a href="https://github.com/Epic1246/KIZIL/releases/latest">
-  <img src="https://img.shields.io/badge/APK_%C4%B0ND%C4%B0R-Latest_Release-C8282B?style=for-the-badge&labelColor=18181D&logo=android&logoColor=white" alt="Son Sürüm Kızıl Kılıç Release APK İndir" height="62" />
+  <img src="https://img.shields.io/badge/DOWNLOAD_APK-Latest_Release-C8282B?style=for-the-badge&labelColor=141318&logo=android&logoColor=white" alt="Download Latest Crimson Blade Release APK" height="86" />
 </a>
 
 <br/>
+<br/>
 
-<sub><a href="https://github.com/Epic1246/KIZIL/releases/latest">Son Sürüm · İmzalı R8 Release APK</a></sub>
+<sub><a href="https://github.com/Epic1246/KIZIL/releases/latest">Latest Release · Signed R8 Release APK (Android 7.0+)</a></sub>
 
 <br/>
 <br/>
 
 <a href="https://raw.githubusercontent.com/Epic1246/KIZIL/main/app/src/main/res/drawable-nodpi/anime_bg_ronin.webp" target="_blank" rel="noopener noreferrer">
-  <img src="app/src/main/res/drawable-nodpi/anime_bg_ronin.webp" alt="Kızıl Kılıç" width="100%" />
+  <img src="app/src/main/res/drawable-nodpi/anime_bg_ronin.webp" alt="Crimson Blade Arena" width="100%" />
 </a>
 
 </div>
 
 ---
 
-**Kızıl Kılıç**, harici oyun motoru kullanmadan saf **Kotlin + Jetpack Compose `Canvas`** üzerinde geliştirilmiş, **120Hz** destekli, tamamen çevrimdışı bir **2D Anime Boss Rush** kılıç düellosu oyunudur.
+**Crimson Blade** is a **100% offline, 120Hz 2D Anime Boss Rush** sword-dueling game built from scratch in pure **Kotlin + Jetpack Compose `Canvas`** — with zero external game engines.
 
-- **⚡ Ritim-Blok (Parry):** Kılıç tam değdiği anda blokla, `+5 HP` kazan. Kombonun tamamını blokladığında zaman ağırlaşır ve rakip sersemler.
-- **🎯 Sıfır Sanal Buton:** Ekranı kaplayan tuşlar yok — tek dokunuşla blok/saldırı, 4 yönlü kaydırmayla zıplama, basılı eğilme ve ani kaçınma.
-- **💀 5 Benzersiz Rakip + Zor Mod:** Sıralı kilitli 5 boss; biri düşmeden sonraki kapı açılmaz. Daha fazlasını isteyenler için **Zor Mod**.
+- **⚔️ 5 Hand-Crafted, Creative Bosses + Hard Mode:** Every single boss is individually hand-designed with original phases, inventive mechanics, and a unique final trial — defeat one to unlock the next, then push your limits in **Hard Mode**.
+- **⚡ Rhythm-Parry Combat:** Tap to parry right at blade impact and restore `+5 HP`. Deflect an entire combo to trigger a slow-motion counter and stagger your foe.
+- **🎯 Zero Virtual Buttons:** No screen-cluttering UI — tap left to parry, tap right to strike, and swipe in 4 directions to jump, hold-crouch, and dodge.
 
 ---
 
-## ⚔️ Rakipler
+## ⚔️ The Five Rivals
 
 <table>
   <tr>
     <td align="center" width="20%">
       <a href="https://raw.githubusercontent.com/Epic1246/KIZIL/main/app/src/main/res/drawable-nodpi/anime_ronin_kf_guillotine.webp" target="_blank" rel="noopener noreferrer">
-        <img src="app/src/main/res/drawable-nodpi/anime_ronin_kf_guillotine.webp" alt="Boss 1 — Karan" height="175" />
+        <img src="app/src/main/res/drawable-nodpi/anime_ronin_kf_guillotine.webp" alt="Boss I — Karan" height="198" />
       </a><br/>
       <strong>I · KARAN</strong><br/>
-      <sub>Kızıl Ronin</sub>
+      <sub>Crimson Ronin</sub>
     </td>
     <td align="center" width="20%">
       <a href="https://raw.githubusercontent.com/Epic1246/KIZIL/main/app/src/main/res/drawable-nodpi/anime_yukina_kf_kujiin.webp" target="_blank" rel="noopener noreferrer">
-        <img src="app/src/main/res/drawable-nodpi/anime_yukina_kf_kujiin.webp" alt="Boss 2 — Yukina" height="175" />
+        <img src="app/src/main/res/drawable-nodpi/anime_yukina_kf_kujiin.webp" alt="Boss II — Yukina" height="156" />
       </a><br/>
-      <strong>II · YUKİNA</strong><br/>
-      <sub>Beyaz Gölge</sub>
+      <strong>II · YUKINA</strong><br/>
+      <sub>White Shadow</sub>
     </td>
     <td align="center" width="20%">
       <a href="https://raw.githubusercontent.com/Epic1246/KIZIL/main/.github/assets/boss_mystery_3.png" target="_blank" rel="noopener noreferrer">
-        <img src=".github/assets/boss_mystery_3.png" alt="Boss 3 — Yomi" height="175" />
+        <img src=".github/assets/boss_mystery_3.png" alt="Boss III — Locked" height="175" />
       </a><br/>
       <a href="https://raw.githubusercontent.com/Epic1246/KIZIL/main/.github/assets/boss_name_3.png" target="_blank" rel="noopener noreferrer">
-        <img src=".github/assets/boss_name_3.png" alt="III · YOMİ — Zihin Okuyan" width="150" />
+        <img src=".github/assets/boss_name_3.png" alt="Mind Reader" width="160" />
       </a>
     </td>
     <td align="center" width="20%">
       <a href="https://raw.githubusercontent.com/Epic1246/KIZIL/main/.github/assets/boss_mystery_4.png" target="_blank" rel="noopener noreferrer">
-        <img src=".github/assets/boss_mystery_4.png" alt="Boss 4 — Seraf" height="175" />
+        <img src=".github/assets/boss_mystery_4.png" alt="Boss IV — Locked" height="175" />
       </a><br/>
       <a href="https://raw.githubusercontent.com/Epic1246/KIZIL/main/.github/assets/boss_name_4.png" target="_blank" rel="noopener noreferrer">
-        <img src=".github/assets/boss_name_4.png" alt="IV · SERAF — Gök Meleği" width="150" />
+        <img src=".github/assets/boss_name_4.png" alt="Celestial Angel" width="160" />
       </a>
     </td>
     <td align="center" width="20%">
       <a href="https://raw.githubusercontent.com/Epic1246/KIZIL/main/.github/assets/boss_mystery_5.png" target="_blank" rel="noopener noreferrer">
-        <img src=".github/assets/boss_mystery_5.png" alt="Boss 5 — Astralis" height="175" />
+        <img src=".github/assets/boss_mystery_5.png" alt="Boss V — Final Boss" height="175" />
       </a><br/>
       <a href="https://raw.githubusercontent.com/Epic1246/KIZIL/main/.github/assets/boss_name_5.png" target="_blank" rel="noopener noreferrer">
-        <img src=".github/assets/boss_name_5.png" alt="V · ASTRALİS — Kozmik Varlık" width="150" />
+        <img src=".github/assets/boss_name_5.png" alt="Cosmic Entity" width="160" />
       </a>
     </td>
   </tr>
 </table>
 
-<p align="center"><em>İlk iki düelloyu aş. Gölgelerin ötesinde kimin beklediğini kılıcınla keşfet.</em></p>
+<p align="center"><em>Survive the first two duels. Discover what waits beyond the shadows with your own blade.</em></p>
 
 ---
 
-## 🎮 Kontroller
+## 🎮 Controls
 
-| Sol Dokun | Sağ Dokun | ↑ Yukarı | ↓ Aşağı Tut | ← / → Yatay |
+| Tap Left | Tap Right | ↑ Swipe Up | ↓ Hold Down | ← / → Swipe |
 | :---: | :---: | :---: | :---: | :---: |
-| 🛡️ **Blok** *(+5 HP)* | ⚔️ **Saldırı** | 🦘 **Zıpla** | 🥷 **Eğil** | 💨 **Kaçın** |
+| 🛡️ **Parry** *(+5 HP)* | ⚔️ **Attack** | 🦘 **Jump** | 🥷 **Crouch** | 💨 **Dodge** |
