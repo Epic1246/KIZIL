@@ -1872,18 +1872,20 @@ class CombatEngineTest {
         assertTrue("Phase 4 must activate Starfall Bullet Hell", startSnap.cosmic.starfallActive)
         assertEquals(CombatEngine.COSMIC_STARFALL_DURATION_SEC, startSnap.cosmic.starfallDuration, 0.01f)
 
-        // 1. Verify 4-way cardinal sky dodging works (Up, Down, Left, Right) with much tighter horizontal micro-dodge!
-        val y0 = startSnap.player.y
+        // 1. Verify Hero stays grounded (y == 0) with left/right movement only and -30% star damage (7)!
+        assertEquals("Starfall star damage must be reduced by 30% (7)", 7, CombatEngine.COSMIC_STARFALL_STAR_DAMAGE)
+        assertEquals("Hero must start grounded at y = 0 in Starfall", 0f, startSnap.player.y, 0.01f)
         engine.onJumpSwipe()
         advance(engine, 0.25f)
         val afterUp = engine.getSnapshot().player.y
-        assertTrue("Swipe UP in Starfall Bullet Hell must lift Hero upward (before=$y0, after=$afterUp)", afterUp > y0 + 25f)
+        assertEquals("Swipe UP in Starfall must NOT fly Hero into the air", 0f, afterUp, 0.01f)
 
         val x0 = engine.getSnapshot().player.x
         engine.onDodgeSwipe(1f)
         advance(engine, 0.25f)
-        val afterRight = engine.getSnapshot().player.x
-        assertTrue("Swipe RIGHT in Starfall Bullet Hell must dash Hero rightward (before=$x0, after=$afterRight)", afterRight > x0 + 18f)
+        val afterRightSnap = engine.getSnapshot()
+        assertTrue("Swipe RIGHT in Starfall must dash Hero rightward (before=$x0, after=${afterRightSnap.player.x})", afterRightSnap.player.x > x0 + 18f)
+        assertEquals("Hero must remain grounded while moving right in Starfall", 0f, afterRightSnap.player.y, 0.01f)
         assertTrue(
             "Horizontal Starfall dash must be much tighter than normal dodge (got ${CombatEngine.COSMIC_STARFALL_HORIZ_DASH_SPEED})",
             CombatEngine.COSMIC_STARFALL_HORIZ_DASH_SPEED < CombatEngine.CLOUD_DASH_SPEED * 0.6f
@@ -1981,9 +1983,10 @@ class CombatEngineTest {
         engine.tick(1f / 60f)
 
         val afterHit = engine.getSnapshot()
-        assertTrue(
-            "Hero must take star damage even while dodging during Starfall (before=$initialHp, after=${afterHit.player.hp})",
-            afterHit.player.hp < initialHp
+        assertEquals(
+            "Hero must take exact 7 (-30%) star damage even while dodging during Starfall",
+            CombatEngine.COSMIC_STARFALL_STAR_DAMAGE,
+            initialHp - afterHit.player.hp
         )
         assertTrue("Post-hit grace i-frames should still be granted after taking damage", afterHit.player.iFramesTimer > 0.25f)
 
@@ -2081,8 +2084,11 @@ class CombatEngineTest {
                 }
             }
 
-            // Finish ENTER_DROP -> ACTIVE_ATTACK (portal must STAY OPEN high in the ceiling!)
+            // Finish ENTER_DROP (-> FIRST_WAVE_WAIT on wave 0, or directly ACTIVE_ATTACK on wave 1+)
             advance(engine, CombatEngine.COSMIC_RIFT_ENTER_DROP_SEC + 0.04f)
+            if (engine.getSnapshot().cosmic.riftStage == com.example.game.model.CosmicRiftStage.FIRST_WAVE_WAIT) {
+                advance(engine, CombatEngine.COSMIC_RIFT_FIRST_WAVE_WAIT_SEC + 0.04f)
+            }
             val activeSnap = engine.getSnapshot()
             val wavePortalX = activeSnap.cosmic.riftPortalX
             if (activeSnap.cosmic.riftStage == com.example.game.model.CosmicRiftStage.ACTIVE_ATTACK) {
@@ -2924,5 +2930,80 @@ class CombatEngineTest {
             finale.boss.actionDuration,
             0.01f
         )
+    }
+
+    @Test
+    fun `boss 3 mind reader stays crouched alongside player while hold-to-crouch is held and stands up on release`() {
+        val engine = CombatEngine()
+        engine.startBattleForBoss(BossType.MIND_READER)
+        advance(engine, CombatEngine.MIND_INTRO_THINK_SEC + 0.10f)
+        assertEquals(BossAction.MIND_READ_STANCE, engine.getSnapshot().boss.action)
+
+        engine.onCrouchSwipe(hold = true)
+        advance(engine, 0.10f)
+        assertEquals(PlayerAction.CROUCH, engine.getSnapshot().player.action)
+        assertEquals(BossAction.MIND_MIRROR_CROUCH, engine.getSnapshot().boss.action)
+
+        advance(engine, 1.10f)
+        val stillHeld = engine.getSnapshot()
+        assertEquals("Player must remain crouched while holding crouch", PlayerAction.CROUCH, stillHeld.player.action)
+        assertTrue("Player crouchHeld flag must remain true", stillHeld.player.crouchHeld)
+        assertEquals("Mind Reader must stay crouched alongside player", BossAction.MIND_MIRROR_CROUCH, stillHeld.boss.action)
+
+        engine.onCrouchRelease()
+        advance(engine, 0.20f)
+        val afterRelease = engine.getSnapshot()
+        assertEquals("Player must return to IDLE after releasing crouch", PlayerAction.IDLE, afterRelease.player.action)
+        assertEquals("Mind Reader must return to MIND_READ_STANCE after release", BossAction.MIND_READ_STANCE, afterRelease.boss.action)
+    }
+
+    @Test
+    fun `boss 5 phase 5 first portal enemy waits 1_5s before attacking while subsequent portal enemies attack immediately`() {
+        val startRiftMethod = CombatEngine::class.java.getDeclaredMethod("startCosmicRiftPhase5").apply { isAccessible = true }
+        val exitPullMethod = CombatEngine::class.java.getDeclaredMethod("beginCosmicRiftExitPull").apply { isAccessible = true }
+
+        val engine = CombatEngine()
+        engine.startBattleForBoss(BossType.COSMIC_ENTITY)
+        startRiftMethod.invoke(engine)
+
+        var reachedFirstWait = false
+        for (f in 0 until 240) {
+            val s = engine.getSnapshot()
+            if (s.cosmic.riftWaveIndex == 0 && s.cosmic.riftStage == com.example.game.model.CosmicRiftStage.FIRST_WAVE_WAIT) {
+                reachedFirstWait = true
+                break
+            }
+            engine.tick(1f / 60f)
+        }
+        assertTrue("First Phase 5 portal enemy must enter FIRST_WAVE_WAIT upon landing", reachedFirstWait)
+
+        val waitStart = engine.getSnapshot()
+        assertEquals("First portal enemy must be grounded during 1.5s wait", 0f, waitStart.boss.y, 0.01f)
+        assertEquals("Ceiling portal must remain open during 1.5s wait", 1f, waitStart.cosmic.riftPortalOpen, 0.01f)
+
+        advance(engine, 1.10f)
+        val midWait = engine.getSnapshot()
+        assertEquals(com.example.game.model.CosmicRiftStage.FIRST_WAVE_WAIT, midWait.cosmic.riftStage)
+        assertTrue("First portal enemy must not attack before 1.5s elapses", midWait.pendingImpacts.isEmpty())
+
+        advance(engine, 0.65f)
+        assertEquals(com.example.game.model.CosmicRiftStage.ACTIVE_ATTACK, engine.getSnapshot().cosmic.riftStage)
+
+        exitPullMethod.invoke(engine)
+        var sawWave1FirstWait = false
+        var reachedWave1Active = false
+        for (f in 0 until 180) {
+            val s = engine.getSnapshot()
+            if (s.cosmic.riftWaveIndex == 1 && s.cosmic.riftStage == com.example.game.model.CosmicRiftStage.FIRST_WAVE_WAIT) {
+                sawWave1FirstWait = true
+            }
+            if (s.cosmic.riftWaveIndex == 1 && s.cosmic.riftStage == com.example.game.model.CosmicRiftStage.ACTIVE_ATTACK) {
+                reachedWave1Active = true
+                break
+            }
+            engine.tick(1f / 60f)
+        }
+        assertTrue("Subsequent portal enemies (wave 2+) must NOT wait 1.5s", !sawWave1FirstWait)
+        assertTrue("Subsequent portal enemies (wave 2+) must launch ACTIVE_ATTACK immediately", reachedWave1Active)
     }
 }

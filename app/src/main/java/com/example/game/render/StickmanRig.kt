@@ -1459,21 +1459,25 @@ object StickmanRig {
             }
 
             BossAction.COSMIC_STARFALL_HELL, BossAction.COSMIC_RIFT_GAUNTLET -> {
-                // Ominous floating Alien X meditation/channeling pose controlling the maze or dimensional rifts!
-                val hover = sin(worldTime * 3.6f) * 4f
-                idle.copy(
-                    hipHeight = 102f + hover,
-                    torsoLeanDeg = -8f,
-                    headTiltDeg = 6f,
-                    frontShoulderDeg = 22f,
-                    frontElbowDeg = 12f,
-                    backShoulderDeg = 156f,
-                    backElbowDeg = 166f,
-                    frontHipDeg = -74f,
-                    frontKneeDeg = -112f,
-                    backHipDeg = -104f,
-                    backKneeDeg = -128f
-                )
+                if (bossType != BossType.COSMIC_ENTITY && cosmic.riftStage == com.example.game.model.CosmicRiftStage.FIRST_WAVE_WAIT) {
+                    idle
+                } else {
+                    // Ominous floating Alien X meditation/channeling pose controlling the maze or dimensional rifts!
+                    val hover = sin(worldTime * 3.6f) * 4f
+                    idle.copy(
+                        hipHeight = 102f + hover,
+                        torsoLeanDeg = -8f,
+                        headTiltDeg = 6f,
+                        frontShoulderDeg = 22f,
+                        frontElbowDeg = 12f,
+                        backShoulderDeg = 156f,
+                        backElbowDeg = 166f,
+                        frontHipDeg = -74f,
+                        frontKneeDeg = -112f,
+                        backHipDeg = -104f,
+                        backKneeDeg = -128f
+                    )
+                }
             }
 
             BossAction.STAGGERED -> {

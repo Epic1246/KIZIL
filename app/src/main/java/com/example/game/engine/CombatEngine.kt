@@ -182,7 +182,7 @@ class CombatEngine(
         const val COSMIC_STARFALL_HORIZ_DASH_SPEED = 520f
         const val COSMIC_STARFALL_VERT_DASH_SPEED = 860f
         const val COSMIC_STARFALL_MAX_STARS = 460
-        const val COSMIC_STARFALL_STAR_DAMAGE = 10
+        const val COSMIC_STARFALL_STAR_DAMAGE = 7
         const val COSMIC_STARFALL_HITBOX_STAR_MULT = 0.52f
         const val COSMIC_STARFALL_HERO_CORE_RADIUS = 6.8f
         const val COSMIC_RIFT_ZOOM = 0.50f
@@ -190,6 +190,7 @@ class CombatEngine(
         const val COSMIC_RIFT_MAX_WAVES = 15
         const val COSMIC_RIFT_CEILING_Y = 475f
         const val COSMIC_RIFT_ENTER_DROP_SEC = 0.42f
+        const val COSMIC_RIFT_FIRST_WAVE_WAIT_SEC = 1.50f
         const val COSMIC_RIFT_EXIT_PULL_SEC = 0.30f
         const val COSMIC_RIFT_TRANSITION_SEC = 0.24f
         const val COSMIC_RIFT_MINI_FRENZY_HITS = 12
@@ -636,11 +637,9 @@ class CombatEngine(
             state.player.action == PlayerAction.CLOUD_ASCENT
         ) return
 
-        // Boss 5 Phase 4 Starfall Bullet Hell: pure 4-way high-speed survival dodging (ignore parry/attack taps)
+        // Boss 5 Phase 4 Starfall Bullet Hell: grounded left/right survival dodging (stay on the ground, ignore up/down/taps)
         if (state.bossType == BossType.COSMIC_ENTITY && state.cosmic.starfallActive) {
             when (rawInput) {
-                ControlInput.SWIPE_UP -> executeJumpSwipe()
-                ControlInput.SWIPE_DOWN -> executeCrouchSwipe(hold = false)
                 ControlInput.SWIPE_LEFT -> executeDodgeSwipe(-1f)
                 ControlInput.SWIPE_RIGHT -> executeDodgeSwipe(1f)
                 else -> Unit
@@ -1091,25 +1090,23 @@ class CombatEngine(
             p.action == PlayerAction.CLOUD_ASCENT
         ) return
 
-        // Phase 3 Cloud Arena & Boss 5 Phase 4 Starfall Bullet Hell: strictly 4-way cardinal UP dash!
-        val inStarfall = state.bossType == BossType.COSMIC_ENTITY && state.cosmic.starfallActive
-        if (state.angel.cloudArenaActive || inStarfall) {
+        // Phase 3 Cloud Arena: strictly 4-way cardinal UP dash! (Starfall stays grounded with left/right movement)
+        if (state.bossType == BossType.COSMIC_ENTITY && state.cosmic.starfallActive) return
+        if (state.angel.cloudArenaActive) {
             val isMidCloudDash = p.action == PlayerAction.DODGE_LEFT ||
                 p.action == PlayerAction.DODGE_RIGHT ||
                 p.action == PlayerAction.DODGE_UP ||
                 p.action == PlayerAction.DODGE_DOWN
             if (isMidCloudDash && p.actionTimer < 0.07f * state.timeScale) return
-            val dashSpeed = if (inStarfall) COSMIC_STARFALL_VERT_DASH_SPEED else CLOUD_DASH_SPEED
             state = state.copy(
                 player = p.copy(
                     action = PlayerAction.DODGE_UP,
                     actionTimer = 0f,
                     actionDuration = CLOUD_DASH_DURATION_SEC,
-                    // Bullet Hell (Starfall): dashes reposition only — never grant fresh i-frames (preserve any post-hit grace).
-                    iFramesTimer = if (inStarfall) p.iFramesTimer else CLOUD_DASH_IFRAMES_SEC,
+                    iFramesTimer = CLOUD_DASH_IFRAMES_SEC,
                     crouchHeld = false,
                     vx = 0f,
-                    vy = dashSpeed,
+                    vy = CLOUD_DASH_SPEED,
                     parryWindowTimer = 0f,
                     queuedAttack = false
                 )
@@ -1150,25 +1147,23 @@ class CombatEngine(
             p.action == PlayerAction.CLOUD_ASCENT
         ) return
 
-        // Phase 3 Cloud Arena & Boss 5 Phase 4 Starfall Bullet Hell: strictly 4-way cardinal DOWN dash!
-        val inStarfall = state.bossType == BossType.COSMIC_ENTITY && state.cosmic.starfallActive
-        if (state.angel.cloudArenaActive || inStarfall) {
+        // Phase 3 Cloud Arena: strictly 4-way cardinal DOWN dash! (Starfall stays grounded with left/right movement)
+        if (state.bossType == BossType.COSMIC_ENTITY && state.cosmic.starfallActive) return
+        if (state.angel.cloudArenaActive) {
             val isMidCloudDash = p.action == PlayerAction.DODGE_LEFT ||
                 p.action == PlayerAction.DODGE_RIGHT ||
                 p.action == PlayerAction.DODGE_UP ||
                 p.action == PlayerAction.DODGE_DOWN
             if (isMidCloudDash && p.actionTimer < 0.07f * state.timeScale) return
-            val dashSpeed = if (inStarfall) COSMIC_STARFALL_VERT_DASH_SPEED else CLOUD_DASH_SPEED
             state = state.copy(
                 player = p.copy(
                     action = PlayerAction.DODGE_DOWN,
                     actionTimer = 0f,
                     actionDuration = CLOUD_DASH_DURATION_SEC,
-                    // Bullet Hell (Starfall): dashes reposition only — never grant fresh i-frames (preserve any post-hit grace).
-                    iFramesTimer = if (inStarfall) p.iFramesTimer else CLOUD_DASH_IFRAMES_SEC,
+                    iFramesTimer = CLOUD_DASH_IFRAMES_SEC,
                     crouchHeld = false,
                     vx = 0f,
-                    vy = -dashSpeed,
+                    vy = -CLOUD_DASH_SPEED,
                     parryWindowTimer = 0f,
                     queuedAttack = false
                 )
@@ -1261,7 +1256,7 @@ class CombatEngine(
             )
         )
         emitSound(CombatSoundEvent.DodgeWhoosh)
-        spawnDustBurst(p.x, if (inSkyDash) p.y else 4f, 8)
+        spawnDustBurst(p.x, if (inCloud) p.y else 4f, 8)
         notifyMindReaderOfPlayerMove(if (direction < 0f) MindMoveKind.DODGE_LEFT else MindMoveKind.DODGE_RIGHT)
         if (state.screenMode == ScreenMode.TUTORIAL && state.tutorial.step == TutorialStep.DODGE_SWIPE) {
             val b = state.boss
@@ -2345,7 +2340,6 @@ class CombatEngine(
         if (p.action == PlayerAction.DEAD) return
 
         val inCloud = state.angel.cloudArenaActive
-        val inStarfall = state.bossType == BossType.COSMIC_ENTITY && state.cosmic.starfallActive
         val inCloudTransition = p.action == PlayerAction.CLOUD_ASCENT ||
             state.boss.action == BossAction.ANGEL_CLOUD_ASCENT ||
             state.boss.action == BossAction.ANGEL_CLOUD_FALL
@@ -2370,11 +2364,9 @@ class CombatEngine(
             nextAction == PlayerAction.DODGE_UP ||
             nextAction == PlayerAction.DODGE_DOWN
 
-        if (inCloud || inStarfall) {
+        if (inCloud) {
             // Zero-gravity sky suspension with strictly 4-way cardinal dashes!
-            val minY = if (inStarfall) COSMIC_STARFALL_MIN_Y else CLOUD_ARENA_MIN_Y
-            val maxY = if (inStarfall) COSMIC_STARFALL_MAX_Y else CLOUD_ARENA_MAX_Y
-            nextY = nextY.coerceIn(minY, maxY)
+            nextY = nextY.coerceIn(CLOUD_ARENA_MIN_Y, CLOUD_ARENA_MAX_Y)
             if (!isCardinalDash) {
                 nextVx *= max(0f, 1f - 9f * dt)
                 nextVy *= max(0f, 1f - 9f * dt)
@@ -3650,6 +3642,10 @@ class CombatEngine(
                     BossAction.MIND_MIRROR_CROUCH -> {
                         if (b.y > 0f && nextY <= 0f) {
                             spawnDustBurst(nextX, 3f, 7)
+                        }
+                        // Stay crouched alongside the player as long as hold-to-crouch is active!
+                        if (p.action == PlayerAction.CROUCH && p.crouchHeld) {
+                            nextTimer = min(nextTimer, nextDur - 0.08f)
                         }
                         if (nextTimer >= nextDur) {
                             nextAction = BossAction.MIND_READ_STANCE
@@ -7025,7 +7021,7 @@ class CombatEngine(
             phaseBannerSubtitle = "",
             player = state.player.copy(
                 x = 0f,
-                y = 260f,
+                y = 0f,
                 vx = 0f,
                 vy = 0f,
                 facing = 1f,
@@ -7427,7 +7423,26 @@ class CombatEngine(
 
                 if (t >= 1f) {
                     val kind = c.riftCurrentKind ?: c.riftQueue.getOrNull(c.riftWaveIndex)
-                    if (kind != null) {
+                    if (kind != null && c.riftWaveIndex == 0) {
+                        // First summoned enemy upon entering Phase 5 pauses 1.5s on landing before attacking!
+                        spawnDustBurst(c.riftPortalX, 6f, 16)
+                        state = state.copy(
+                            boss = state.boss.copy(
+                                x = c.riftPortalX,
+                                y = 0f,
+                                vx = 0f,
+                                vy = 0f,
+                                facing = if (p.x >= c.riftPortalX) 1f else -1f,
+                                actionTimer = 0f,
+                                hurtFlashTimer = nextHurtFlash
+                            ),
+                            cosmic = c.copy(
+                                riftStage = CosmicRiftStage.FIRST_WAVE_WAIT,
+                                riftStageTimer = 0f,
+                                riftPortalOpen = 1f
+                            )
+                        )
+                    } else if (kind != null) {
                         spawnDustBurst(c.riftPortalX, 6f, 16)
                         launchCosmicRiftWave(kind, c.riftPortalX)
                     } else {
@@ -7473,6 +7488,34 @@ class CombatEngine(
                         cosmic = c.copy(
                             riftStageTimer = timer,
                             riftPortalOpen = portalOpen
+                        )
+                    )
+                }
+            }
+
+            CosmicRiftStage.FIRST_WAVE_WAIT -> {
+                val timer = c.riftStageTimer + dt
+                if (timer >= COSMIC_RIFT_FIRST_WAVE_WAIT_SEC) {
+                    val kind = c.riftCurrentKind ?: c.riftQueue.getOrNull(c.riftWaveIndex)
+                    if (kind != null) {
+                        launchCosmicRiftWave(kind, c.riftPortalX)
+                    } else {
+                        advanceCosmicRiftWave()
+                    }
+                } else {
+                    state = state.copy(
+                        boss = state.boss.copy(
+                            x = c.riftPortalX,
+                            y = 0f,
+                            vx = 0f,
+                            vy = 0f,
+                            facing = if (p.x >= c.riftPortalX) 1f else -1f,
+                            actionTimer = timer,
+                            hurtFlashTimer = nextHurtFlash
+                        ),
+                        cosmic = c.copy(
+                            riftStageTimer = timer,
+                            riftPortalOpen = 1f
                         )
                     )
                 }

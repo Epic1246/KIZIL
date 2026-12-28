@@ -597,6 +597,7 @@ data class CosmicFallingStar(
 enum class CosmicRiftStage {
     IDLE,
     ENTER_DROP,
+    FIRST_WAVE_WAIT,
     ACTIVE_ATTACK,
     EXIT_PULL
 }

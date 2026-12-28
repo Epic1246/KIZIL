@@ -482,9 +482,8 @@ object ArenaRenderer {
             }
         }
 
-        // 8. Hero Detailed Ronin Samurai Rig (+ Cloud Arena & Starfall Bullet Hell hovering flying legs!)
-        val heroInCloud = (snapshot.bossType == BossType.CELESTIAL_ANGEL && snapshot.angel.cloudArenaActive) ||
-            (snapshot.bossType == BossType.COSMIC_ENTITY && snapshot.cosmic.starfallActive)
+        // 8. Hero Detailed Ronin Samurai Rig (+ Cloud Arena hovering flying legs; Starfall stays grounded!)
+        val heroInCloud = snapshot.bossType == BossType.CELESTIAL_ANGEL && snapshot.angel.cloudArenaActive
         val heroPose = StickmanRig.computePlayerPose(
             player = snapshot.player,
             worldTime = snapshot.worldTime,
@@ -854,8 +853,8 @@ object ArenaRenderer {
             drawBloodStains(snapshot.bloodStains, tr)
         }
 
-        // Contact shadows beneath Player, Boss & Phase 2 Twin Clone (hidden when Angel is invisible or during Starfall Bullet Hell!)
-        if (cloudBlend < 0.2f && !snapshot.cosmic.starfallActive) {
+        // Contact shadows beneath Player, Boss & Phase 2 Twin Clone (hidden when Angel is invisible or in Cloud Arena!)
+        if (cloudBlend < 0.2f) {
             drawContactShadow(tr.toScreen(snapshot.player.x, 0f), tr.len(42f), snapshot.player.y)
             val bossShadowAlpha = if (snapshot.bossType == BossType.CELESTIAL_ANGEL ||
                 (snapshot.bossType == BossType.COSMIC_ENTITY && snapshot.cosmic.riftCurrentBoss == BossType.CELESTIAL_ANGEL)
