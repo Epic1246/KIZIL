@@ -167,7 +167,7 @@ class CombatEngine(
         const val COSMIC_GIANT_SWORD_DRAW_SEC = 0.65f
         const val COSMIC_GIANT_SWORD_MIN_WINDUP_SEC = 1.00f
         const val COSMIC_GIANT_SWORD_MAX_WINDUP_SEC = 2.55f
-        const val COSMIC_GIANT_SWORD_STRIKE_SEC = 0.19f
+        const val COSMIC_GIANT_SWORD_STRIKE_SEC = 0.22f
         const val COSMIC_GIANT_SWORD_IMPACT_NORM = 0.82f
         const val COSMIC_GIANT_SWORD_RECOVERY_SEC = 0.34f
         const val COSMIC_GIANT_SWORD_TIRED_SEC = 1.85f
@@ -776,11 +776,26 @@ class CombatEngine(
     private fun isAngelInvisibleFormActive(): Boolean =
         effectiveAttackBossType() == BossType.CELESTIAL_ANGEL && state.angel.invisible
 
+    private fun isCosmicGiantSwordFinaleActive(): Boolean =
+        state.bossType == BossType.COSMIC_ENTITY &&
+            state.boss.action == BossAction.COSMIC_GIANT_SWORD_FINALE &&
+            (state.cosmic.giantSwordStage == CosmicGiantSwordStage.WINDUP ||
+                state.cosmic.giantSwordStage == CosmicGiantSwordStage.STRIKE ||
+                state.cosmic.giantSwordStage == CosmicGiantSwordStage.RECOVERY)
+
     private fun currentParryEarlyWindowSec(): Float =
-        if (isAngelInvisibleFormActive()) ANGEL_INVISIBLE_PARRY_EARLY_SEC else PARRY_EARLY_WINDOW_SEC
+        if (isAngelInvisibleFormActive() || isCosmicGiantSwordFinaleActive()) {
+            ANGEL_INVISIBLE_PARRY_EARLY_SEC
+        } else {
+            PARRY_EARLY_WINDOW_SEC
+        }
 
     private fun currentParryLateGraceSec(): Float =
-        if (isAngelInvisibleFormActive()) ANGEL_INVISIBLE_PARRY_LATE_SEC else PARRY_LATE_GRACE_SEC
+        if (isAngelInvisibleFormActive() || isCosmicGiantSwordFinaleActive()) {
+            ANGEL_INVISIBLE_PARRY_LATE_SEC
+        } else {
+            PARRY_LATE_GRACE_SEC
+        }
 
     private fun isTimelyIncomingEnemyAttack(tapLatencyCompensationSec: Float): Boolean {
         val p = state.player
