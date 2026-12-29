@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="app/src/main/res/mipmap-xxxhdpi/ic_launcher.png" width="72" height="72" alt="Crimson Blade icon" />
+
 # 紅 · CRIMSON BLADE
 
 ### *Button mashers fall. Only those who read the rhythm of steel survive.*
